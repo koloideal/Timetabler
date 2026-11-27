@@ -172,6 +172,15 @@ class UsersDAO:
 
         return self._map_to_domain(orm_user)
 
+    async def set_bot_blocked(self, user_id: int, blocked: bool) -> None:
+        stmt = (
+            update(OrmUser)
+            .where(OrmUser.user_id == user_id)
+            .values(bot_blocked=blocked)
+        )
+        await self.session.execute(stmt)
+        await self.session.flush()
+
     async def touch_last_seen(self, user_id: int, now: datetime) -> None:
         stmt = (
             update(OrmUser)
@@ -229,4 +238,5 @@ class UsersDAO:
             pinned_message_ids=list(orm_user.pinned_message_ids),
             main_group=orm_user.main_group,
             last_seen_at=orm_user.last_seen_at,
+            bot_blocked=orm_user.bot_blocked,
         )

@@ -121,8 +121,21 @@ class LessonTimingConfig:
 
 
 @dataclass(frozen=True)
+class PollerConfig:
+    heartbeat_key: str = "poller.last_successful_poll_at"
+    heartbeat_alert_seconds: int = 600
+    heartbeat_alert_repeat_seconds: int = 3600
+    night_start_hour: int = 23
+    night_end_hour: int = 6
+    night_poll_seconds: int = 900
+    janitor_retention_days: int = 30
+
+
+@dataclass(frozen=True)
 class RevisionsConfig:
     stable_polls: int = 2
+    mass_change_min_groups: int = 5
+    mass_change_threshold: float = 0.5
     settle_poll_seconds: int = 15
     max_settle_seconds: int = 1200
     update_timezone: str = "Europe/Minsk"
@@ -167,6 +180,7 @@ class AppConfig:
     sheets_client: SheetsClientConfig = field(default_factory=SheetsClientConfig)
     sheets_settings: SheetsSettingsConfig = field(default_factory=SheetsSettingsConfig)
     revisions: RevisionsConfig = field(default_factory=RevisionsConfig)
+    poller: PollerConfig = field(default_factory=PollerConfig)
     lesson_timing: LessonTimingConfig = field(default_factory=LessonTimingConfig)
     mass_broadcast: MassBroadcastConfig = field(default_factory=MassBroadcastConfig)
     user_help: str = (

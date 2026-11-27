@@ -60,12 +60,12 @@ class TelegramScheduleSender(ScheduleSender):
     async def send_group_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
         note: str | None = None, mode: str = "a",
-    ) -> int | None:
+    ) -> ChatDelivery:
         content = group_content(
             day, for_date, group_id, mode, self.config, is_compact=True
         )
         if content is None:
-            return None
+            return ChatDelivery()
         blocks, markup = content
         try:
             message = await self._retry(
@@ -75,9 +75,13 @@ class TelegramScheduleSender(ScheduleSender):
                     reply_markup=markup,
                 )
             )
-            return message.message_id
-        except TelegramForbiddenError:
-            return None
+            return ChatDelivery(message_id=message.message_id)
+        except TelegramForbiddenError as e:
+            return ChatDelivery(failed=True, forbidden=True, error=f"forbidden: {e}")
+        except TelegramBadRequest as e:
+            return ChatDelivery(failed=True, error=f"bad request: {e}")
+        except TelegramAPIError as e:
+            return ChatDelivery(failed=True, error=f"{type(e).__name__}: {e}")
 
     async def send_channel_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, note: str | None = None
@@ -141,10 +145,12 @@ class TelegramScheduleSender(ScheduleSender):
             return ChatDelivery(message_id=message.message_id)
         except TelegramMigrateToChat as e:
             return ChatDelivery(migrate_to=e.migrate_to_chat_id)
-        except TelegramForbiddenError:
-            return ChatDelivery(failed=True, forbidden=True)
-        except TelegramBadRequest:
-            return ChatDelivery(failed=True)
+        except TelegramForbiddenError as e:
+            return ChatDelivery(failed=True, forbidden=True, error=f"forbidden: {e}")
+        except TelegramBadRequest as e:
+            return ChatDelivery(failed=True, error=f"bad request: {e}")
+        except TelegramAPIError as e:
+            return ChatDelivery(failed=True, error=f"{type(e).__name__}: {e}")
 
     async def delete_message(self, chat_id: int, message_id: int) -> None:
         try:

@@ -406,6 +406,17 @@ class DetectionService:
                 f"Конфликт пар по времени · {for_date:%d.%m.%Y}",
                 f"Пересекаются пары в группах: {', '.join(map(str, conflicts))}",
             )
+        kur_markers = self.config.lesson_timing.kur_markers
+        if parsed.entries and all(
+            any(m in e.subject.lower() for m in kur_markers)
+            for e in parsed.entries
+        ):
+            await self._report_once(
+                ("kuronly", for_date, content_hash),
+                f"Аномалия: только кураторские часы · {for_date:%d.%m.%Y}",
+                f"В документе {len(parsed.entries)} записей, и все — кураторский час. "
+                "Похоже, лист ещё заполняется — проверь таблицу.",
+            )
         parent_entries = (
             await self.revision_service.get_entries(published.id) if published else []
         )
@@ -572,10 +583,26 @@ class DetectionService:
         )
         return await self._gate(rev or revision)
 
+    def _is_mass_change(self, revision: Revision) -> bool:
+        total = len(revision.group_hashes)
+        if revision.kind != "edit" or not total:
+            return False
+        changed = len(revision.changed_groups)
+        return (
+            changed >= self.config.revisions.mass_change_min_groups
+            and changed / total >= self.config.revisions.mass_change_threshold
+        )
+
     async def _gate(self, revision: Revision) -> Revision | None:
         settings = await self.settings_service.get_sheets_settings()
         age = int((datetime.now(timezone.utc) - revision.detected_at).total_seconds())
-        if settings.require_confirmation:
+        mass = self._is_mass_change(revision)
+        if mass:
+            self._events.info(
+                "⚠️ Ревизия #%s — массовая правка (%s из %s групп) — ждёт подтверждения",
+                revision.id, len(revision.changed_groups), len(revision.group_hashes),
+            )
+        if settings.require_confirmation or mass:
             self._events.info(
                 "🕓 Ревизия #%s стабильна (%s с после обнаружения) — ждёт подтверждения админа",
                 revision.id, age,

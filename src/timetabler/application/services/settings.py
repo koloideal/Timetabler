@@ -33,3 +33,6 @@ class SettingsService:
 
     async def set(self, key: str, value: str | None) -> None:
         await self.settings_dao.set(key, value)
+
+    async def get(self, key: str) -> str | None:
+        return await self.settings_dao.get(key)

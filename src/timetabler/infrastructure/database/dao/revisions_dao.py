@@ -1,7 +1,7 @@
 from dataclasses import asdict
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.domain.schemas import (
@@ -68,6 +68,20 @@ class RevisionsDAO:
             return self._map_to_domain(orm_rev)
 
         return None
+
+    async def median_latency_since(self, cutoff: datetime) -> float | None:
+        latency = func.extract(
+            "epoch", OrmRevision.published_at - OrmRevision.detected_at
+        )
+        query = (
+            select(func.percentile_cont(0.5).within_group(latency))
+            .where(
+                OrmRevision.status == "published",
+                OrmRevision.published_at >= cutoff,
+            )
+        )
+        result = await self.session.execute(query)
+        return result.scalar_one_or_none()
 
     async def get_hidden(self, for_date: date) -> Revision | None:
         return await self._latest(for_date, "hidden")

@@ -198,6 +198,7 @@ class BroadcastService:
             ("dm", u.user_id)
             for u in await self.users_dao.get_all()
             if not u.is_banned
+            and not u.bot_blocked
             and u.notifications_enabled
             and changed_str & set(u.groups)
         ]
@@ -217,28 +218,32 @@ class BroadcastService:
         pending.sort(key=lambda d: d.kind != "channel")
         for delivery in pending:
             try:
+                error: str | None = None
                 if delivery.kind == "channel":
-                    ok = await self._publish_channel(
+                    ok, error = await self._publish_channel(
                         delivery.chat_id, revision, day, label
                     )
                 elif delivery.kind == "chat":
                     chat = chats.get(delivery.chat_id) or await self.group_chats_dao.get_by_id(
                         delivery.chat_id
                     )
-                    ok = chat is not None and await self._publish_group_chat(
-                        chat, revision, day, label
-                    )
+                    if chat is None:
+                        ok, error = False, "chat not found"
+                    else:
+                        ok, error = await self._publish_group_chat(
+                            chat, revision, day, label
+                        )
                 else:
-                    ok = await self._publish_dm(delivery.chat_id, revision, day, changed, label)
-            except Exception:
+                    ok, error = await self._publish_dm(delivery.chat_id, revision, day, changed, label)
+            except Exception as e:
                 self._logger.exception(
                     "Delivery %s (%s to %s) crashed",
                     delivery.id, delivery.kind, delivery.chat_id,
                 )
-                ok = False
+                ok, error = False, f"{type(e).__name__}: {e}"
             stats[delivery.kind][0 if ok else 1] += 1
             await self.deliveries_dao.set_status(
-                delivery.id, "sent" if ok else "failed"
+                delivery.id, "sent" if ok else "failed", error if not ok else None
             )
             await self.session.commit()
             await asyncio.sleep(self.config.send_delay_seconds)
@@ -279,9 +284,9 @@ class BroadcastService:
 
     async def _publish_channel(
         self, chat_id: int, revision: Revision, day: DaySchedule, label: str
-    ) -> bool:
+    ) -> tuple[bool, str | None]:
         if await self.sent_messages_dao.get_for_revision(revision.id, chat_id):
-            return True
+            return True, None
 
         prev = [
             m for m in await self.sent_messages_dao.get_for_day(chat_id, revision.for_date)
@@ -295,7 +300,7 @@ class BroadcastService:
             await self.notifier.notify_creator(
                 self.config.channel_send_failed_text.format(chat_id=chat_id)
             )
-            return False
+            return False, "send failed, channel disabled"
         await self.sent_messages_dao.add(
             revision.id, revision.for_date, chat_id, message_id,
             "channel", [str(g) for g in day.by_group],
@@ -303,15 +308,15 @@ class BroadcastService:
         for stale in prev:
             await self.sender.delete_message(chat_id, stale.message_id)
             await self.sent_messages_dao.remove(stale.id)
-        return True
+        return True, None
 
     async def _publish_group_chat(
         self, chat: GroupChat, revision: Revision, day: DaySchedule, label: str
-    ) -> bool:
+    ) -> tuple[bool, str | None]:
         changed = self._changed_groups(revision, day)
         relevant = [g for g in chat.study_groups if g in changed]
         if not relevant:
-            return True
+            return True, None
         to_send = [
             g for g in relevant
             if g in day.by_group
@@ -324,11 +329,11 @@ class BroadcastService:
                 for sg in m.groups
             }
         ]
-        result = await self._deliver_group_chat(
+        result, error = await self._deliver_group_chat(
             chat, revision.for_date, day, revision, label, to_send,
             cleanup_groups=relevant,
         )
-        return result != "failed"
+        return result != "failed", error if result == "failed" else None
 
     async def _publish_dm(
         self,
@@ -337,10 +342,10 @@ class BroadcastService:
         day: DaySchedule,
         changed: set[int],
         label: str,
-    ) -> bool:
+    ) -> tuple[bool, str | None]:
         user = await self.users_dao.get_by_id(user_id)
         if user is None:
-            return False
+            return False, "user not found"
 
         relevant = [g for g in sorted(changed) if str(g) in user.groups]
         needed = [g for g in relevant if g in day.by_group]
@@ -356,6 +361,7 @@ class BroadcastService:
         note = label
 
         ok = True
+        first_error: str | None = None
         sent_now = []
         dropped: set[int] = set()
 
@@ -370,13 +376,23 @@ class BroadcastService:
         for group_id in needed:
             if group_id in already:
                 continue
-            message_id = await self.sender.send_group_schedule(
+            delivery = await self.sender.send_group_schedule(
                 user_id, revision.for_date, day, group_id, note,
                 mode=user.subgroup_mode,
             )
-            if message_id is None:
+            if delivery.forbidden:
+                await self.users_dao.set_bot_blocked(user_id, True)
+                self._events.info(
+                    "🚫 Юзер %s заблокировал бота — исключён из рассылок", user_id,
+                )
+            if delivery.message_id is None:
                 ok = False
+                if delivery.error and first_error is None:
+                    first_error = delivery.error
+                elif delivery.forbidden and first_error is None:
+                    first_error = "bot blocked by user"
                 continue
+            message_id = delivery.message_id
             sent_now.append(message_id)
             await self.sent_messages_dao.add(
                 revision.id, revision.for_date, user_id, message_id,
@@ -390,7 +406,7 @@ class BroadcastService:
 
         if user.pin_enabled:
             await self._apply_user_pins(user, sent_now)
-        return ok
+        return ok, first_error
 
     async def drop_user_group_messages(self, user_id: int, group_id: int) -> None:
         user = await self.users_dao.get_by_id(user_id)
@@ -414,9 +430,10 @@ class BroadcastService:
         if not groups:
             return "empty"
         revision = await self.revisions_dao.get_published(for_date)
-        return await self._deliver_group_chat(
+        result, _ = await self._deliver_group_chat(
             chat, for_date, day, revision, day.updated_label, groups
         )
+        return result
 
     async def _deliver_group_chat(
         self,
@@ -427,7 +444,7 @@ class BroadcastService:
         note: str | None,
         group_ids: list[int],
         cleanup_groups: list[int] | None = None,
-    ) -> str:
+    ) -> tuple[str, str | None]:
         message_ids = []
         for group_id in group_ids:
             delivery = await self.sender.send_chat_schedule(
@@ -439,16 +456,16 @@ class BroadcastService:
                 )
                 if moved is None:
                     await self._disable_chat(chat)
-                    return "failed"
+                    return "failed", "chat migrate failed"
                 chat = moved
                 delivery = await self.sender.send_chat_schedule(
                     chat.chat_id, for_date, day, group_id, note
                 )
             if delivery.forbidden or delivery.migrate_to is not None:
                 await self._disable_chat(chat)
-                return "failed"
+                return "failed", delivery.error or "forbidden"
             if delivery.failed:
-                return "failed"
+                return "failed", delivery.error or "send failed"
             if delivery.message_id is None:
                 continue
             message_ids.append(delivery.message_id)
@@ -473,10 +490,10 @@ class BroadcastService:
             )
 
         if not message_ids:
-            return "empty"
+            return "empty", None
 
         await self._apply_pins(chat, message_ids)
-        return "sent"
+        return "sent", None
 
     async def _drop_old_chat_messages(
         self,

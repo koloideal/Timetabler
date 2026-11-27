@@ -15,6 +15,9 @@ class UserService:
                 user = await self.users_dao.update_username(user_id, username)
             if user is None:
                 raise RuntimeError(f"update_username returned None for {user_id}")
+            if user.bot_blocked:
+                await self.users_dao.set_bot_blocked(user_id, False)
+                user.bot_blocked = False
             return user, False
 
         user = await self.users_dao.create(user_id, username)

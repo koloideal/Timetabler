@@ -15,6 +15,7 @@ class User:
     pinned_message_ids: list[int] = field(default_factory=list)
     main_group: int | None = None
     last_seen_at: datetime | None = None
+    bot_blocked: bool = False
 
 
 @dataclass
@@ -27,6 +28,14 @@ class UserStats:
     active_24h: int
     active_7d: int
     top_groups: list[tuple[str, int]]
+
+
+@dataclass
+class DashboardStats:
+    users: UserStats
+    delivery_errors_7d: int
+    median_latency_seconds: float | None
+    poller_age_seconds: float | None
 
 
 @dataclass
@@ -160,6 +169,7 @@ class Delivery:
     chat_id: int
     status: str
     sent_at: datetime | None
+    error: str | None = None
 
 
 @dataclass

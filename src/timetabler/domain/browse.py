@@ -51,3 +51,35 @@ def lessons_for_audience(day: DaySchedule, audience: str) -> list[ResolvedLesson
     return _uniq_sorted(
         l for l in _all_lessons(day) if effective_audience(day, l) == audience
     )
+
+def _levenshtein(a: str, b: str) -> int:
+    if len(a) < len(b):
+        a, b = b, a
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def _norm(text: str) -> str:
+    return text.lower().replace("ё", "е").strip()
+
+
+def fuzzy_match(query: str, candidates: list[str]) -> list[str]:
+    q = _norm(query)
+    if not q:
+        return list(candidates)
+    max_dist = 1 if len(q) <= 5 else 2
+    out = []
+    for candidate in candidates:
+        norm = _norm(candidate)
+        if q in norm or _levenshtein(q, norm) <= max_dist:
+            out.append(candidate)
+            continue
+        if any(_levenshtein(q, token) <= max_dist for token in norm.split()):
+            out.append(candidate)
+    return out
+

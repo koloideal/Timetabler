@@ -89,7 +89,7 @@ class FakeSender:
                                   note=None, mode="a"):
         self._next_id += 1
         self.group_schedules.append((chat_id, group_id))
-        return self._next_id
+        return ChatDelivery(message_id=self._next_id)
 
     async def send_channel_schedule(self, chat_id, for_date, day, note=None):
         return None
@@ -134,6 +134,10 @@ class FakeUsersDAO:
 
     async def set_pinned_messages(self, user_id, message_ids):
         self.pinned[user_id] = list(message_ids)
+
+    async def set_bot_blocked(self, user_id, blocked):
+        if user_id in self.users:
+            self.users[user_id].bot_blocked = blocked
 
 
 class FakeGroupChatsDAO:
@@ -265,10 +269,11 @@ class FakeDeliveriesDAO:
         return [d for d in self.rows
                 if d.revision_id == revision_id and d.status == "pending"]
 
-    async def set_status(self, delivery_id, status):
+    async def set_status(self, delivery_id, status, error=None):
         for d in self.rows:
             if d.id == delivery_id:
                 d.status = status
+                d.error = error
 
 
 class FakeNotifier:
@@ -387,7 +392,7 @@ async def _test_badrequest_failure_does_not_disable_chat():
         FakeDeliveriesDAO(), FakeNotifier(),
         RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
     )
-    result = await service._deliver_group_chat(
+    result, _ = await service._deliver_group_chat(
         chat, FOR_DATE, await service.day_schedule(FOR_DATE),
         _revision(), "note", [2124],
     )
@@ -424,7 +429,7 @@ async def _test_forbidden_disables_chat():
         FakeDeliveriesDAO(), FakeNotifier(),
         RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
     )
-    result = await service._deliver_group_chat(
+    result, _ = await service._deliver_group_chat(
         chat, FOR_DATE, await service.day_schedule(FOR_DATE),
         _revision(), "note", [2124],
     )
@@ -597,3 +602,53 @@ async def _test_withdraw_skips_day_republished_in_same_cycle():
 
     assert sender.deleted == []
     assert len(sent.rows) == 2
+
+class ForbiddenDmSender(FakeSender):
+    async def send_group_schedule(self, chat_id, for_date, day, group_id,
+                                  note=None, mode="a"):
+        return ChatDelivery(failed=True, forbidden=True, error="forbidden: bot was blocked by the user")
+
+
+def test_dm_forbidden_marks_user_bot_blocked():
+    asyncio.run(_test_dm_forbidden_marks_user_bot_blocked())
+
+
+async def _test_dm_forbidden_marks_user_bot_blocked():
+    user = User(user_id=42, username=None, is_banned=False, notifications_enabled=True,
+                groups=["2124"], created_at=datetime.now(timezone.utc))
+    users = FakeUsersDAO([user])
+    deliveries = FakeDeliveriesDAO()
+    service = BroadcastService(
+        ForbiddenDmSender(), FakeSession(), None,
+        users, FakeGroupChatsDAO(), FakeChannelsDAO(), FakeStudyGroupsDAO(),
+        FakeRevisionsDAO([_lesson()]), FakeSentMessagesDAO(),
+        deliveries, FakeNotifier(),
+        RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
+    )
+    await service._publish(_revision(kind="edit"))
+    assert users.users[42].bot_blocked is True
+    failed = [d for d in deliveries.rows if d.kind == "dm"]
+    assert failed and all(d.status == "failed" for d in failed)
+    assert any("blocked" in (d.error or "") for d in failed)
+
+
+def test_bot_blocked_user_not_in_recipients():
+    asyncio.run(_test_bot_blocked_user_not_in_recipients())
+
+
+async def _test_bot_blocked_user_not_in_recipients():
+    user = User(user_id=42, username=None, is_banned=False, notifications_enabled=True,
+                groups=["2124"], created_at=datetime.now(timezone.utc), bot_blocked=True)
+    sender = FakeSender()
+    deliveries = FakeDeliveriesDAO()
+    service = BroadcastService(
+        sender, FakeSession(), None,
+        FakeUsersDAO([user]), FakeGroupChatsDAO(), FakeChannelsDAO(), FakeStudyGroupsDAO(),
+        FakeRevisionsDAO([_lesson()]), FakeSentMessagesDAO(),
+        deliveries, FakeNotifier(),
+        RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
+    )
+    await service._publish(_revision(kind="edit"))
+    assert not [d for d in deliveries.rows if d.kind == "dm"]
+    assert sender.group_schedules == []
+

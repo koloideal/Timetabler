@@ -7,6 +7,7 @@ from aiogram import F
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery
 from aiogram_dialog import Dialog, DialogManager, Window
+from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.kbd import (
     Button,
@@ -30,6 +31,7 @@ from timetabler.application.services.user import UserService
 from timetabler.domain.browse import (
     day_audiences,
     day_teachers,
+    fuzzy_match,
     lessons_for_audience,
     lessons_for_teacher,
 )
@@ -475,6 +477,7 @@ async def _browse_kind_click(
     manager: DialogManager, kind: str
 ) -> None:
     manager.dialog_data["browse_kind"] = kind
+    manager.dialog_data.pop("browse_query", None)
     await manager.switch_to(UserMenuSG.browse_day)
 
 
@@ -500,6 +503,7 @@ async def _browse_day_click(
     manager: DialogManager, for_date: date
 ) -> None:
     manager.dialog_data["browse_date"] = for_date.isoformat()
+    manager.dialog_data.pop("browse_query", None)
     await manager.switch_to(UserMenuSG.browse_pick)
 
 
@@ -549,6 +553,9 @@ async def get_browse_pick_data(
         entities = day_audiences(day)
     else:
         entities = [str(g) for g in sorted(day.by_group)]
+    query = str(dialog_manager.dialog_data.get("browse_query") or "")
+    if query and entities:
+        entities = fuzzy_match(query, entities)
     weekday = app_config.weekdays_short[for_date.weekday()]
     return {
         "title": (
@@ -557,9 +564,26 @@ async def get_browse_pick_data(
         ),
         "entities": [(e, e) for e in entities],
         "has_entities": bool(entities),
+        "has_query": bool(query),
         "is_teacher": kind == "teacher",
         "is_group": kind == "group",
     }
+
+
+async def on_browse_query_input(
+    message: ChatEvent,
+    widget: MessageInput,
+    manager: DialogManager,
+) -> None:
+    text = (getattr(message, "text", None) or "").strip()
+    manager.dialog_data["browse_query"] = text or None
+
+
+async def on_browse_query_reset(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    manager.dialog_data.pop("browse_query", None)
+    await call.answer()
 
 
 @inject
@@ -760,7 +784,7 @@ def build_user_menu_dialog() -> Dialog:
             getter=get_browse_day_data,
         ),
         Window(
-            Format("<b>🔍 {title}</b>", when=F["has_entities"]),
+            Format("<b>🔍 {title}</b>\n\n<i>Можно просто напечатать фамилию или номер — отфильтрую кнопки.</i>", when=F["has_entities"]),
             Const(
                 "<b>🔍 Поиск по расписанию</b>\n\n"
                 "За этот день расписания пока нет.",
@@ -808,9 +832,16 @@ def build_user_menu_dialog() -> Dialog:
                 hide_on_single_page=True,
                 when=F["has_entities"] & F["is_group"],
             ),
+            Button(
+                Const("✖ Сбросить фильтр"),
+                id="br_query_reset",
+                on_click=on_browse_query_reset,
+                when=F["has_query"],
+            ),
             SwitchTo(
                 Const("◀️ Назад"), id="br_pick_back", state=UserMenuSG.browse_day
             ),
+            MessageInput(on_browse_query_input),
             state=UserMenuSG.browse_pick,
             getter=get_browse_pick_data,
         ),

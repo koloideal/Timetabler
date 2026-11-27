@@ -11,13 +11,14 @@ class ChatDelivery:
     migrate_to: int | None = None
     failed: bool = False
     forbidden: bool = False
+    error: str | None = None
 
 
 class ScheduleSender(Protocol):
     async def send_group_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
         note: str | None = None, mode: str = "a",
-    ) -> int | None: ...
+    ) -> ChatDelivery: ...
 
     async def send_channel_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, note: str | None = None

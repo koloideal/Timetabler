@@ -487,3 +487,122 @@ async def _test_restored_date_republishes_as_new():
     assert approved is not None
     assert approved.kind == "new" and approved.status == "approved"
     assert revs.revisions[1].status == "hidden"
+
+
+def _entries_multi(groups, subject="Математика"):
+    return [
+        TimetableEntry(group_id=g, date=FOR_DATE, position=1, subject=subject)
+        for g in groups
+    ]
+
+
+def _lessons_multi(groups, subject="Математика"):
+    return [
+        ResolvedLesson(
+            group_id=g, date=FOR_DATE, position=1, subgroup=None, ordinal=1,
+            slot=1, half="full", start=32400, end=38100, kind="lesson",
+            subject=subject, teacher=None, audience=None, flags=frozenset(),
+            source_time=None,
+        )
+        for g in groups
+    ]
+
+
+GROUPS10 = list(range(2000, 2010))
+
+
+def test_mass_edit_requires_approval_even_without_confirmation():
+    asyncio.run(_test_mass_edit_requires_approval_even_without_confirmation())
+
+
+async def _test_mass_edit_requires_approval_even_without_confirmation():
+    values = grid(["mass"])
+    published = _revision(
+        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+    )
+    parsed = ParsedTimetable(entries=_entries_multi(GROUPS10, "Физика"))
+    service, revs, notifier = make_service(
+        values, parsed, published=published,
+        published_entries=_lessons_multi(GROUPS10),
+    )
+
+    assert await service.poll_day(FOR_DATE) is None
+    assert await service.poll_day(FOR_DATE) is None
+    assert await service.poll_day(FOR_DATE) is None
+    settling_or_pending = [
+        r for r in revs.revisions.values() if r.id != 1
+    ]
+    assert settling_or_pending[0].status == "pending_approval"
+    assert len(notifier.approvals) == 1
+
+
+def test_small_edit_auto_approved_despite_ratio():
+    asyncio.run(_test_small_edit_auto_approved_despite_ratio())
+
+
+async def _test_small_edit_auto_approved_despite_ratio():
+    values = grid(["small"])
+    published = _revision(
+        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+    )
+    changed = GROUPS10[:2]
+    unchanged = GROUPS10[2:]
+    parsed = ParsedTimetable(
+        entries=_entries_multi(unchanged) + _entries_multi(changed, "Физика")
+    )
+    service, revs, notifier = make_service(
+        values, parsed, published=published,
+        published_entries=_lessons_multi(GROUPS10),
+    )
+
+    approved = None
+    for _ in range(4):
+        result = await service.poll_day(FOR_DATE)
+        approved = approved or result
+    assert approved is not None
+    assert approved.status == "approved"
+    assert notifier.approvals == []
+
+
+def test_kur_only_document_is_reported():
+    asyncio.run(_test_kur_only_document_is_reported())
+
+
+async def _test_kur_only_document_is_reported():
+    values = grid(["kur"])
+    published = _revision(
+        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+    )
+    parsed = ParsedTimetable(entries=[
+        TimetableEntry(group_id=2124, date=FOR_DATE, position=None, subject="Кураторский час"),
+        TimetableEntry(group_id=2125, date=FOR_DATE, position=None, subject="Кураторский час"),
+    ])
+    service, revs, notifier = make_service(
+        values, parsed, published=published,
+        published_entries=_lessons_multi([2124, 2125]),
+    )
+    await service.poll_day(FOR_DATE)
+    titles = [t for t, _ in notifier.errors]
+    assert any("ураторск" in t for t in titles)
+
+
+def test_mixed_document_no_kur_alert():
+    asyncio.run(_test_mixed_document_no_kur_alert())
+
+
+async def _test_mixed_document_no_kur_alert():
+    values = grid(["mix"])
+    published = _revision(
+        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+    )
+    parsed = ParsedTimetable(entries=[
+        TimetableEntry(group_id=2124, date=FOR_DATE, position=1, subject="Математика"),
+        TimetableEntry(group_id=2124, date=FOR_DATE, position=None, subject="Кураторский час"),
+    ])
+    service, revs, notifier = make_service(
+        values, parsed, published=published,
+        published_entries=_lessons_multi([2124], "Физика"),
+    )
+    await service.poll_day(FOR_DATE)
+    titles = [t for t, _ in notifier.errors]
+    assert not any("ураторск" in t for t in titles)

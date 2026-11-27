@@ -18,6 +18,7 @@ class User(Base):
         BigInteger, ForeignKey("study_groups.group_id", ondelete="SET NULL"), nullable=True
     )
     is_banned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    bot_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     notifications_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     groups: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list, server_default="{}")
     subgroup_mode: Mapped[str] = mapped_column(String, nullable=False, default="a", server_default="a")

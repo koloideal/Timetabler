@@ -80,6 +80,12 @@ class SentMessagesDAO:
         await self.session.execute(stmt)
         await self.session.flush()
 
+    async def delete_before(self, cutoff: date) -> int:
+        stmt = delete(OrmSentMessage).where(OrmSentMessage.for_date < cutoff)
+        result = await self.session.execute(stmt)
+        await self.session.flush()
+        return result.rowcount or 0
+
     async def remove(self, row_id: int) -> None:
         await self.session.execute(
             delete(OrmSentMessage).where(OrmSentMessage.id == row_id)

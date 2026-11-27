@@ -13,6 +13,7 @@ from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.settings import SettingsService
 from timetabler.domain.schemas import Revision, SheetsSettings
 from timetabler.infrastructure.config.app import AppConfig
+from timetabler.infrastructure.database.dao import DeliveriesDAO, SentMessagesDAO
 
 
 def _today() -> date:
@@ -30,8 +31,17 @@ def _settling(for_date: date) -> Revision:
 
 
 class _Settings:
+    def __init__(self):
+        self.values = {}
+
     async def get_sheets_settings(self):
         return SheetsSettings("A1:I200", "A1", 180, 3600, False)
+
+    async def set(self, key, value):
+        self.values[key] = value
+
+    async def get(self, key):
+        return self.values.get(key)
 
 
 class _Detection:
@@ -102,6 +112,14 @@ class _Scope:
         return self.services[cls]
 
 
+class _JanitorDao:
+    def __init__(self):
+        self.deleted = 0
+
+    async def delete_before(self, cutoff):
+        return self.deleted
+
+
 class _Container:
     def __init__(self, settling, error=None, hidden=()):
         self.detection = _Detection(error)
@@ -116,6 +134,8 @@ class _Container:
             RevisionService: _Revisions(settling, session, hidden),
             AsyncSession: session,
             AppConfig: AppConfig(),
+            SentMessagesDAO: _JanitorDao(),
+            DeliveriesDAO: _JanitorDao(),
         }
 
     async def get(self, cls):
@@ -175,3 +195,63 @@ def test_hidden_far_day_is_polled_every_cycle():
     poller._last_lookahead = float("inf")
     asyncio.run(poller.poll_once())
     assert far in container.detection.polled
+
+
+def test_is_night_wraps_over_midnight():
+    from timetabler.application.services.poller import is_night
+    assert is_night(datetime(2026, 11, 27, 23, 0), 23, 6)
+    assert is_night(datetime(2026, 11, 27, 3, 30), 23, 6)
+    assert not is_night(datetime(2026, 11, 27, 12, 0), 23, 6)
+    assert not is_night(datetime(2026, 11, 27, 22, 59), 23, 6)
+    assert is_night(datetime(2026, 11, 27, 5, 59), 23, 6)
+    assert not is_night(datetime(2026, 11, 27, 6, 0), 23, 6)
+
+
+def test_heartbeat_written_on_successful_poll():
+    container = _Container([])
+    asyncio.run(SheetsPoller(container).poll_once())
+    settings = container.services[SettingsService]
+    assert settings.values.get(AppConfig().poller.heartbeat_key)
+
+
+def test_janitor_runs_once_per_day():
+    container = _Container([])
+    sm_dao = container.services[SentMessagesDAO]
+    sm_dao.deleted = 5
+    poller = SheetsPoller(container)
+    asyncio.run(poller.poll_once())
+    first = poller._last_janitor
+    assert first is not None
+    asyncio.run(poller.poll_once())
+    assert poller._last_janitor == first
+
+
+def test_alert_if_stale_notifies_after_threshold():
+    async def run():
+        container = _Container([])
+        poller = SheetsPoller(container)
+        poller._started -= AppConfig().poller.heartbeat_alert_seconds + 1
+        old = datetime.now(timezone.utc) - timedelta(seconds=4000)
+        container.services[SettingsService].values[
+            AppConfig().poller.heartbeat_key
+        ] = old.isoformat()
+        await poller._alert_if_stale(AppConfig().poller)
+        return container.notifier.errors
+
+    errors = asyncio.run(run())
+    assert len(errors) == 1
+    assert "Поллер" in errors[0][0]
+
+
+def test_alert_if_stale_silent_when_fresh():
+    async def run():
+        container = _Container([])
+        poller = SheetsPoller(container)
+        poller._started -= AppConfig().poller.heartbeat_alert_seconds + 1
+        container.services[SettingsService].values[
+            AppConfig().poller.heartbeat_key
+        ] = datetime.now(timezone.utc).isoformat()
+        await poller._alert_if_stale(AppConfig().poller)
+        return container.notifier.errors
+
+    assert asyncio.run(run()) == []

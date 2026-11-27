@@ -1,4 +1,6 @@
-from sqlalchemy import func, select, update
+from datetime import datetime
+
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,14 +42,34 @@ class DeliveriesDAO:
         result = await self.session.execute(query)
         return [self._map_to_domain(d) for d in result.scalars().all()]
 
-    async def set_status(self, delivery_id: int, status: str) -> None:
+    async def set_status(self, delivery_id: int, status: str, error: str | None = None) -> None:
         stmt = (
             update(OrmDelivery)
             .where(OrmDelivery.id == delivery_id)
-            .values(status=status, sent_at=func.now())
+            .values(status=status, sent_at=func.now(), error=error)
         )
         await self.session.execute(stmt)
         await self.session.flush()
+
+    async def delete_before(self, cutoff: datetime) -> int:
+        stmt = delete(OrmDelivery).where(
+            OrmDelivery.sent_at.isnot(None),
+            OrmDelivery.sent_at < cutoff,
+        )
+        result = await self.session.execute(stmt)
+        await self.session.flush()
+        return result.rowcount or 0
+
+    async def failed_since(self, cutoff: datetime) -> int:
+        query = (
+            select(func.count())
+            .where(
+                OrmDelivery.status == "failed",
+                OrmDelivery.sent_at >= cutoff,
+            )
+        )
+        result = await self.session.execute(query)
+        return result.scalar_one()
 
     @staticmethod
     def _map_to_domain(orm_delivery: OrmDelivery) -> Delivery:
@@ -58,4 +80,5 @@ class DeliveriesDAO:
             chat_id=orm_delivery.chat_id,
             status=orm_delivery.status,
             sent_at=orm_delivery.sent_at,
+            error=orm_delivery.error,
         )

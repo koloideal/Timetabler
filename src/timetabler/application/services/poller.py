@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from time import monotonic
 from zoneinfo import ZoneInfo
 
@@ -13,7 +13,8 @@ from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.detection import DetectionService
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.settings import SettingsService
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.infrastructure.config.app import AppConfig, PollerConfig
+from timetabler.infrastructure.database.dao import DeliveriesDAO, SentMessagesDAO
 from timetabler.infrastructure.sheets import SheetAccessError
 
 
@@ -32,12 +33,23 @@ def lookahead_day(today: date) -> date:
     return next_study_day(next_study_day(today))
 
 
+def is_night(now: datetime, start_hour: int, end_hour: int) -> bool:
+    hour = now.hour
+    if start_hour < end_hour:
+        return start_hour <= hour < end_hour
+    return hour >= start_hour or hour < end_hour
+
+
 class SheetsPoller:
     def __init__(self, container: AsyncContainer) -> None:
         self.container = container
         self._errors: dict[object, str] = {}
         self._logger = logging.getLogger(__name__)
+        self._events = logging.getLogger("events")
         self._last_lookahead = 0.0
+        self._last_janitor: date | None = None
+        self._started = monotonic()
+        self._last_hb_alert = 0.0
 
     async def run(self) -> None:
         app_config = await self.container.get(AppConfig)
@@ -50,6 +62,7 @@ class SheetsPoller:
                 await self._notify(
                     "Сбой цикла опроса", f"{type(e).__name__}: {e}"
                 )
+            await self._alert_if_stale(app_config.poller)
             await asyncio.sleep(delay)
 
     async def poll_once(self) -> int:
@@ -101,12 +114,23 @@ class SheetsPoller:
             settling_dates = {
                 r.for_date for r in await revision_service.get_by_status("settling")
             }
-            if settling_dates & set(days):
+            settling_active = bool(settling_dates & set(days))
+            if settling_active:
                 poll_interval = min(
                     poll_interval, app_config.revisions.settle_poll_seconds
                 )
 
             hidden_dates = await revision_service.get_hidden_dates(today)
+
+            poller_cfg = app_config.poller
+            try:
+                await self._janitor(scope, today, poller_cfg)
+            except Exception:
+                self._logger.exception("Janitor cleanup failed")
+            await settings_service.set(
+                poller_cfg.heartbeat_key,
+                datetime.now(timezone.utc).isoformat(),
+            )
 
             await (await scope.get(AsyncSession)).commit()
             for revision in approved:
@@ -114,7 +138,57 @@ class SheetsPoller:
             for for_date in hidden_dates:
                 await broadcast_service.withdraw_day(for_date)
 
+        now_local = datetime.now(ZoneInfo(app_config.revisions.update_timezone))
+        if not settling_active and is_night(
+            now_local, poller_cfg.night_start_hour, poller_cfg.night_end_hour
+        ):
+            poll_interval = max(poll_interval, poller_cfg.night_poll_seconds)
         return poll_interval
+
+    async def _janitor(self, scope, today: date, cfg: PollerConfig) -> None:
+        if self._last_janitor == today:
+            return
+        self._last_janitor = today
+        cutoff_date = today - timedelta(days=cfg.janitor_retention_days)
+        cutoff_dt = datetime.now(timezone.utc) - timedelta(
+            days=cfg.janitor_retention_days
+        )
+        sent_dao: SentMessagesDAO = await scope.get(SentMessagesDAO)
+        deliveries_dao: DeliveriesDAO = await scope.get(DeliveriesDAO)
+        removed_messages = await sent_dao.delete_before(cutoff_date)
+        removed_deliveries = await deliveries_dao.delete_before(cutoff_dt)
+        if removed_messages or removed_deliveries:
+            self._events.info(
+                "🧹 Джанитор: удалено sent_messages %s, deliveries %s (старше %s дней)",
+                removed_messages, removed_deliveries, cfg.janitor_retention_days,
+            )
+
+    async def _alert_if_stale(self, cfg: PollerConfig) -> None:
+        if monotonic() - self._started < cfg.heartbeat_alert_seconds:
+            return
+        try:
+            async with self.container() as scope:
+                settings_service: SettingsService = await scope.get(SettingsService)
+                raw = await settings_service.get(cfg.heartbeat_key)
+        except Exception:
+            self._logger.exception("Heartbeat read failed")
+            return
+        if not raw:
+            return
+        try:
+            last = datetime.fromisoformat(raw)
+        except ValueError:
+            return
+        age = (datetime.now(timezone.utc) - last).total_seconds()
+        if age < cfg.heartbeat_alert_seconds:
+            return
+        if monotonic() - self._last_hb_alert < cfg.heartbeat_alert_repeat_seconds:
+            return
+        self._last_hb_alert = monotonic()
+        await self._notify(
+            "💔 Поллер не опрашивает таблицы",
+            f"Последний успешный цикл {int(age // 60)} мин назад — проверь сервис",
+        )
 
     async def _log_error_once(self, key: object, message: str, title: str) -> None:
         if self._errors.get(key) != message:

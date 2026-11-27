@@ -19,12 +19,14 @@ from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.lesson_timing import LessonTimingResolver
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.settings import SettingsService
+from timetabler.application.services.stats import StatsService
 from timetabler.application.services.sheets import SheetsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
 from timetabler.infrastructure.config.app import (
     AppConfig,
     LessonTimingConfig,
+    PollerConfig,
     MassBroadcastConfig,
     RevisionsConfig,
     SheetsClientConfig,
@@ -136,6 +138,19 @@ class ServicesProvider(Provider):
         settings_config: SheetsSettingsConfig,
     ) -> SettingsService:
         return SettingsService(settings_dao, settings_config)
+
+    @provide
+    def get_stats_service(
+        self,
+        users_dao: UsersDAO,
+        deliveries_dao: DeliveriesDAO,
+        revisions_dao: RevisionsDAO,
+        settings_dao: SettingsDAO,
+        poller_config: PollerConfig,
+    ) -> StatsService:
+        return StatsService(
+            users_dao, deliveries_dao, revisions_dao, settings_dao, poller_config
+        )
 
     @provide
     def get_audience_service(
@@ -273,6 +288,10 @@ class AppConfigProvider(Provider):
     @provide(scope=Scope.APP)
     def get_revisions_config(self, app_config: AppConfig) -> RevisionsConfig:
         return app_config.revisions
+
+    @provide(scope=Scope.APP)
+    def get_poller_config(self, app_config: AppConfig) -> PollerConfig:
+        return app_config.poller
 
     @provide(scope=Scope.APP)
     def get_mass_broadcast_config(self, app_config: AppConfig) -> MassBroadcastConfig:

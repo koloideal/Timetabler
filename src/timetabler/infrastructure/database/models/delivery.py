@@ -23,6 +23,7 @@ class Delivery(Base):
     chat_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False, default="pending", server_default="pending")
     sent_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(String, nullable=True)
 
     def __repr__(self) -> str:
         return f"<Delivery(revision={self.revision_id}, kind='{self.kind}', chat_id={self.chat_id}, status='{self.status}')>"
