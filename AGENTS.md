@@ -72,3 +72,7 @@ ssh home 'cd ~/bots/Timetabler && git pull && .venv/bin/alembic upgrade head \
 - Без `assert` на продакшен-путях — явные проверки/`RuntimeError` (код может идти с `-O`).
 - Секреты — только в `secret_data/` (gitignored кроме `logger-config.json`), ничего не коммитить.
 - `CheckBanMiddleware` кэширует бан-статус на 60с (`_TTL_SECONDS`).
+
+## Бэкапы
+
+Крон на Pi (`30 4 * * *`): `~/backups/timetabler/backup.sh` — pg_dump -Fc в `~/backups/timetabler/daily` (14 шт.) + weekly по воскресеньям (8 шт.), лог `backup.log`. Аутентификация — `~/.pgpass` (chmod 600). Восстановление: `createdb x && pg_restore -d x --no-owner file.dump` (createdb — через `sudo -u postgres`, у kolo нет CREATEDB).
