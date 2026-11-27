@@ -105,6 +105,17 @@ def _fmt_age(seconds: float) -> str:
     return f"{minutes // 60} ч {minutes % 60} мин"
 
 
+def _section(title: str, rows: list[str]) -> str:
+    """Секция дашборда: жирный заголовок + строки с древовидными отступами."""
+    if not rows:
+        return ""
+    body = "\n".join(
+        f"{'└' if index == len(rows) - 1 else '├'} {row}"
+        for index, row in enumerate(rows)
+    )
+    return f"<b>{title}</b>\n{body}"
+
+
 def format_admin_stats(
     stats: DashboardStats,
     active_chats: int,
@@ -116,36 +127,59 @@ def format_admin_stats(
     heartbeat_alert_seconds: int = 600,
 ) -> str:
     users = stats.users
-    lines = [
-        f"👥 <b>Пользователи:</b> {users.total}"
-        + (f" (🔴 {users.banned} забан., 🔕 {users.notifications_off} без увед.)"
-           if users.banned or users.notifications_off else ""),
-        f"🟢 <b>Активные:</b> 24ч — {users.active_24h} · 7д — {users.active_7d}",
-        f"🆕 <b>Новые:</b> 24ч — {users.new_24h} · 7д — {users.new_7d}",
-        f"💬 <b>Чаты:</b> {active_chats}/{total_chats} · 📢 <b>Каналы:</b> {enabled_channels}/{total_channels}",
+    user_rows = [
+        f"🟢 активные: {users.active_24h} за 24ч · {users.active_7d} за 7д",
+        f"🆕 новые: {users.new_24h} за 24ч · {users.new_7d} за 7д",
     ]
-    if users.top_groups:
-        top = " · ".join(f"{g} — {n}" for g, n in users.top_groups)
-        lines.append(f"🎓 <b>Популярные группы:</b>\n{top}")
+    flags = []
+    if users.banned:
+        flags.append(f"🔴 {users.banned} забанено")
+    if users.notifications_off:
+        flags.append(f"🔕 {users.notifications_off} без уведомлений")
+    if flags:
+        user_rows.append(" · ".join(flags))
+
+    delivery_rows = [
+        f"💬 чаты {active_chats}/{total_chats} · 📢 каналы {enabled_channels}/{total_channels}",
+        f"📮 ошибки доставки за 7д: {stats.delivery_errors_7d}",
+    ]
+    if stats.median_latency_seconds is not None:
+        delivery_rows.append(
+            f"⏱ детект → рассылка: медиана {int(stats.median_latency_seconds)} с"
+        )
+
+    system_rows = []
     if stats.poller_age_seconds is not None:
         age = stats.poller_age_seconds
         if age < heartbeat_alert_seconds:
-            lines.append(f"💓 <b>Опрос таблиц:</b> {_fmt_age(age)} назад")
+            system_rows.append(f"💓 опрос таблиц: {_fmt_age(age)} назад")
         else:
-            lines.append(f"💔 <b>Опрос таблиц:</b> простой {_fmt_age(age)}!")
-    if stats.median_latency_seconds is not None:
-        lines.append(
-            f"⏱ <b>Детект → рассылка:</b> медиана {int(stats.median_latency_seconds)} с"
-        )
-    lines.append(f"📮 <b>Ошибки доставки за 7д:</b> {stats.delivery_errors_7d}")
+            system_rows.append(f"💔 опрос таблиц: ПРОСТОЙ {_fmt_age(age)}!")
     if last_revision is not None:
-        moment = last_revision.published_at or last_revision.settled_at or last_revision.detected_at
-        local = moment.astimezone(ZoneInfo(tz)).strftime("%d.%m %H:%M")
-        lines.append(
-            f"📅 <b>Последняя ревизия:</b> #{last_revision.id} на "
-            f"{last_revision.for_date.strftime('%d.%m')} ({local})"
+        moment = (
+            last_revision.published_at
+            or last_revision.settled_at
+            or last_revision.detected_at
         )
-    return "\n".join(lines)
+        local = moment.astimezone(ZoneInfo(tz)).strftime("%d.%m %H:%M")
+        system_rows.append(
+            f"📅 ревизия #{last_revision.id} "
+            f"на {last_revision.for_date.strftime('%d.%m')} · {local}"
+        )
+
+    sections = [
+        _section(f"👥 Пользователи — {users.total}", user_rows),
+        _section("📡 Рассылка", delivery_rows),
+        _section("⚙️ Система", system_rows),
+    ]
+    if users.top_groups:
+        sections.append(
+            _section(
+                "🎓 Топ групп",
+                [" · ".join(f"{g} — {n}" for g, n in users.top_groups)],
+            )
+        )
+    return "\n\n".join(part for part in sections if part)
 
 
 @inject

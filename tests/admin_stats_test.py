@@ -33,17 +33,25 @@ def revision():
 
 def test_format_admin_stats_full():
     text = format_admin_stats(stats(), 1, 2, 2, 3, revision(), "Europe/Minsk")
-    assert "Пользователи:</b> 62 (🔴 2 забан., 🔕 5 без увед.)" in text
-    assert "Активные:</b> 24ч — 18 · 7д — 41" in text
-    assert "Новые:</b> 24ч — 1 · 7д — 6" in text
-    assert "Чаты:</b> 1/2" in text
-    assert "Каналы:</b> 2/3" in text
-    assert "2123 — 14 · 2124 — 11" in text
+    # секции с заголовками и древовидными отступами, одна метрика на строку
+    assert "<b>👥 Пользователи — 62</b>" in text
+    assert "🟢 активные: 18 за 24ч · 41 за 7д" in text
+    assert "🆕 новые: 1 за 24ч · 6 за 7д" in text
+    assert "2 забанено" in text and "5 без уведомлений" in text
+    assert "<b>📡 Рассылка</b>" in text
+    assert "чаты 1/2" in text and "каналы 2/3" in text
+    assert "ошибки доставки за 7д: 3" in text
+    assert "детект → рассылка: медиана 33 с" in text
+    assert "<b>⚙️ Система</b>" in text
+    assert "💓" in text and "2 мин назад" in text
     assert "#59" in text and "28.11" in text
     assert "27.11 14:25" in text  # UTC+3 Минск
-    assert "💓" in text and "2 мин" in text
-    assert "медиана 33 с" in text
-    assert "Ошибки доставки за 7д:</b> 3" in text
+    assert "<b>🎓 Топ групп</b>" in text
+    assert "2123 — 14 · 2124 — 11" in text
+    # последняя строка секции закрывается уголком
+    lines = text.splitlines()
+    assert any(l.startswith("└") for l in lines)
+    assert any(l.startswith("├") for l in lines)
 
 
 def test_format_admin_stats_minimal():
@@ -52,15 +60,17 @@ def test_format_admin_stats_minimal():
         0, 0, 0, 0, None, "Europe/Minsk",
     )
     assert "забан" not in text
-    assert "Популярные" not in text
+    assert "Топ групп" not in text
     assert "ревизия" not in text
     assert "медиана" not in text
     assert "💓" not in text and "💔" not in text
-    assert "Пользователи:</b> 62" in text
+    assert "<b>👥 Пользователи — 62</b>" in text
+    # секция системы без единой строки не показывается вовсе
+    assert "⚙️" not in text
 
 
 def test_format_admin_stats_stale_poller():
     text = format_admin_stats(
         stats(poller_age=4000.0), 0, 0, 0, 0, None, "Europe/Minsk"
     )
-    assert "💔" in text and "простой" in text
+    assert "💔" in text and "ПРОСТОЙ" in text
