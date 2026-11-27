@@ -100,9 +100,13 @@ class UserService:
         user = await self.users_dao.get_by_id(user_id)
         if user is None:
             return None
-        if group_id is not None and str(group_id) not in user.groups:
-            groups = sorted({*user.groups, str(group_id)})
-            await self.users_dao.update_groups(user_id, groups)
+        groups = set(user.groups)
+        if user.main_group is not None and user.main_group != group_id:
+            groups.discard(str(user.main_group))
+        if group_id is not None:
+            groups.add(str(group_id))
+        if groups != set(user.groups):
+            await self.users_dao.update_groups(user_id, sorted(groups))
         return await self.users_dao.set_main_group(user_id, group_id)
 
     async def set_notifications(self, user_id: int, enabled: bool) -> User | None:

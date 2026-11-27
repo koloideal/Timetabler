@@ -120,6 +120,32 @@ def _schedule_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
     return group_lessons
 
 
+async def _section_status(
+    lessons_fn,
+    broadcast_service: BroadcastService,
+    app_config: AppConfig,
+    tz: ZoneInfo,
+    now: datetime,
+    viewer_id: int,
+) -> str:
+    """Текст статуса (сейчас/дальше) для одного источника занятий."""
+    now_sec = now.hour * 3600 + now.minute * 60 + now.second
+    day = await broadcast_service.day_schedule(now.date(), viewer_id)
+    status = now_status(lessons_fn(day), now_sec)
+    next_first = None
+    next_label = "завтра"
+    if status.kind in {"done", "empty"}:
+        next_date = next_study_day(now.date())
+        next_day = await broadcast_service.day_schedule(next_date, viewer_id)
+        next_first = first_event(lessons_fn(next_day))
+        if next_date != now.date() + timedelta(days=1):
+            next_label = (
+                f"{app_config.weekdays_full[next_date.weekday()]} "
+                f"{next_date.strftime('%d.%m')}"
+            )
+    return now_status_text(status, next_first, next_label)
+
+
 async def _now_info(
     user: User | None,
     broadcast_service: BroadcastService,
@@ -132,21 +158,30 @@ async def _now_info(
         return ""
     tz = ZoneInfo(app_config.revisions.update_timezone)
     now = datetime.now(tz)
-    day = await broadcast_service.day_schedule(now.date(), user.user_id)
-    now_sec = now.hour * 3600 + now.minute * 60 + now.second
-    status = now_status(_schedule_lessons(day, user), now_sec)
-    next_first = None
-    next_label = "завтра"
-    if status.kind in {"done", "empty"}:
-        next_date = next_study_day(now.date())
-        next_day = await broadcast_service.day_schedule(next_date, user.user_id)
-        next_first = first_event(_schedule_lessons(next_day, user))
-        if next_date != now.date() + timedelta(days=1):
-            next_label = (
-                f"{app_config.weekdays_full[next_date.weekday()]} "
-                f"{next_date.strftime('%d.%m')}"
-            )
-    return now_status_text(status, next_first, next_label)
+
+    if not is_teacher:
+        return await _section_status(
+            lambda day: _user_lessons(day, user),
+            broadcast_service, app_config, tz, now, user.user_id,
+        )
+
+    sections = []
+    own = await _section_status(
+        lambda day: _teacher_lessons(day, user.self_teacher or ""),
+        broadcast_service, app_config, tz, now, user.user_id,
+    )
+    sections.append(f"👤 <b>Ваши занятия</b>\n{own}")
+    if user.groups or user.main_group is not None:
+        group_part = await _section_status(
+            lambda day: _user_lessons(day, user),
+            broadcast_service, app_config, tz, now, user.user_id,
+        )
+        if user.main_group is not None:
+            label = f"⭐ <b>Курируемая {user.main_group}</b>"
+        else:
+            label = "👀 <b>Наблюдаемые группы</b>"
+        sections.append(f"{label}\n{group_part}")
+    return "\n\n".join(sections)
 
 
 @inject
@@ -206,7 +241,7 @@ async def get_user_menu_data(
             "🔔 Рассылка со звуком" if enabled else "🔕 Рассылка без звука"
         ),
         "pin_btn": "✅ Закреп 📌" if pin_enabled else "❌ Закреп 📌",
-        "now_block": f"\n\n{now_info.replace(chr(10), chr(10) * 2)}" if now_info else "",
+        "now_block": f"\n\n{now_info}" if now_info else "",
     }
 
 
@@ -369,11 +404,21 @@ async def on_main_group_picked(
     manager: DialogManager,
     item_id: str,
     user_service: FromDishka[UserService],
+    broadcast_service: FromDishka[BroadcastService],
 ) -> None:
     if _onboarding(manager):
         manager.dialog_data["pending_main"] = int(item_id)
     else:
+        before = await user_service.get_by_id(call.from_user.id)
         await user_service.set_main_group(call.from_user.id, int(item_id))
+        if (
+            before is not None
+            and before.main_group is not None
+            and before.main_group != int(item_id)
+        ):
+            await broadcast_service.drop_user_group_messages(
+                call.from_user.id, before.main_group
+            )
     await call.answer(f"⭐ Ваша группа — {item_id}")
     await manager.switch_to(UserMenuSG.groups)
 
@@ -384,11 +429,17 @@ async def on_main_group_cleared(
     button: Button,
     manager: DialogManager,
     user_service: FromDishka[UserService],
+    broadcast_service: FromDishka[BroadcastService],
 ) -> None:
     if _onboarding(manager):
         manager.dialog_data.pop("pending_main", None)
     else:
+        before = await user_service.get_by_id(call.from_user.id)
         await user_service.set_main_group(call.from_user.id, None)
+        if before is not None and before.main_group is not None:
+            await broadcast_service.drop_user_group_messages(
+                call.from_user.id, before.main_group
+            )
     await call.answer("⭐ Своя группа убрана")
     await manager.switch_to(UserMenuSG.groups)
 
