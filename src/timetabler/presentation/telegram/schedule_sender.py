@@ -12,10 +12,15 @@ from aiogram.exceptions import (
     TelegramMigrateToChat,
     TelegramRetryAfter,
 )
-from aiogram.types import InputRichBlockUnion, InputRichMessage
+from aiogram.types import (
+    InputRichBlockParagraph,
+    InputRichBlockUnion,
+    InputRichMessage,
+    RichTextItalic,
+)
 
 from timetabler.application.ports import ChatDelivery, ScheduleSender
-from timetabler.domain.schemas import DaySchedule
+from timetabler.domain.schemas import DaySchedule, DiffLine
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.presentation.messages import (
     channel_blocks,
@@ -51,6 +56,28 @@ class TelegramScheduleSender(ScheduleSender):
         raise RuntimeError("unreachable")
 
     @staticmethod
+    def _with_diff(
+        blocks: list[InputRichBlockUnion], diff_lines: list[DiffLine] | None
+    ) -> list[InputRichBlockUnion]:
+        if not diff_lines:
+            return blocks
+        shown = diff_lines[:6]
+        rows = []
+        for line in shown:
+            if line.old is None:
+                rows.append(f"➕ {line.pos}: {line.new}")
+            elif line.new is None:
+                rows.append(f"➖ {line.pos}: {line.old}")
+            else:
+                rows.append(f"✏️ {line.pos}: {line.old} → {line.new}")
+        if len(diff_lines) > len(shown):
+            rows.append(f"… и ещё {len(diff_lines) - len(shown)}")
+        paragraph = InputRichBlockParagraph(
+            text=[RichTextItalic(text="\n".join(rows))]
+        )
+        return blocks[:1] + [paragraph] + blocks[1:]
+
+    @staticmethod
     def _with_note(
         blocks: list[InputRichBlockUnion], note: str | None, top: bool = False
     ) -> list[InputRichBlockUnion]:
@@ -61,7 +88,8 @@ class TelegramScheduleSender(ScheduleSender):
 
     async def send_group_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
-        note: str | None = None, mode: str = "a",
+        note: str | None = None, mode: str = "a", silent: bool = False,
+        diff_lines: list[DiffLine] | None = None,
     ) -> ChatDelivery:
         content = group_content(
             day, for_date, group_id, mode, self.config, is_compact=True
@@ -69,12 +97,14 @@ class TelegramScheduleSender(ScheduleSender):
         if content is None:
             return ChatDelivery()
         blocks, markup = content
+        blocks = self._with_diff(blocks, diff_lines)
         try:
             message = await self._retry(
                 lambda: self.bot.send_rich_message(
                     chat_id=chat_id,
                     rich_message=InputRichMessage(blocks=self._with_note(blocks, note)),
                     reply_markup=markup,
+                    disable_notification=silent,
                 )
             )
             return ChatDelivery(message_id=message.message_id)
@@ -87,7 +117,7 @@ class TelegramScheduleSender(ScheduleSender):
 
     async def send_teacher_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, teacher: str,
-        note: str | None = None,
+        note: str | None = None, silent: bool = False,
     ) -> ChatDelivery:
         lessons = lessons_for_teacher(day, teacher)
         if not lessons:
@@ -100,6 +130,7 @@ class TelegramScheduleSender(ScheduleSender):
                 lambda: self.bot.send_rich_message(
                     chat_id=chat_id,
                     rich_message=InputRichMessage(blocks=self._with_note(blocks, note)),
+                    disable_notification=silent,
                 )
             )
             return ChatDelivery(message_id=message.message_id)

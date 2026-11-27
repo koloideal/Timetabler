@@ -257,11 +257,20 @@ async def get_user_detail_data(
 
     can_ban = not is_self and not target_is_creator
 
+    role = (
+        "преподаватель" if user.role == "teacher"
+        else "учащийся" if user.role == "student"
+        else "—"
+    )
+    if user.self_teacher:
+        role += f" ({user.self_teacher})"
     return {
         "user_id": user.user_id,
         "username": f"@{user.username}" if user.username else "—",
         "registered_at": user.created_at.strftime("%d.%m.%Y %H:%M"),
         "groups": _format_groups(user.groups),
+        "role": role,
+        "teachers": _format_groups(user.teachers),
         "ban_status": "🔴 Заблокирован" if user.is_banned else "🟢 Активен",
         "ban_button_text": "🟢 Разблокировать" if user.is_banned else "🔴 Заблокировать",
         "can_ban": can_ban,
@@ -860,7 +869,7 @@ async def _send_schedule_preview(
     target = _picked_schedule_date(manager, app_config)
     day = await broadcast_service.day_schedule(target, call.from_user.id)
     user = await user_service.get_by_id(call.from_user.id)
-    mode = user.subgroup_mode if user else "a"
+    mode = user.mode_for(group_id) if user and group_id is not None else "a"
     preview = schedule_preview(
         day, target, app_config, group_id, mode=mode, is_compact=True
     )
@@ -1133,7 +1142,9 @@ def build_admin_panel_dialog() -> Dialog:
                 "<b>ID:</b> {user_id}\n"
                 "<b>Username:</b> {username}\n"
                 "<b>Регистрация:</b> {registered_at}\n"
+                "<b>Роль:</b> {role}\n"
                 "<b>Группы:</b> {groups}\n"
+                "<b>Преподаватели:</b> {teachers}\n"
                 "<b>Статус:</b> {ban_status}"
             ),
             Button(

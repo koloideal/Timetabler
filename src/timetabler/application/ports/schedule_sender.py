@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
-from timetabler.domain.schemas import DaySchedule
+from timetabler.domain.schemas import DaySchedule, DiffLine
 
 
 @dataclass
@@ -17,12 +17,13 @@ class ChatDelivery:
 class ScheduleSender(Protocol):
     async def send_group_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
-        note: str | None = None, mode: str = "a",
+        note: str | None = None, mode: str = "a", silent: bool = False,
+        diff_lines: list[DiffLine] | None = None,
     ) -> ChatDelivery: ...
 
     async def send_teacher_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, teacher: str,
-        note: str | None = None,
+        note: str | None = None, silent: bool = False,
     ) -> ChatDelivery: ...
 
     async def send_channel_schedule(

@@ -44,7 +44,7 @@ def new_user_router() -> Router:
                 message.from_user.id, message.from_user.username
             )
         await dialog_manager.start(
-            UserMenuSG.pick_main if user is None else UserMenuSG.main,
+            UserMenuSG.role_pick if user is None else UserMenuSG.main,
             mode=StartMode.RESET_STACK,
             data={"onboarding": True} if user is None else None,
         )
@@ -145,7 +145,7 @@ def new_user_router() -> Router:
                     rich_message=InputRichMessage(blocks=blocks),
                     reply_markup=markup,
                 )
-        await user_service.set_subgroup_mode(call.from_user.id, mode)
+        await user_service.set_subgroup_mode(call.from_user.id, group_id, mode)
         await call.answer()
 
     return router

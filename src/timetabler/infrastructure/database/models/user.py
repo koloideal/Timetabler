@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import BigInteger, Boolean, ForeignKey, String, func
-from sqlalchemy.dialects.postgresql import ARRAY, TIMESTAMP
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
@@ -22,7 +22,9 @@ class User(Base):
     notifications_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     groups: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list, server_default="{}")
     teachers: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list, server_default="{}")
-    subgroup_mode: Mapped[str] = mapped_column(String, nullable=False, default="a", server_default="a")
+    subgroup_modes: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    role: Mapped[str | None] = mapped_column(String, nullable=True)
+    self_teacher: Mapped[str | None] = mapped_column(String, nullable=True)
     pin_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     pinned_message_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), nullable=False, default=list, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())

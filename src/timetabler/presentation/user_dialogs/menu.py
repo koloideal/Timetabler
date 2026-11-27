@@ -52,8 +52,16 @@ from timetabler.presentation.user_dialogs.group_setup import (
 )
 
 
+NO_SCHEDULE_ALERT = (
+    "Расписания на этот день пока нет. "
+    "Как только появится — пришлю автоматически, жать ничего не надо."
+)
+
+
 class UserMenuSG(StatesGroup):
     main = State()
+    role_pick = State()
+    teacher_self = State()
     pick_main = State()
     groups = State()
     browse = State()
@@ -72,7 +80,6 @@ def _onboarding(dialog_manager: DialogManager) -> bool:
 
 
 def _user_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
-    sub = int(user.subgroup_mode) if user.subgroup_mode in ("1", "2") else None
     if user.main_group is not None:
         candidates: list[ResolvedLesson] = day.by_group.get(user.main_group, [])
     else:
@@ -87,8 +94,28 @@ def _user_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
             ),
         )
         for l in candidates
-        if sub is None or l.subgroup in (None, sub)
+        if user.mode_for(l.group_id) == "a"
+        or l.subgroup in (None, int(user.mode_for(l.group_id)))
     ]
+
+
+def _teacher_lessons(day: DaySchedule, teacher: str) -> list[ResolvedLesson]:
+    return [
+        replace(
+            l,
+            audience=(
+                None if l.kind == "pe"
+                else l.audience or day.audiences.get(l.group_id)
+            ),
+        )
+        for l in lessons_for_teacher(day, teacher)
+    ]
+
+
+def _schedule_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
+    if user.role == "teacher" and user.self_teacher:
+        return _teacher_lessons(day, user.self_teacher)
+    return _user_lessons(day, user)
 
 
 async def _now_info(
@@ -96,19 +123,22 @@ async def _now_info(
     broadcast_service: BroadcastService,
     app_config: AppConfig,
 ) -> str:
-    if user is None or (not user.groups and user.main_group is None):
+    if user is None:
+        return ""
+    is_teacher = user.role == "teacher" and user.self_teacher
+    if not is_teacher and not user.groups and user.main_group is None:
         return ""
     tz = ZoneInfo(app_config.revisions.update_timezone)
     now = datetime.now(tz)
     day = await broadcast_service.day_schedule(now.date(), user.user_id)
     now_sec = now.hour * 3600 + now.minute * 60 + now.second
-    status = now_status(_user_lessons(day, user), now_sec)
+    status = now_status(_schedule_lessons(day, user), now_sec)
     next_first = None
     next_label = "завтра"
     if status.kind in {"done", "empty"}:
         next_date = next_study_day(now.date())
         next_day = await broadcast_service.day_schedule(next_date, user.user_id)
-        next_first = first_event(_user_lessons(next_day, user))
+        next_first = first_event(_schedule_lessons(next_day, user))
         if next_date != now.date() + timedelta(days=1):
             next_label = (
                 f"{app_config.weekdays_full[next_date.weekday()]} "
@@ -140,10 +170,14 @@ async def get_user_menu_data(
         f"{g} — <i>{aliases[g]}</i>" if aliases.get(g) else g
         for g in sorted(subscribed, key=lambda x: (not x.isdigit(), int(x) if x.isdigit() else x))
     ]
-    main_label = (
-        f"{main} — <i>{aliases[main]}</i>" if main and aliases.get(main)
-        else main or "не выбрана"
-    )
+    is_teacher = user is not None and user.role == "teacher"
+    if is_teacher and user is not None and user.self_teacher:
+        main_label = user.self_teacher
+    else:
+        main_label = (
+            f"{main} — <i>{aliases[main]}</i>" if main and aliases.get(main)
+            else main or "не выбрана"
+        )
     enabled = user.notifications_enabled if user else True
     pin_enabled = user.pin_enabled if user else False
     now_info = await _now_info(user, broadcast_service, app_config)
@@ -151,6 +185,7 @@ async def get_user_menu_data(
     next_date = next_study_day(today)
     return {
         "main_group_label": main_label,
+        "self_label": "👤 <b>Вы:</b>" if is_teacher else "⭐ <b>Моя группа:</b>",
         "watched_block": (
             f"\n\n👀 <b>Наблюдаю:</b> {', '.join(labels)}" if labels else ""
         ),
@@ -159,7 +194,7 @@ async def get_user_menu_data(
             else "📅 Послезавтра"
         ),
         "notifications_btn": (
-            "✅ Уведомления 🔔" if enabled else "❌ Уведомления 🔔"
+            "🔔 Рассылка со звуком" if enabled else "🔕 Рассылка без звука"
         ),
         "pin_btn": "✅ Закреп 📌" if pin_enabled else "❌ Закреп 📌",
         "now_block": f"\n\n{now_info.replace(chr(10), chr(10) * 2)}" if now_info else "",
@@ -177,7 +212,9 @@ async def on_toggle_notifications(
     enabled = not (user.notifications_enabled if user else True)
     await user_service.set_notifications(call.from_user.id, enabled)
     await call.answer(
-        "🔔 Уведомления включены" if enabled else "🔕 Уведомления выключены"
+        "🔔 Обновления расписания — со звуком"
+        if enabled
+        else "🔕 Обновления приходят без звука"
     )
 
 
@@ -190,8 +227,11 @@ async def _show_schedule(
     app_config: AppConfig,
 ) -> None:
     user = await user_service.get_by_id(call.from_user.id)
-    if user is None or (not user.groups and user.main_group is None):
-        await call.answer("❌ Сначала выберите группы в подписках", show_alert=True)
+    is_teacher = (
+        user is not None and user.role == "teacher" and user.self_teacher
+    )
+    if user is None or (not user.groups and user.main_group is None and not is_teacher):
+        await call.answer("❌ Сначала настройте подписки в меню", show_alert=True)
         return
     groups = list(user.groups)
     if user.main_group is not None:
@@ -199,13 +239,30 @@ async def _show_schedule(
             g for g in groups if g != str(user.main_group)
         ]
     day = await broadcast_service.day_schedule(for_date, call.from_user.id)
-    messages = group_messages(
-        day, for_date, groups, app_config,
-        mode=user.subgroup_mode, is_compact=True,
+    messages = [
+        msg
+        for g in groups
+        for msg in group_messages(
+            day, for_date, [g], app_config,
+            mode=user.mode_for(int(g)) if g.isdigit() else "a",
+            is_compact=True,
+        )
+    ]
+    teacher_lessons = (
+        lessons_for_teacher(day, user.self_teacher)
+        if is_teacher and user is not None and user.self_teacher
+        else []
     )
-    if not messages:
-        await call.answer("❌ Нет расписания за этот день", show_alert=True)
+    if not messages and not teacher_lessons:
+        await call.answer(NO_SCHEDULE_ALERT, show_alert=True)
         return
+    if teacher_lessons and user is not None and user.self_teacher:
+        blocks = format_browse_schedule(
+            "teacher", user.self_teacher, for_date, teacher_lessons, day, app_config
+        )
+        if day.updated_label:
+            blocks = blocks + note_blocks(day.updated_label)
+        await notifier.send_rich_message(call.from_user.id, blocks)
     for blocks, markup in messages:
         if day.updated_label:
             blocks = blocks + note_blocks(day.updated_label)
@@ -281,7 +338,7 @@ async def get_pick_main_data(
     groups = await study_group_service.list_groups()
     onboarding = _onboarding(dialog_manager)
     return {
-        "groups": [(g.group_id, str(g.group_id)) for g in groups],
+        "groups": [(g.group_id, g.display_name) for g in groups],
         "has_groups": bool(groups),
         "has_main": (
             dialog_manager.dialog_data.get("pending_main") is not None
@@ -352,7 +409,7 @@ async def get_user_groups_data(
     )
 
     return {
-        "groups": [(str(g.group_id), str(g.group_id)) for g in items],
+        "groups": [(g.display_name, str(g.group_id)) for g in items],
         "has_groups": bool(groups),
         "main_btn": (
             f"⭐ Моя группа: {main}" if main else "⭐ Выбрать свою группу"
@@ -428,6 +485,7 @@ async def on_groups_done(
             call.from_user.username,
             main_group=pending_main,
             groups=manager.dialog_data.get("pending_groups", []),
+            role=manager.dialog_data.get("pending_role") or "student",
         )
         if user is not None:
             await notifier.notify_new_user(user)
@@ -444,9 +502,16 @@ async def get_teachers_data(
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     teachers = sorted(user.teachers, key=str.lower) if user else []
+    is_teacher_role = user is not None and user.role == "teacher"
     return {
         "teachers": [(t, t) for t in teachers],
         "has_teachers": bool(teachers),
+        "is_teacher_role": is_teacher_role,
+        "self_teacher_label": (
+            f"👤 Я — {user.self_teacher} (сменить)"
+            if user is not None and user.self_teacher
+            else "👤 Указать свою фамилию"
+        ),
     }
 
 
@@ -540,9 +605,15 @@ async def on_feedback_input(
     username = f"@{sender.username}" if sender.username else "—"
     groups = ", ".join(user.groups) if user and user.groups else "—"
     teachers = ", ".join(user.teachers) if user and user.teachers else "—"
+    role_label = (
+        "преподаватель" if user is not None and user.role == "teacher"
+        else "учащийся" if user is not None and user.role == "student"
+        else "—"
+    )
     header = (
         "✉️ <b>Обратная связь</b>\n\n"
         f"<b>От:</b> {username} (id <code>{sender.id}</code>)\n"
+        f"<b>Роль:</b> {role_label}\n"
         f"<b>Группы:</b> {groups}\n"
         f"<b>Преподаватели:</b> {teachers}\n\n"
         "<i>Ответьте reply на пересланное сообщение — пользователь получит ваш ответ.</i>"
@@ -733,7 +804,7 @@ async def on_browse_entity(
             day, for_date, [item_id], app_config, mode="a", is_compact=True
         )
         if not messages:
-            await call.answer("❌ Нет расписания за этот день", show_alert=True)
+            await call.answer(NO_SCHEDULE_ALERT, show_alert=True)
             return
         for blocks, markup in messages:
             if day.updated_label:
@@ -758,12 +829,154 @@ async def on_browse_entity(
     await call.answer()
 
 
+@inject
+async def on_role_student(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+) -> None:
+    manager.dialog_data["pending_role"] = "student"
+    await manager.switch_to(UserMenuSG.pick_main)
+
+
+@inject
+async def on_role_teacher(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+) -> None:
+    manager.dialog_data["pending_role"] = "teacher"
+    await manager.switch_to(UserMenuSG.teacher_self)
+
+
+@inject
+async def get_teacher_self_data(
+    dialog_manager: DialogManager,
+    broadcast_service: FromDishka[BroadcastService],
+    app_config: FromDishka[AppConfig],
+    **kwargs: object,
+) -> dict[str, object]:
+    query = str(dialog_manager.dialog_data.get("self_query") or "")
+    index = await _teacher_index(broadcast_service, app_config)
+    candidates = fuzzy_match(query, index) if query else []
+    return {
+        "candidates": [(t, t) for t in candidates],
+        "has_candidates": bool(candidates),
+        "has_index": bool(index),
+        "onboarding": _onboarding(dialog_manager),
+    }
+
+
+async def on_self_query_input(
+    message: ChatEvent,
+    widget: MessageInput,
+    manager: DialogManager,
+) -> None:
+    text = (getattr(message, "text", None) or "").strip()
+    manager.dialog_data["self_query"] = text or None
+
+
+@inject
+async def on_self_teacher_pick(
+    call: CallbackQuery,
+    widget: Select,
+    manager: DialogManager,
+    item_id: str,
+    user_service: FromDishka[UserService],
+    notifier: FromDishka[TelegramNotifier],
+) -> None:
+    if _onboarding(manager):
+        user = await user_service.complete_onboarding(
+            call.from_user.id,
+            call.from_user.username,
+            main_group=None,
+            groups=[],
+            role="teacher",
+            self_teacher=item_id,
+        )
+        if user is not None:
+            await notifier.notify_new_user(user)
+        manager.dialog_data["onboarding_done"] = True
+        await call.answer(f"👤 Вы — {item_id}")
+        await manager.switch_to(UserMenuSG.main)
+        return
+    await user_service.set_self_teacher(call.from_user.id, item_id)
+    await call.answer(f"👤 Вы — {item_id}")
+    manager.dialog_data.pop("self_query", None)
+    await manager.switch_to(UserMenuSG.teachers)
+
+
+@inject
+async def on_self_teacher_clear(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    user_service: FromDishka[UserService],
+) -> None:
+    await user_service.set_self_teacher(call.from_user.id, None)
+    await call.answer("👤 Фамилия убрана")
+
+
 def build_user_menu_dialog() -> Dialog:
     return Dialog(
         Window(
+            Const(
+                "<b>👋 Добро пожаловать!</b>\n\n"
+                "Я присылаю расписание НГАЭК и обновления при изменениях.\n\n"
+                "<b>Кто вы?</b>"
+            ),
+            Button(
+                Const("🎓 Учащийся"),
+                id="role_student",
+                on_click=on_role_student,
+            ),
+            Button(
+                Const("👤 Преподаватель"),
+                id="role_teacher",
+                on_click=on_role_teacher,
+            ),
+            state=UserMenuSG.role_pick,
+        ),
+        Window(
+            Format(
+                "<b>👤 Ваша фамилия</b>\n\n"
+                "💬 <b>Напечатайте фамилию</b> — покажу совпадения кнопками.\n"
+                "<i>Фамилия берутся из расписания, опечатка в одну букву не страшна.</i>",
+                when=F["has_index"],
+            ),
+            Const(
+                "<b>👤 Ваша фамилия</b>\n\n"
+                "Расписание ещё не загружено — попробуйте позже.",
+                when=~F["has_index"],
+            ),
+            ScrollingGroup(
+                Select(
+                    Format("{item[1]}"),
+                    id="self_teacher_sel",
+                    item_id_getter=lambda x: x[0],
+                    items="candidates",
+                    on_click=on_self_teacher_pick,
+                ),
+                id="self_teacher_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+                when=F["has_candidates"],
+            ),
+            SwitchTo(
+                Const("◀️ Назад"),
+                id="self_back",
+                state=UserMenuSG.teachers,
+                when=~F["onboarding"],
+            ),
+            MessageInput(on_self_query_input),
+            state=UserMenuSG.teacher_self,
+            getter=get_teacher_self_data,
+        ),
+        Window(
             Format(
                 "<b>📅 Timetabler</b>\n\n\n"
-                "⭐ <b>Моя группа:</b> {main_group_label}"
+                "{self_label} {main_group_label}"
                 "{watched_block}"
                 "{now_block}"
             ),
@@ -905,6 +1118,12 @@ def build_user_menu_dialog() -> Dialog:
                 when=F["has_teachers"],
             ),
             SwitchTo(Const("➕ Добавить"), id="teacher_add_btn", state=UserMenuSG.teacher_add),
+            SwitchTo(
+                Format("{self_teacher_label}"),
+                id="self_teacher_btn",
+                state=UserMenuSG.teacher_self,
+                when=F["is_teacher_role"],
+            ),
             SwitchTo(Const("◀️ Назад"), id="teachers_back", state=UserMenuSG.main),
             state=UserMenuSG.teachers,
             getter=get_teachers_data,

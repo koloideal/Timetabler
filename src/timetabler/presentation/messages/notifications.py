@@ -54,10 +54,21 @@ def group_setup_markup(chat_id: int) -> InlineKeyboardMarkup:
 
 def new_user_text(user: User) -> str:
     username = f"@{user.username}" if user.username else "—"
+    role = (
+        "преподаватель" if user.role == "teacher"
+        else "учащийся" if user.role == "student"
+        else "—"
+    )
+    extra = (
+        f"\n<b>Фамилия:</b> {user.self_teacher}" if user.self_teacher
+        else f"\n<b>Группа:</b> {user.main_group}" if user.main_group
+        else ""
+    )
     return (
         "<b>👤 Новый пользователь</b>\n\n"
         f"<b>Username:</b> {username}\n"
-        f"<b>ID:</b> {user.user_id}"
+        f"<b>ID:</b> {user.user_id}\n"
+        f"<b>Роль:</b> {role}{extra}"
     )
 
 

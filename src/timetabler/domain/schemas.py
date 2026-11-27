@@ -10,7 +10,12 @@ class User:
     notifications_enabled: bool
     groups: list[str]
     created_at: datetime
-    subgroup_mode: str = "a"
+    subgroup_modes: dict[str, str] = field(default_factory=dict)
+    role: str | None = None
+    self_teacher: str | None = None
+
+    def mode_for(self, group_id: int) -> str:
+        return self.subgroup_modes.get(str(group_id), "a")
     pin_enabled: bool = False
     pinned_message_ids: list[int] = field(default_factory=list)
     main_group: int | None = None

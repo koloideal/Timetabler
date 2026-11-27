@@ -69,7 +69,6 @@ def _user(groups=("2124",), **kw) -> User:
         notifications_enabled=True,
         groups=list(groups),
         created_at=datetime.now(timezone.utc),
-        subgroup_mode="a",
         pin_enabled=False,
         pinned_message_ids=[],
         main_group=None,
@@ -82,20 +81,28 @@ class FakeSender:
     def __init__(self):
         self.group_schedules = []
         self.teacher_schedules = []
+        self.group_calls = []
+        self.teacher_calls = []
         self.deleted = []
         self.texts = []
         self._next_id = 100
 
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
-                                  note=None, mode="a"):
+                                  note=None, mode="a", silent=False,
+                                  diff_lines=None):
         self._next_id += 1
         self.group_schedules.append((chat_id, group_id))
+        self.group_calls.append({
+            "chat_id": chat_id, "group_id": group_id, "mode": mode,
+            "silent": silent, "diff_lines": diff_lines,
+        })
         return ChatDelivery(message_id=self._next_id)
 
     async def send_teacher_schedule(self, chat_id, for_date, day, teacher,
-                                    note=None):
+                                    note=None, silent=False):
         self._next_id += 1
         self.teacher_schedules.append((chat_id, teacher))
+        self.teacher_calls.append({"chat_id": chat_id, "silent": silent})
         return ChatDelivery(message_id=self._next_id)
 
     async def send_channel_schedule(self, chat_id, for_date, day, note=None):
@@ -510,10 +517,11 @@ class _OrderSender(FakeSender):
         self.events = []
 
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
-                                  note=None, mode="a"):
+                                  note=None, mode="a", silent=False,
+                                  diff_lines=None):
         self.events.append(("send", group_id))
         return await super().send_group_schedule(
-            chat_id, for_date, day, group_id, note, mode
+            chat_id, for_date, day, group_id, note, mode, silent, diff_lines
         )
 
     async def delete_message(self, chat_id, message_id):
@@ -629,7 +637,8 @@ async def _test_withdraw_skips_day_republished_in_same_cycle():
 
 class ForbiddenDmSender(FakeSender):
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
-                                  note=None, mode="a"):
+                                  note=None, mode="a", silent=False,
+                                  diff_lines=None):
         return ChatDelivery(failed=True, forbidden=True, error="forbidden: bot was blocked by the user")
 
 
@@ -788,3 +797,81 @@ async def _test_force_all_groups_resends_only_to_missing():
     await service.deliveries_dao.reset_for_revision(revision.id, ("dm", "chat"))
     await service._publish(revision, force_all_groups=True)
     assert sender.group_schedules == [(42, 2124)]
+
+
+def test_quiet_user_still_receives_but_silent():
+    asyncio.run(_test_quiet_user())
+
+
+async def _test_quiet_user():
+    user = _user(notifications_enabled=False)
+    sender = FakeSender()
+    service = make_service(sender=sender, users=(user,))
+    await service._publish(_revision(kind="edit"))
+    assert sender.group_schedules == [(42, 2124)]
+    assert sender.group_calls[0]["silent"] is True
+
+
+def test_loud_user_receives_with_sound():
+    asyncio.run(_test_loud_user())
+
+
+async def _test_loud_user():
+    user = _user(notifications_enabled=True)
+    sender = FakeSender()
+    service = make_service(sender=sender, users=(user,))
+    await service._publish(_revision(kind="edit"))
+    assert sender.group_calls[0]["silent"] is False
+
+
+def test_edit_passes_diff_lines_for_user_group():
+    asyncio.run(_test_diff_lines())
+
+
+async def _test_diff_lines():
+    from timetabler.domain.schemas import DiffLine
+    user = _user()
+    sender = FakeSender()
+    service = make_service(sender=sender, users=(user,))
+    diff = {2124: [DiffLine(pos="2-я пара", old="Математика", new="Физика")]}
+    await service._publish(_revision(kind="edit", diff=diff))
+    assert sender.group_calls[0]["diff_lines"] == [
+        DiffLine(pos="2-я пара", old="Математика", new="Физика")
+    ]
+
+
+def test_new_revision_passes_no_diff_lines():
+    asyncio.run(_test_new_no_diff())
+
+
+async def _test_new_no_diff():
+    user = _user()
+    sender = FakeSender()
+    service = make_service(sender=sender, users=(user,))
+    await service._publish(_revision(kind="new"))
+    assert sender.group_calls[0]["diff_lines"] is None
+
+
+def test_per_group_subgroup_mode_used():
+    asyncio.run(_test_per_group_mode())
+
+
+async def _test_per_group_mode():
+    user = _user(
+        groups=("2124", "2125"),
+        subgroup_modes={"2124": "1"},
+    )
+    sender = FakeSender()
+    entries = [_lesson(2124), _lesson(2125)]
+    service = make_service(sender=sender, users=(user,), entries=entries)
+    await service._publish(_revision(kind="edit", changed_groups=[2124, 2125]))
+    modes = {c["group_id"]: c["mode"] for c in sender.group_calls}
+    assert modes == {2124: "1", 2125: "a"}
+
+
+def test_mode_for_defaults_to_all():
+    user = _user()
+    assert user.mode_for(2124) == "a"
+    user2 = _user(subgroup_modes={"2124": "2"})
+    assert user2.mode_for(2124) == "2"
+    assert user2.mode_for(9999) == "a"

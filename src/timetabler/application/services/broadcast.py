@@ -256,7 +256,6 @@ class BroadcastService:
             for u in await self.users_dao.get_all()
             if not u.is_banned
             and not u.bot_blocked
-            and u.notifications_enabled
             and (changed_str & set(u.groups) or changed_teachers & set(u.teachers))
         ]
 
@@ -448,7 +447,12 @@ class BroadcastService:
                 continue
             delivery = await self.sender.send_group_schedule(
                 user_id, revision.for_date, day, group_id, note,
-                mode=user.subgroup_mode,
+                mode=user.mode_for(group_id),
+                silent=not user.notifications_enabled,
+                diff_lines=(
+                    revision.diff.get(group_id)
+                    if revision.kind == "edit" else None
+                ),
             )
             if delivery.forbidden:
                 await self.users_dao.set_bot_blocked(user_id, True)
@@ -485,6 +489,7 @@ class BroadcastService:
                 continue
             delivery = await self.sender.send_teacher_schedule(
                 user_id, revision.for_date, day, teacher, note,
+                silent=not user.notifications_enabled,
             )
             if delivery.forbidden:
                 await self.users_dao.set_bot_blocked(user_id, True)

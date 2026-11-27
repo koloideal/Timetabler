@@ -118,11 +118,22 @@ class UsersDAO:
 
         return self._map_to_domain(orm_user)
 
-    async def set_subgroup_mode(self, user_id: int, mode: str) -> User | None:
+    async def set_subgroup_mode(
+        self, user_id: int, group_id: int, mode: str
+    ) -> User | None:
+        user = await self.get_by_id(user_id)
+        if user is None:
+            return None
+        modes = dict(user.subgroup_modes)
+        key = str(group_id)
+        if mode == "a":
+            modes.pop(key, None)
+        else:
+            modes[key] = mode
         stmt = (
             update(OrmUser)
             .where(OrmUser.user_id == user_id)
-            .values(subgroup_mode=mode)
+            .values(subgroup_modes=modes)
             .returning(OrmUser)
         )
         result = await self.session.execute(stmt)
@@ -131,6 +142,34 @@ class UsersDAO:
         if not orm_user:
             return None
 
+        return self._map_to_domain(orm_user)
+
+    async def set_role(self, user_id: int, role: str | None) -> User | None:
+        stmt = (
+            update(OrmUser)
+            .where(OrmUser.user_id == user_id)
+            .values(role=role)
+            .returning(OrmUser)
+        )
+        result = await self.session.execute(stmt)
+        orm_user = result.scalar_one_or_none()
+        if not orm_user:
+            return None
+        return self._map_to_domain(orm_user)
+
+    async def set_self_teacher(
+        self, user_id: int, teacher: str | None
+    ) -> User | None:
+        stmt = (
+            update(OrmUser)
+            .where(OrmUser.user_id == user_id)
+            .values(self_teacher=teacher)
+            .returning(OrmUser)
+        )
+        result = await self.session.execute(stmt)
+        orm_user = result.scalar_one_or_none()
+        if not orm_user:
+            return None
         return self._map_to_domain(orm_user)
 
     async def set_pin_enabled(self, user_id: int, enabled: bool) -> User | None:
@@ -248,7 +287,9 @@ class UsersDAO:
             notifications_enabled=orm_user.notifications_enabled,
             groups=list(orm_user.groups),
             created_at=orm_user.created_at,
-            subgroup_mode=orm_user.subgroup_mode,
+            subgroup_modes=dict(orm_user.subgroup_modes or {}),
+            role=orm_user.role,
+            self_teacher=orm_user.self_teacher,
             pin_enabled=orm_user.pin_enabled,
             pinned_message_ids=list(orm_user.pinned_message_ids),
             main_group=orm_user.main_group,

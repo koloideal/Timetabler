@@ -37,6 +37,8 @@ class UserService:
         username: str | None,
         main_group: int | None,
         groups: list[str],
+        role: str | None = None,
+        self_teacher: str | None = None,
     ) -> User | None:
         user, _ = await self.get_or_create(user_id, username)
         wanted = set(groups)
@@ -48,7 +50,18 @@ class UserService:
                 raise RuntimeError(f"update_groups returned None for {user_id}")
             user = updated
         if main_group is not None and user.main_group != main_group:
-            return await self.users_dao.set_main_group(user_id, main_group)
+            updated = await self.users_dao.set_main_group(user_id, main_group)
+            if updated is None:
+                raise RuntimeError(f"set_main_group returned None for {user_id}")
+            user = updated
+        if role is not None and user.role != role:
+            updated = await self.users_dao.set_role(user_id, role)
+            if updated is not None:
+                user = updated
+        if self_teacher is not None:
+            updated = await self.set_self_teacher(user_id, self_teacher)
+            if updated is not None:
+                user = updated
         return user
 
     async def get_by_username(self, username: str) -> User | None:
@@ -95,10 +108,26 @@ class UserService:
     async def set_notifications(self, user_id: int, enabled: bool) -> User | None:
         return await self.users_dao.set_notifications(user_id, enabled)
 
-    async def set_subgroup_mode(self, user_id: int, mode: str) -> User | None:
+    async def set_subgroup_mode(
+        self, user_id: int, group_id: int, mode: str
+    ) -> User | None:
         if mode not in {"a", "1", "2"}:
             return None
-        return await self.users_dao.set_subgroup_mode(user_id, mode)
+        return await self.users_dao.set_subgroup_mode(user_id, group_id, mode)
+
+    async def set_role(self, user_id: int, role: str | None) -> User | None:
+        return await self.users_dao.set_role(user_id, role)
+
+    async def set_self_teacher(
+        self, user_id: int, teacher: str | None
+    ) -> User | None:
+        user = await self.users_dao.get_by_id(user_id)
+        if user is None:
+            return None
+        if teacher is not None and teacher not in user.teachers:
+            teachers = sorted({*user.teachers, teacher}, key=str.lower)
+            await self.users_dao.update_teachers(user_id, teachers)
+        return await self.users_dao.set_self_teacher(user_id, teacher)
 
     async def set_pin(self, user_id: int, enabled: bool) -> User | None:
         return await self.users_dao.set_pin_enabled(user_id, enabled)
