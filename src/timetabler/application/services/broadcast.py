@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
+from timetabler.domain.browse import lessons_for_teacher
 from timetabler.application.services.lesson_timing import LessonTimingResolver
 from timetabler.domain.schemas import (
     DaySchedule,
@@ -137,6 +138,17 @@ class BroadcastService:
         async with self.session_maker() as session:
             await self._with_session(session)._publish(revision)
 
+    async def resend_day(self, for_date: date) -> int | None:
+        async with self.session_maker() as session:
+            service = self._with_session(session)
+            revision = await service.revisions_dao.get_published(for_date)
+            if revision is None:
+                return None
+            await service.deliveries_dao.reset_for_revision(revision.id, ("dm", "chat"))
+            await session.commit()
+            await service._publish(revision, force_all_groups=True)
+            return revision.id
+
     async def withdraw_day(self, for_date: date) -> None:
         async with self.session_maker() as session:
             await self._with_session(session)._withdraw(for_date)
@@ -175,11 +187,48 @@ class BroadcastService:
             return set(day.by_group)
         return changed
 
-    async def _publish(self, revision: Revision) -> None:
+    @staticmethod
+    def _teacher_keys(day: DaySchedule, teacher: str) -> frozenset[tuple]:
+        return frozenset(
+            (l.group_id, l.position, l.subgroup, l.subject, l.audience, l.start, l.end)
+            for l in lessons_for_teacher(day, teacher)
+        )
+
+    async def _changed_teachers(self, revision: Revision, day: DaySchedule) -> set[str]:
+        teachers = {
+            l.teacher
+            for lessons in day.by_group.values()
+            for l in lessons
+            if l.teacher
+        }
+        if not teachers:
+            return set()
+        if revision.kind == "new" or revision.parent_revision_id is None:
+            return set(teachers)
+        parent = await self.revisions_dao.get_by_id(revision.parent_revision_id)
+        if parent is None or parent.for_date != revision.for_date:
+            return set(teachers)
+        old_day = await self.revision_schedule(parent)
+        old_teachers = {
+            l.teacher
+            for lessons in old_day.by_group.values()
+            for l in lessons
+            if l.teacher
+        }
+        changed: set[str] = set()
+        for teacher in teachers | old_teachers:
+            if self._teacher_keys(day, teacher) != self._teacher_keys(old_day, teacher):
+                changed.add(teacher)
+        return changed
+
+    async def _publish(self, revision: Revision, force_all_groups: bool = False) -> None:
         started = monotonic()
         day = await self.revision_schedule(revision)
         label = self._update_label()
-        changed = self._changed_groups(revision, day)
+        if force_all_groups:
+            changed = set(day.by_group)
+        else:
+            changed = self._changed_groups(revision, day)
 
         recipients: list[tuple[str, int]] = []
         recipients += [
@@ -194,13 +243,22 @@ class BroadcastService:
         recipients += [("chat", chat_id) for chat_id in chats]
 
         changed_str = {str(g) for g in changed}
+        if force_all_groups:
+            changed_teachers = {
+                l.teacher
+                for lessons in day.by_group.values()
+                for l in lessons
+                if l.teacher
+            }
+        else:
+            changed_teachers = await self._changed_teachers(revision, day)
         recipients += [
             ("dm", u.user_id)
             for u in await self.users_dao.get_all()
             if not u.is_banned
             and not u.bot_blocked
             and u.notifications_enabled
-            and changed_str & set(u.groups)
+            and (changed_str & set(u.groups) or changed_teachers & set(u.teachers))
         ]
 
         await self.deliveries_dao.ensure(revision.id, recipients)
@@ -234,7 +292,9 @@ class BroadcastService:
                             chat, revision, day, label
                         )
                 else:
-                    ok, error = await self._publish_dm(delivery.chat_id, revision, day, changed, label)
+                    ok, error = await self._publish_dm(
+                        delivery.chat_id, revision, day, changed, label, changed_teachers
+                    )
             except Exception as e:
                 self._logger.exception(
                     "Delivery %s (%s to %s) crashed",
@@ -342,6 +402,7 @@ class BroadcastService:
         day: DaySchedule,
         changed: set[int],
         label: str,
+        changed_teachers: set[str] | None = None,
     ) -> tuple[bool, str | None]:
         user = await self.users_dao.get_by_id(user_id)
         if user is None:
@@ -349,11 +410,18 @@ class BroadcastService:
 
         relevant = [g for g in sorted(changed) if str(g) in user.groups]
         needed = [g for g in relevant if g in day.by_group]
+        sent_for_revision = await self.sent_messages_dao.get_for_revision(
+            revision.id, user_id
+        )
         already = {
             int(g)
-            for m in await self.sent_messages_dao.get_for_revision(revision.id, user_id)
+            for m in sent_for_revision
             for g in m.groups
+            if not g.startswith("t:")
         }
+        already_teacher_keys = [
+            g for m in sent_for_revision for g in m.groups if g.startswith("t:")
+        ]
         prev = [
             m for m in await self.sent_messages_dao.get_for_day(user_id, revision.for_date)
             if m.revision_id != revision.id
@@ -365,13 +433,16 @@ class BroadcastService:
         sent_now = []
         dropped: set[int] = set()
 
-        async def drop_old(group_id: int) -> None:
+        async def drop_old_key(key: str) -> None:
             for old in prev:
-                if old.id in dropped or str(group_id) not in old.groups:
+                if old.id in dropped or key not in old.groups:
                     continue
                 dropped.add(old.id)
                 await self.sender.delete_message(user_id, old.message_id)
                 await self.sent_messages_dao.remove(old.id)
+
+        async def drop_old(group_id: int) -> None:
+            await drop_old_key(str(group_id))
 
         for group_id in needed:
             if group_id in already:
@@ -403,6 +474,37 @@ class BroadcastService:
         for group_id in relevant:
             if group_id not in day.by_group:
                 await drop_old(group_id)
+
+        for teacher in sorted(
+            t for t in (changed_teachers or set()) if t in user.teachers
+        ):
+            key = f"t:{teacher}"
+            if key in {str(g) for g in already_teacher_keys}:
+                continue
+            if not lessons_for_teacher(day, teacher):
+                await drop_old_key(key)
+                continue
+            delivery = await self.sender.send_teacher_schedule(
+                user_id, revision.for_date, day, teacher, note,
+            )
+            if delivery.forbidden:
+                await self.users_dao.set_bot_blocked(user_id, True)
+                self._events.info(
+                    "🚫 Юзер %s заблокировал бота — исключён из рассылок", user_id,
+                )
+            if delivery.message_id is None:
+                ok = False
+                if delivery.error and first_error is None:
+                    first_error = delivery.error
+                elif delivery.forbidden and first_error is None:
+                    first_error = "bot blocked by user"
+                continue
+            sent_now.append(delivery.message_id)
+            await self.sent_messages_dao.add(
+                revision.id, revision.for_date, user_id, delivery.message_id,
+                "dm", [key],
+            )
+            await drop_old_key(key)
 
         if user.pin_enabled:
             await self._apply_user_pins(user, sent_now)

@@ -49,6 +49,7 @@ class AdminPanelSG(StatesGroup):
     main = State()
     users_list = State()
     user_detail = State()
+    user_message_input = State()
     chats_list = State()
     chat_detail = State()
     groups_list = State()
@@ -68,6 +69,7 @@ class AdminPanelSG(StatesGroup):
     bc_pick = State()
     bc_compose = State()
     bc_confirm = State()
+    bc_schedule = State()
     bc_status = State()
 
 
@@ -260,6 +262,26 @@ async def on_ban_toggle(
         await call.answer("❌ Не удалось обновить", show_alert=True)
 
 
+@inject
+async def on_user_message_input(
+    message: Message,
+    widget: MessageInput,
+    manager: DialogManager,
+) -> None:
+    user_id = manager.dialog_data.get("selected_user_id")
+    if user_id is None:
+        await manager.switch_to(AdminPanelSG.users_list)
+        return
+    try:
+        await message.copy_to(int(user_id))
+    except TelegramAPIError as e:
+        await message.answer(f"❌ Не доставлено: {type(e).__name__}")
+        await manager.switch_to(AdminPanelSG.user_detail)
+        return
+    await message.answer("✅ Сообщение отправлено")
+    await manager.switch_to(AdminPanelSG.user_detail)
+
+
 async def on_detail_back(call: CallbackQuery, button: Button, manager: DialogManager) -> None:
     await manager.switch_to(AdminPanelSG.users_list)
 
@@ -311,9 +333,31 @@ async def get_chat_detail_data(
         "groups": ", ".join(map(str, chat.study_groups)) or "—",
         "pin": "🟢 вкл" if chat.pin_enabled else "🔴 выкл",
         "added_at": chat.created_at.strftime("%d.%m.%Y %H:%M"),
+        "is_active": chat.status == "active",
+        "can_enable": chat.status != "active" and bool(chat.study_groups),
     }
 
 
+
+
+@inject
+async def on_chat_toggle(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    group_chat_service: FromDishka[GroupChatService],
+) -> None:
+    chat_id = manager.dialog_data.get("selected_chat_id")
+    if chat_id is None:
+        return
+    chat = await group_chat_service.get_by_id(chat_id)
+    if chat is None:
+        await call.answer("❌ Чат не найден", show_alert=True)
+        return
+    enable = chat.status != "active"
+    await group_chat_service.set_enabled(chat_id, enable)
+    await call.answer("🟢 Чат включён" if enable else "🔴 Чат выключен")
+    await manager.update({})
 
 
 @inject
@@ -976,6 +1020,37 @@ async def on_setting_input(
     await manager.switch_to(AdminPanelSG.sheets_settings)
 
 
+@inject
+async def on_resend_day(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    broadcast_service: FromDishka[BroadcastService],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    target = _picked_schedule_date(manager, app_config)
+    await call.answer("📤 Дошлю тем, у кого нет свежего расписания…")
+    revision_id = await broadcast_service.resend_day(target)
+    if revision_id is None:
+        await call.answer("❌ Нет опубликованной ревизии за этот день", show_alert=True)
+
+
+@inject
+async def on_reparse_day(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    sheets_service: FromDishka[SheetsService],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    target = _picked_schedule_date(manager, app_config)
+    await sheets_service.set_last_hash(target.weekday(), "")
+    await call.answer(
+        "🔄 Лист будет перечитан на ближайшем опросе (до 3 минут)",
+        show_alert=True,
+    )
+
+
 def build_admin_panel_dialog() -> Dialog:
     return Dialog(
         Window(
@@ -1033,9 +1108,20 @@ def build_admin_panel_dialog() -> Dialog:
                 on_click=on_ban_toggle,
                 when="can_ban",
             ),
+            SwitchTo(Const("✉️ Написать"), id="user_write", state=AdminPanelSG.user_message_input),
             Button(Const("◀️ Назад"), id="back_to_list", on_click=on_detail_back),
             state=AdminPanelSG.user_detail,
             getter=get_user_detail_data,
+        ),
+        Window(
+            Const(
+                "<b>✉️ Сообщение пользователю</b>\n\n"
+                "💬 <b>Пришлите сообщение</b> — текст, фото, файл. "
+                "Оно уйдёт пользователю от имени бота."
+            ),
+            MessageInput(on_user_message_input),
+            SwitchTo(Const("◀️ Назад"), id="back_user_detail_msg", state=AdminPanelSG.user_detail),
+            state=AdminPanelSG.user_message_input,
         ),
         Window(
             Format("<b>💬 Чаты</b>\n\nВсего: {total_chats}"),
@@ -1066,6 +1152,8 @@ def build_admin_panel_dialog() -> Dialog:
                 "<b>Закреп:</b> {pin}\n"
                 "<b>Добавлен:</b> {added_at}"
             ),
+            Button(Const("🔴 Выключить"), id="chat_disable", on_click=on_chat_toggle, when="is_active"),
+            Button(Const("🟢 Включить"), id="chat_enable", on_click=on_chat_toggle, when="can_enable"),
             SwitchTo(Const("◀️ Назад"), id="back_to_chats", state=AdminPanelSG.chats_list),
             state=AdminPanelSG.chat_detail,
             getter=get_chat_detail_data,
@@ -1276,6 +1364,13 @@ def build_admin_panel_dialog() -> Dialog:
                     on_click=on_schedule_all_groups, when="has_schedule",
                 ),
                 Button(Const("📤 XLSX"), id="xlsx_selected", on_click=on_xlsx_selected),
+            ),
+            Row(
+                Button(
+                    Const("📤 Дослать всем"), id="resend_day",
+                    on_click=on_resend_day, when="has_schedule",
+                ),
+                Button(Const("🔄 Перепарсить"), id="reparse_day", on_click=on_reparse_day),
             ),
             SwitchTo(Const("◀️ Назад"), id="back_to_calendar", state=AdminPanelSG.schedule_view),
             state=AdminPanelSG.schedule_day,

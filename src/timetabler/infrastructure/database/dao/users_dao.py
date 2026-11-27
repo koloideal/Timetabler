@@ -73,6 +73,21 @@ class UsersDAO:
 
         return self._map_to_domain(orm_user)
 
+    async def update_teachers(self, user_id: int, teachers: list[str]) -> User | None:
+        stmt = (
+            update(OrmUser)
+            .where(OrmUser.user_id == user_id)
+            .values(teachers=teachers)
+            .returning(OrmUser)
+        )
+        result = await self.session.execute(stmt)
+        orm_user = result.scalar_one_or_none()
+
+        if not orm_user:
+            return None
+
+        return self._map_to_domain(orm_user)
+
     async def update_username(self, user_id: int, username: str | None) -> User | None:
         stmt = (
             update(OrmUser)
@@ -239,4 +254,5 @@ class UsersDAO:
             main_group=orm_user.main_group,
             last_seen_at=orm_user.last_seen_at,
             bot_blocked=orm_user.bot_blocked,
+            teachers=list(orm_user.teachers),
         )

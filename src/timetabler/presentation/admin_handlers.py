@@ -1,4 +1,5 @@
 from aiogram import F, Router
+from aiogram.filters import BaseFilter
 from aiogram.filters import Command
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, Message
@@ -8,7 +9,17 @@ from dishka import FromDishka
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.revision import RevisionService
+from timetabler.application.services.user import UserService
 from timetabler.presentation.admin_dialogs.admin_panel import AdminPanelSG
+from timetabler.presentation.user_dialogs.menu import feedback_sender
+
+
+class FeedbackReplyFilter(BaseFilter):
+    async def __call__(self, message: Message) -> bool:
+        return bool(
+            message.reply_to_message
+            and feedback_sender(message.reply_to_message.message_id) is not None
+        )
 
 
 def new_admin_router() -> Router:
@@ -52,6 +63,50 @@ def new_admin_router() -> Router:
         if isinstance(call.message, Message):
             await call.message.edit_reply_markup(reply_markup=None)
         await call.answer("❌ Ревизия отклонена", show_alert=True)
+
+    @router.message(FeedbackReplyFilter(), F.chat.type == "private")
+    async def on_feedback_reply(
+        message: Message,
+        user_service: FromDishka[UserService],
+    ) -> None:
+        if message.reply_to_message is None or message.from_user is None:
+            return
+        target = feedback_sender(message.reply_to_message.message_id)
+        if target is None:
+            return
+        try:
+            await message.copy_to(target)
+        except TelegramAPIError as e:
+            await message.answer(f"❌ Не доставлено: {e}")
+            return
+        await message.answer("✅ Ответ отправлен пользователю")
+
+    @router.callback_query(F.data.startswith("fb:ban:"))
+    async def on_feedback_ban(
+        call: CallbackQuery,
+        user_service: FromDishka[UserService],
+    ) -> None:
+        user_id = int((call.data or "").rsplit(":", 1)[-1])
+        target = await user_service.get_by_id(user_id)
+        if target is None:
+            await call.answer("❌ Пользователь не найден", show_alert=True)
+            return
+        updated = await user_service.set_banned(user_id, not target.is_banned)
+        banned = updated.is_banned if updated else not target.is_banned
+        if isinstance(call.message, Message):
+            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+            label = "🟢 Разбанить" if banned else "🔴 Забанить"
+            await call.message.edit_reply_markup(
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [InlineKeyboardButton(text=label, callback_data=f"fb:ban:{user_id}")]
+                    ]
+                )
+            )
+        await call.answer(
+            "🔴 Заблокирован — не может пользоваться ботом" if banned else "🟢 Разблокирован",
+            show_alert=True,
+        )
 
     @router.callback_query(F.data.startswith("chan:approve:"))
     async def on_channel_approve(

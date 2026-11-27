@@ -81,6 +81,7 @@ def _user(groups=("2124",), **kw) -> User:
 class FakeSender:
     def __init__(self):
         self.group_schedules = []
+        self.teacher_schedules = []
         self.deleted = []
         self.texts = []
         self._next_id = 100
@@ -89,6 +90,12 @@ class FakeSender:
                                   note=None, mode="a"):
         self._next_id += 1
         self.group_schedules.append((chat_id, group_id))
+        return ChatDelivery(message_id=self._next_id)
+
+    async def send_teacher_schedule(self, chat_id, for_date, day, teacher,
+                                    note=None):
+        self._next_id += 1
+        self.teacher_schedules.append((chat_id, teacher))
         return ChatDelivery(message_id=self._next_id)
 
     async def send_channel_schedule(self, chat_id, for_date, day, note=None):
@@ -186,7 +193,15 @@ class FakeRevisionsDAO:
         self.updated = []
 
     async def get_entries(self, revision_id):
+        if hasattr(self, "entries_by_id") and revision_id in self.entries_by_id:
+            return list(self.entries_by_id[revision_id])
         return list(self.entries)
+
+    async def get_by_id(self, revision_id):
+        for r in self.revisions:
+            if r.id == revision_id:
+                return r
+        return None
 
     async def get_published(self, for_date):
         return self._latest(for_date, "published")
@@ -274,6 +289,15 @@ class FakeDeliveriesDAO:
             if d.id == delivery_id:
                 d.status = status
                 d.error = error
+
+    async def reset_for_revision(self, revision_id, kinds):
+        count = 0
+        for d in self.rows:
+            if d.revision_id == revision_id and d.kind in kinds:
+                d.status = "pending"
+                d.error = None
+                count += 1
+        return count
 
 
 class FakeNotifier:
@@ -652,3 +676,115 @@ async def _test_bot_blocked_user_not_in_recipients():
     assert not [d for d in deliveries.rows if d.kind == "dm"]
     assert sender.group_schedules == []
 
+
+
+def _teacher_lesson(teacher, group_id=2124, position=1, subject="Математика", **kw):
+    lesson = _lesson(group_id=group_id, subject=subject)
+    lesson.position = position
+    lesson.teacher = teacher
+    for key, value in kw.items():
+        setattr(lesson, key, value)
+    return lesson
+
+
+def test_teacher_subscriber_gets_schedule_on_new_revision():
+    asyncio.run(_test_teacher_subscriber_gets_schedule_on_new_revision())
+
+
+async def _test_teacher_subscriber_gets_schedule_on_new_revision():
+    sender = FakeSender()
+    user = _user(groups=(), teachers=["Сучкевич Д.А."])
+    entries = [_teacher_lesson("Сучкевич Д.А.")]
+    service = make_service(sender=sender, users=(user,), entries=entries)
+    await service._publish(_revision(kind="new"))
+    assert sender.teacher_schedules == [(42, "Сучкевич Д.А.")]
+    assert sender.group_schedules == []
+
+
+def test_teacher_not_notified_when_unchanged_in_edit():
+    asyncio.run(_test_teacher_not_notified_when_unchanged_in_edit())
+
+
+async def _test_teacher_not_notified_when_unchanged_in_edit():
+    sender = FakeSender()
+    user = _user(groups=(), teachers=["Сучкевич Д.А."])
+    entries = [_teacher_lesson("Сучкевич Д.А.")]
+    parent = _revision(id=1, kind="new", status="published")
+    service = make_service(
+        sender=sender, users=(user,), entries=entries, revisions=[parent],
+    )
+    # entries одинаковые для parent и текущей ревизии — препод не изменился
+    edit = _revision(id=2, kind="edit", parent_revision_id=1)
+    await service._publish(edit)
+    assert sender.teacher_schedules == []
+
+
+def test_teacher_notified_when_lessons_changed_in_edit():
+    asyncio.run(_test_teacher_notified_when_lessons_changed_in_edit())
+
+
+async def _test_teacher_notified_when_lessons_changed_in_edit():
+    sender = FakeSender()
+    user = _user(groups=(), teachers=["Сучкевич Д.А."])
+    parent = _revision(id=1, kind="new", status="published")
+    service = make_service(sender=sender, users=(user,), revisions=[parent])
+    service.revisions_dao.entries_by_id = {
+        1: [_teacher_lesson("Сучкевич Д.А.", position=1)],
+        2: [_teacher_lesson("Сучкевич Д.А.", position=2)],
+    }
+    edit = _revision(id=2, kind="edit", parent_revision_id=1)
+    await service._publish(edit)
+    assert sender.teacher_schedules == [(42, "Сучкевич Д.А.")]
+
+
+def test_teacher_delivery_idempotent():
+    asyncio.run(_test_teacher_delivery_idempotent())
+
+
+async def _test_teacher_delivery_idempotent():
+    sender = FakeSender()
+    user = _user(groups=(), teachers=["Сучкевич Д.А."])
+    entries = [_teacher_lesson("Сучкевич Д.А.")]
+    service = make_service(sender=sender, users=(user,), entries=entries)
+    revision = _revision(kind="new")
+    await service._publish(revision)
+    await service._publish(revision)
+    assert sender.teacher_schedules == [(42, "Сучкевич Д.А.")]
+
+
+def test_banned_teacher_subscriber_not_notified():
+    asyncio.run(_test_banned_teacher_subscriber_not_notified())
+
+
+async def _test_banned_teacher_subscriber_not_notified():
+    sender = FakeSender()
+    user = _user(groups=(), teachers=["Сучкевич Д.А."], is_banned=True)
+    entries = [_teacher_lesson("Сучкевич Д.А.")]
+    service = make_service(sender=sender, users=(user,), entries=entries)
+    await service._publish(_revision(kind="new"))
+    assert sender.teacher_schedules == []
+
+
+def test_force_all_groups_resends_only_to_missing():
+    asyncio.run(_test_force_all_groups_resends_only_to_missing())
+
+
+async def _test_force_all_groups_resends_only_to_missing():
+    sender = FakeSender()
+    have = _user(user_id=42)
+    missing = _user(user_id=43)
+    entries = [_lesson()]
+    sent = FakeSentMessagesDAO()
+    service = make_service(sender=sender, users=(have, missing), entries=entries, sent=sent)
+    revision = _revision(kind="edit")
+    # паблишим обычно — оба получают
+    await service._publish(revision)
+    assert sorted(set(sender.group_schedules)) == [(42, 2124), (43, 2124)]
+    # юзер 42 "потерял" сообщение — сносим его sent_messages
+    sent.rows = [m for m in sent.rows if m.chat_id != 42]
+    sender.group_schedules.clear()
+    # ресылка: resend_day ресетит deliveries, force_all_groups шлёт по всем группам;
+    # ушло только 42, у 43 дедуп по sent_messages
+    await service.deliveries_dao.reset_for_revision(revision.id, ("dm", "chat"))
+    await service._publish(revision, force_all_groups=True)
+    assert sender.group_schedules == [(42, 2124)]

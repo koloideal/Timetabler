@@ -104,12 +104,12 @@ def _field(label: str, value: str) -> InputRichBlockParagraph:
 def _diff_blocks(revision: Revision, is_open: bool) -> list[InputRichBlockUnion]:
     blocks: list[InputRichBlockUnion] = []
     groups = sorted(revision.diff)
-    for group_id in groups[:_MAX_DIFF_GROUPS]:
+    for index, group_id in enumerate(groups[:_MAX_DIFF_GROUPS]):
         blocks.append(
             InputRichBlockDetails(
                 summary=f"🎓 Группа {group_id}",
                 blocks=[_diff_table(revision.diff[group_id])],
-                is_open=is_open,
+                is_open=is_open or index == 0,
             )
         )
     if len(groups) > _MAX_DIFF_GROUPS:

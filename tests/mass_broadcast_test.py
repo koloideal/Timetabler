@@ -257,3 +257,35 @@ def test_job_dedups_repeated_recipients():
     job, sender = asyncio.run(run())
     assert [c[0] for c in sender.calls] == [1, 2, -5]
     assert job.total == 3
+
+
+def test_scheduled_job_fires_and_sends():
+    async def run():
+        svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0))
+        run_at = datetime.now(timezone.utc)
+        job = svc.schedule(Audience([1, 2], []), 1, 1, "x", run_at)
+        assert job.scheduled_for == run_at
+        assert svc.active() is None  # ещё не отправляет
+        assert svc.scheduled() is job
+        await job.task
+        return job
+    job = asyncio.run(run())
+    assert job.sent == 2
+    assert job.finished_at is not None
+
+
+def test_scheduled_job_cancelled_before_fire():
+    async def run():
+        from datetime import timedelta
+        svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0))
+        run_at = datetime.now(timezone.utc) + timedelta(seconds=5)
+        job = svc.schedule(Audience([1], []), 1, 1, "x", run_at)
+        svc.cancel(job.id)
+        job.task.cancel()
+        try:
+            await job.task
+        except asyncio.CancelledError:
+            pass
+        return job
+    job = asyncio.run(run())
+    assert job.sent == 0

@@ -69,6 +69,20 @@ class UserService:
             groups.add(str(group_id))
         return await self.users_dao.update_groups(user_id, sorted(groups))
 
+    async def set_teacher_membership(
+        self, user_id: int, teacher: str, subscribed: bool
+    ) -> User | None:
+        user = await self.users_dao.get_by_id(user_id)
+        if user is None:
+            return None
+        teachers = set(user.teachers)
+        teachers.discard(teacher)
+        if subscribed:
+            teachers.add(teacher)
+        return await self.users_dao.update_teachers(
+            user_id, sorted(teachers, key=str.lower)
+        )
+
     async def set_main_group(self, user_id: int, group_id: int | None) -> User | None:
         user = await self.users_dao.get_by_id(user_id)
         if user is None:

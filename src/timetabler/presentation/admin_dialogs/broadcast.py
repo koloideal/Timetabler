@@ -1,4 +1,6 @@
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from typing import Any, cast
 
 from aiogram import F
@@ -29,6 +31,7 @@ from timetabler.application.services.mass_broadcast import (
     BroadcastJob,
     MassBroadcastService,
 )
+from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 
 _MODE_TITLES = {
@@ -75,11 +78,14 @@ def _job_text(job: BroadcastJob) -> str:
     seconds = int((end - job.started_at).total_seconds())
     pct = int(job.done / job.total * 100) if job.total else 100
     bar = "▓" * (pct // 10) + "░" * (10 - pct // 10)
-    state = (
-        "🟢 идёт" if job.running
-        else "⛔ остановлена" if job.cancelled
-        else "✅ завершена"
-    )
+    if job.running and not job.sending and job.scheduled_for is not None:
+        state = f"🕐 запланирована на {job.scheduled_for.strftime('%d.%m в %H:%M')}"
+    elif job.running:
+        state = "🟢 идёт"
+    elif job.cancelled:
+        state = "⛔ остановлена"
+    else:
+        state = "✅ завершена"
     lines = [
         f"<b>📣 Рассылка #{job.id}</b> · {state}",
         f"<b>Аудитория:</b> {job.label}",
@@ -220,6 +226,56 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
         await manager.switch_to(sg.bc_status)
 
     @inject
+    async def on_schedule_input(
+        message: Message,
+        widget: MessageInput,
+        manager: DialogManager,
+        config: FromDishka[Config],
+        audience_service: FromDishka[AudienceService],
+        mass_service: FromDishka[MassBroadcastService],
+        app_config: FromDishka[AppConfig],
+    ) -> None:
+        if not _is_creator(manager, config):
+            return
+        data = manager.dialog_data
+        if "bc_src_msg" not in data:
+            await message.answer("❌ Сначала пришлите сообщение для рассылки")
+            await manager.switch_to(sg.bc_compose)
+            return
+        text = (message.text or "").strip()
+        match = re.fullmatch(r"(\d{1,2})[:.](\d{2})", text)
+        if not match or int(match.group(1)) > 23 or int(match.group(2)) > 59:
+            await message.answer("❌ Время в формате ЧЧ:ММ, например 19:00")
+            return
+        tz = ZoneInfo(app_config.revisions.update_timezone)
+        now = datetime.now(tz)
+        run_at = now.replace(
+            hour=int(match.group(1)), minute=int(match.group(2)),
+            second=0, microsecond=0,
+        )
+        if run_at <= now:
+            run_at += timedelta(days=1)
+        if mass_service.active() is not None or mass_service.scheduled() is not None:
+            await message.answer("⏳ Уже идёт или запланирована другая рассылка")
+            await manager.switch_to(sg.bc_menu)
+            return
+        spec = _spec(manager)
+        audience: Audience = await audience_service.resolve(spec)
+        if audience.total == 0:
+            await message.answer("❌ Нет получателей")
+            await manager.switch_to(sg.bc_menu)
+            return
+        job = mass_service.schedule(
+            audience, data["bc_src_chat"], data["bc_src_msg"],
+            await _label(spec, audience_service), run_at.astimezone(timezone.utc),
+        )
+        data["bc_job_id"] = job.id
+        await message.answer(
+            f"🕐 Рассылка запланирована на {run_at.strftime('%d.%m в %H:%M')}"
+        )
+        await manager.switch_to(sg.bc_status)
+
+    @inject
     async def get_status_data(
         dialog_manager: DialogManager,
         mass_service: FromDishka[MassBroadcastService],
@@ -317,9 +373,24 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
                 "Ваше сообщение выше будет скопировано получателям. Запустить?"
             ),
             Button(Const("🚀 Запустить"), id="bc_start", on_click=on_start, when=F["can_start"]),
+            SwitchTo(Const("🕐 Запланировать"), id="bc_schedule_btn", state=sg.bc_schedule, when=F["can_start"]),
             SwitchTo(Const("✏️ Другое сообщение"), id="bc_redo", state=sg.bc_compose),
             SwitchTo(Const("❌ Отмена"), id="bc_cancel", state=sg.bc_menu),
             state=sg.bc_confirm,
+            getter=get_audience_data,
+        ),
+        Window(
+            Format(
+                "<b>🕐 Отложенная рассылка</b>\n\n"
+                "<b>Аудитория:</b> {audience}\n"
+                "<b>Получатели:</b> 👤 {users} · 💬 {chats}\n\n"
+                "💬 <b>Введите время отправки в формате ЧЧ:ММ</b> (например 19:00).\n"
+                "<i>Если время сегодня уже прошло — уйдёт завтра. "
+                "Рассылка хранится в памяти: рестарт бота её отменит.</i>"
+            ),
+            MessageInput(on_schedule_input, content_types=["text"]),
+            SwitchTo(Const("◀️ Назад"), id="bc_schedule_back", state=sg.bc_confirm),
+            state=sg.bc_schedule,
             getter=get_audience_data,
         ),
         Window(

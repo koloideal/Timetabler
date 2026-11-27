@@ -20,6 +20,11 @@ class ScheduleSender(Protocol):
         note: str | None = None, mode: str = "a",
     ) -> ChatDelivery: ...
 
+    async def send_teacher_schedule(
+        self, chat_id: int, for_date: date, day: DaySchedule, teacher: str,
+        note: str | None = None,
+    ) -> ChatDelivery: ...
+
     async def send_channel_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, note: str | None = None
     ) -> int | None: ...

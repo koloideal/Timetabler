@@ -51,6 +51,19 @@ class DeliveriesDAO:
         await self.session.execute(stmt)
         await self.session.flush()
 
+    async def reset_for_revision(self, revision_id: int, kinds: tuple[str, ...]) -> int:
+        stmt = (
+            update(OrmDelivery)
+            .where(
+                OrmDelivery.revision_id == revision_id,
+                OrmDelivery.kind.in_(kinds),
+            )
+            .values(status="pending", error=None)
+        )
+        result = await self.session.execute(stmt)
+        await self.session.flush()
+        return result.rowcount or 0
+
     async def delete_before(self, cutoff: datetime) -> int:
         stmt = delete(OrmDelivery).where(
             OrmDelivery.sent_at.isnot(None),

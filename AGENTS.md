@@ -76,3 +76,10 @@ ssh home 'cd ~/bots/Timetabler && git pull && .venv/bin/alembic upgrade head \
 ## Бэкапы
 
 Крон на Pi (`30 4 * * *`): `~/backups/timetabler/backup.sh` — pg_dump -Fc в `~/backups/timetabler/daily` (14 шт.) + weekly по воскресеньям (8 шт.), лог `backup.log`. Аутентификация — `~/.pgpass` (chmod 600). Восстановление: `createdb x && pg_restore -d x --no-owner file.dump` (createdb — через `sudo -u postgres`, у kolo нет CREATEDB).
+
+## Подписки на преподавателей и обратная связь
+
+- `users.teachers` — подписки на преподов (точное имя из таблицы). В `_publish` dm-доставка учитывает и группы, и преподов: `_changed_teachers` сравнивает набор занятий препода между ревизией и parent (kind=new → все преподы изменились). Дедуп в `sent_messages.groups` с префиксом `t:<имя>` — не смешивать с номерами групп. Рендер — `send_teacher_schedule` → `format_browse_schedule`.
+- Обратная связь (✉️ в юзер-меню): сообщение копируется креатору с шапкой (юзер/группы/преподы) и кнопкой бана (`fb:ban:`). Креатор отвечает **reply на пересланное сообщение** — маппинг copy_message_id→user_id в памяти (`menu.py:_feedback_map`, теряется при рестарте).
+- Админка: «✉️ Написать» в карточке юзера (copy_message любого контента); вкл/выкл групповых чатов; в дне расписания «📤 Дослать всем» (`resend_day`: ресет dm/chat-доставок + `_publish(force_all_groups=True)`, дедуп по sent_messages — дублей нет) и «🔄 Перепарсить» (сброс last_hash — полный редетект на следующем опросе).
+- Отложенная массовая рассылка: `MassBroadcastService.schedule(run_at)` — таск спит до run_at; `active()` = только отправляющие (`sending=True`), `scheduled()` = спящие. Если в момент старта идёт другая — отменяется с уведомлением. В памяти, рестарт теряет.

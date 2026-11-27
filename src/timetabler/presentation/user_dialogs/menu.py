@@ -5,7 +5,8 @@ from zoneinfo import ZoneInfo
 
 from aiogram import F
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery
+from aiogram.exceptions import TelegramAPIError
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram_dialog import Dialog, DialogManager, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.api.entities import ChatEvent
@@ -37,6 +38,7 @@ from timetabler.domain.browse import (
 )
 from timetabler.domain.schemas import DaySchedule, ResolvedLesson, User
 from timetabler.infrastructure.config.app import AppConfig
+from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import (
     format_browse_schedule,
     group_messages,
@@ -57,6 +59,9 @@ class UserMenuSG(StatesGroup):
     browse = State()
     browse_day = State()
     browse_pick = State()
+    teachers = State()
+    teacher_add = State()
+    feedback = State()
 
 
 def _onboarding(dialog_manager: DialogManager) -> bool:
@@ -448,6 +453,149 @@ async def on_groups_done(
     await manager.switch_to(UserMenuSG.main)
 
 
+@inject
+async def get_teachers_data(
+    dialog_manager: DialogManager,
+    user_service: FromDishka[UserService],
+    **kwargs: object,
+) -> dict[str, object]:
+    event_from_user = dialog_manager.middleware_data.get("event_from_user")
+    user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
+    teachers = sorted(user.teachers, key=str.lower) if user else []
+    return {
+        "teachers": [(t, t) for t in teachers],
+        "has_teachers": bool(teachers),
+    }
+
+
+async def _teacher_index(
+    broadcast_service: BroadcastService, app_config: AppConfig
+) -> list[str]:
+    today = schedule_today(app_config.revisions.update_timezone)
+    names: set[str] = set()
+    for for_date in (today, next_study_day(today)):
+        day = await broadcast_service.day_schedule(for_date)
+        names.update(day_teachers(day))
+    return sorted(names, key=str.lower)
+
+
+@inject
+async def on_teacher_remove(
+    call: CallbackQuery,
+    widget: Select,
+    manager: DialogManager,
+    item_id: str,
+    user_service: FromDishka[UserService],
+) -> None:
+    await user_service.set_teacher_membership(call.from_user.id, item_id, False)
+    await call.answer(f"➖ {item_id} убран из подписок")
+
+
+@inject
+async def get_teacher_add_data(
+    dialog_manager: DialogManager,
+    broadcast_service: FromDishka[BroadcastService],
+    user_service: FromDishka[UserService],
+    app_config: FromDishka[AppConfig],
+    **kwargs: object,
+) -> dict[str, object]:
+    query = str(dialog_manager.dialog_data.get("teacher_query") or "")
+    index = await _teacher_index(broadcast_service, app_config)
+    event_from_user = dialog_manager.middleware_data.get("event_from_user")
+    user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
+    subscribed = set(user.teachers) if user else set()
+    candidates = [t for t in index if t not in subscribed]
+    if query:
+        candidates = fuzzy_match(query, candidates)
+    elif len(candidates) > 30:
+        candidates = []
+    return {
+        "candidates": [(t, t) for t in candidates],
+        "has_candidates": bool(candidates),
+        "query": query,
+        "has_index": bool(index),
+    }
+
+
+async def on_teacher_query_input(
+    message: ChatEvent,
+    widget: MessageInput,
+    manager: DialogManager,
+) -> None:
+    text = (getattr(message, "text", None) or "").strip()
+    manager.dialog_data["teacher_query"] = text or None
+
+
+@inject
+async def on_teacher_pick(
+    call: CallbackQuery,
+    widget: Select,
+    manager: DialogManager,
+    item_id: str,
+    user_service: FromDishka[UserService],
+) -> None:
+    await user_service.set_teacher_membership(call.from_user.id, item_id, True)
+    await call.answer(f"✅ Подписка на {item_id}")
+    manager.dialog_data.pop("teacher_query", None)
+    await manager.switch_to(UserMenuSG.teachers)
+
+
+@inject
+async def on_feedback_input(
+    message: ChatEvent,
+    widget: MessageInput,
+    manager: DialogManager,
+    user_service: FromDishka[UserService],
+    notifier: FromDishka[TelegramNotifier],
+    config: FromDishka[Config],
+) -> None:
+    if not isinstance(message, Message):
+        return
+    sender = message.from_user
+    if sender is None:
+        return
+    user = await user_service.get_by_id(sender.id)
+    username = f"@{sender.username}" if sender.username else "—"
+    groups = ", ".join(user.groups) if user and user.groups else "—"
+    teachers = ", ".join(user.teachers) if user and user.teachers else "—"
+    header = (
+        "✉️ <b>Обратная связь</b>\n\n"
+        f"<b>От:</b> {username} (id <code>{sender.id}</code>)\n"
+        f"<b>Группы:</b> {groups}\n"
+        f"<b>Преподаватели:</b> {teachers}\n\n"
+        "<i>Ответьте reply на пересланное сообщение — пользователь получит ваш ответ.</i>"
+    )
+    markup = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(
+                text="🔴 Забанить", callback_data=f"fb:ban:{sender.id}"
+            )]
+        ]
+    )
+    try:
+        await notifier.notify_creator(header, reply_markup=markup)
+        copied = await message.copy_to(config.bot.creator_id)
+        remember_feedback(copied.message_id, sender.id)
+    except TelegramAPIError:
+        await message.answer("❌ Не удалось отправить — попробуйте позже.")
+        return
+    await message.answer("✅ Сообщение отправлено автору. Спасибо!")
+    await manager.switch_to(UserMenuSG.main)
+
+
+_feedback_map: dict[int, int] = {}
+
+
+def remember_feedback(copy_message_id: int, user_id: int) -> None:
+    if len(_feedback_map) > 500:
+        _feedback_map.clear()
+    _feedback_map[copy_message_id] = user_id
+
+
+def feedback_sender(copy_message_id: int) -> int | None:
+    return _feedback_map.get(copy_message_id)
+
+
 _BROWSE_KINDS = {
     "teacher": "👤 Преподаватель",
     "audience": "🚪 Аудитория",
@@ -642,13 +790,19 @@ def build_user_menu_dialog() -> Dialog:
                 Button(Const("📅 Сегодня"), id="u_sched_today", on_click=on_show_today),
                 Button(Format("{tomorrow_btn}"), id="u_sched_tomorrow", on_click=on_show_tomorrow),
             ),
-            Button(Format("{pin_btn}"), id="u_pin", on_click=on_toggle_dm_pin),
+            SwitchTo(Const("🔍 Поиск по расписанию"), id="u_browse", state=UserMenuSG.browse),
             Row(
                 SwitchTo(Const("🎓 Подписки"), id="u_groups", state=UserMenuSG.groups),
-                Button(Const("💬 Чаты"), id="u_chats", on_click=on_my_chats),
+                SwitchTo(Const("👤 Преподаватели"), id="u_teachers", state=UserMenuSG.teachers),
             ),
-            Button(Format("{notifications_btn}"), id="u_notify", on_click=on_toggle_notifications),
-            SwitchTo(Const("🔍 Поиск"), id="u_browse", state=UserMenuSG.browse),
+            Row(
+                Button(Const("💬 Чаты"), id="u_chats", on_click=on_my_chats),
+                SwitchTo(Const("✉️ Обратная связь"), id="u_feedback", state=UserMenuSG.feedback),
+            ),
+            Row(
+                Button(Format("{notifications_btn}"), id="u_notify", on_click=on_toggle_notifications),
+                Button(Format("{pin_btn}"), id="u_pin", on_click=on_toggle_dm_pin),
+            ),
             state=UserMenuSG.main,
             getter=get_user_menu_data,
         ),
@@ -742,6 +896,81 @@ def build_user_menu_dialog() -> Dialog:
             ),
             state=UserMenuSG.groups,
             getter=get_user_groups_data,
+        ),
+        Window(
+            Format(
+                "<b>👤 Мои преподаватели</b>\n\n"
+                "Вы подписаны на преподавателей — при изменении их занятий "
+                "вам приходит их расписание.\n\n"
+                "Нажмите на преподавателя, чтобы отписаться.",
+                when=F["has_teachers"],
+            ),
+            Const(
+                "<b>👤 Мои преподаватели</b>\n\n"
+                "Подписки на преподавателей — при изменении их занятий "
+                "вам придёт их расписание. Пока подписок нет.",
+                when=~F["has_teachers"],
+            ),
+            ScrollingGroup(
+                Select(
+                    Format("{item[1]}"),
+                    id="teachers_sel",
+                    item_id_getter=lambda x: x[0],
+                    items="teachers",
+                    on_click=on_teacher_remove,
+                ),
+                id="teachers_scroll",
+                width=1,
+                height=6,
+                hide_on_single_page=True,
+                when=F["has_teachers"],
+            ),
+            SwitchTo(Const("➕ Добавить"), id="teacher_add_btn", state=UserMenuSG.teacher_add),
+            SwitchTo(Const("◀️ Назад"), id="teachers_back", state=UserMenuSG.main),
+            state=UserMenuSG.teachers,
+            getter=get_teachers_data,
+        ),
+        Window(
+            Format(
+                "<b>➕ Подписка на преподавателя</b>\n\n"
+                "💬 <b>Напечатайте фамилию</b> — покажу совпадения кнопками.\n"
+                "<i>Опечатка в одну букву не страшна.</i>",
+                when=F["has_index"],
+            ),
+            Const(
+                "<b>➕ Подписка на преподавателя</b>\n\n"
+                "Расписание ещё не загружено — преподавателей нет. Попробуйте позже.",
+                when=~F["has_index"],
+            ),
+            ScrollingGroup(
+                Select(
+                    Format("{item[1]}"),
+                    id="teacher_candidates",
+                    item_id_getter=lambda x: x[0],
+                    items="candidates",
+                    on_click=on_teacher_pick,
+                ),
+                id="teacher_cand_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+                when=F["has_candidates"],
+            ),
+            SwitchTo(Const("◀️ Назад"), id="teacher_add_back", state=UserMenuSG.teachers),
+            MessageInput(on_teacher_query_input),
+            state=UserMenuSG.teacher_add,
+            getter=get_teacher_add_data,
+        ),
+        Window(
+            Const(
+                "<b>✉️ Обратная связь</b>\n\n"
+                "💬 <b>Напишите сообщение автору бота</b> — предложение, "
+                "ошибка в расписании, вопрос. Текст, фото, файл — что угодно.\n\n"
+                "<i>Сообщение уйдёт автору напрямую.</i>"
+            ),
+            MessageInput(on_feedback_input),
+            SwitchTo(Const("◀️ Назад"), id="feedback_back", state=UserMenuSG.main),
+            state=UserMenuSG.feedback,
         ),
         Window(
             Const(

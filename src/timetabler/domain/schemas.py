@@ -16,6 +16,7 @@ class User:
     main_group: int | None = None
     last_seen_at: datetime | None = None
     bot_blocked: bool = False
+    teachers: list[str] = field(default_factory=list)
 
 
 @dataclass

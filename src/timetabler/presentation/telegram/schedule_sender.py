@@ -19,9 +19,11 @@ from timetabler.domain.schemas import DaySchedule
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.presentation.messages import (
     channel_blocks,
+    format_browse_schedule,
     group_content,
     note_blocks,
 )
+from timetabler.domain.browse import lessons_for_teacher
 
 
 T = TypeVar("T")
@@ -73,6 +75,31 @@ class TelegramScheduleSender(ScheduleSender):
                     chat_id=chat_id,
                     rich_message=InputRichMessage(blocks=self._with_note(blocks, note)),
                     reply_markup=markup,
+                )
+            )
+            return ChatDelivery(message_id=message.message_id)
+        except TelegramForbiddenError as e:
+            return ChatDelivery(failed=True, forbidden=True, error=f"forbidden: {e}")
+        except TelegramBadRequest as e:
+            return ChatDelivery(failed=True, error=f"bad request: {e}")
+        except TelegramAPIError as e:
+            return ChatDelivery(failed=True, error=f"{type(e).__name__}: {e}")
+
+    async def send_teacher_schedule(
+        self, chat_id: int, for_date: date, day: DaySchedule, teacher: str,
+        note: str | None = None,
+    ) -> ChatDelivery:
+        lessons = lessons_for_teacher(day, teacher)
+        if not lessons:
+            return ChatDelivery()
+        blocks = format_browse_schedule(
+            "teacher", teacher, for_date, lessons, day, self.config
+        )
+        try:
+            message = await self._retry(
+                lambda: self.bot.send_rich_message(
+                    chat_id=chat_id,
+                    rich_message=InputRichMessage(blocks=self._with_note(blocks, note)),
                 )
             )
             return ChatDelivery(message_id=message.message_id)
