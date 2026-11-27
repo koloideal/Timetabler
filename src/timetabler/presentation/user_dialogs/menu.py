@@ -969,7 +969,7 @@ def build_user_menu_dialog() -> Dialog:
                     on_click=on_self_teacher_pick,
                 ),
                 id="self_teacher_scroll",
-                width=1,
+                width=2,
                 height=7,
                 hide_on_single_page=True,
                 when=F["has_candidates"],
