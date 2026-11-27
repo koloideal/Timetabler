@@ -41,9 +41,14 @@ class CheckBanMiddleware(BaseMiddleware):
             banned = cached[0]
         else:
             container = cast(AsyncContainer, data["dishka_container"])
-            user_service: UserService = await container.get(UserService)
-            banned = await user_service.is_banned(user_id)
-            await user_service.touch_last_seen(user_id, datetime.now(timezone.utc))
+            # Отдельный короткий REQUEST-scope: бан-чек и last_seen коммитятся
+            # сразу при выходе — иначе row-lock на users живёт всю обработку
+            # апдейта (включая медленные вызовы Telegram) и другие апдейты
+            # этого юзера встают в очередь вплоть до исчерпания пула.
+            async with container() as scope:
+                user_service: UserService = await scope.get(UserService)
+                banned = await user_service.is_banned(user_id)
+                await user_service.touch_last_seen(user_id, datetime.now(timezone.utc))
             self._cache[user_id] = (banned, monotonic() + self._TTL_SECONDS)
 
         if banned:

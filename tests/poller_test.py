@@ -2,6 +2,8 @@ import asyncio
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import timetabler.application.services.poller as poller_module
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.exceptions import TimetableParseError
@@ -146,7 +148,20 @@ class _Container:
         return _Scope(self.services)
 
 
-def test_poll_interval_is_normal_without_settling():
+class _NoonDatetime:
+    """Полдень по бизнес-таймзоне — вне ночного режима, дата не важна."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 11, 28, 12, 0, tzinfo=tz)
+
+    @classmethod
+    def fromisoformat(cls, value):
+        return datetime.fromisoformat(value)
+
+
+def test_poll_interval_is_normal_without_settling(monkeypatch):
+    monkeypatch.setattr(poller_module, "datetime", _NoonDatetime)
     container = _Container([])
     delay = asyncio.run(SheetsPoller(container).poll_once())
     assert delay == 180

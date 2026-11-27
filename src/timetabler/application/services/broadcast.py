@@ -17,7 +17,6 @@ from timetabler.domain.schemas import (
     Revision,
     ResolvedLesson,
     TimetableEntry,
-    User,
 )
 from timetabler.infrastructure.config.app import RevisionsConfig
 from timetabler.infrastructure.database.dao import (
@@ -506,8 +505,6 @@ class BroadcastService:
             )
             await drop_old_key(key)
 
-        if user.pin_enabled:
-            await self._apply_user_pins(user, sent_now)
         return ok, first_error
 
     async def drop_user_group_messages(self, user_id: int, group_id: int) -> None:
@@ -628,16 +625,6 @@ class BroadcastService:
             if old_id not in pinned:
                 await self.sender.unpin_chat_message(chat.chat_id, old_id)
         await self.group_chats_dao.set_pinned_messages(chat.chat_id, pinned)
-
-    async def _apply_user_pins(self, user: User, message_ids: list[int]) -> None:
-        pinned: list[int] = []
-        for message_id in message_ids:
-            if await self.sender.pin_chat_message(user.user_id, message_id):
-                pinned.append(message_id)
-        for old_id in user.pinned_message_ids:
-            if old_id not in pinned:
-                await self.sender.unpin_chat_message(user.user_id, old_id)
-        await self.users_dao.set_pinned_messages(user.user_id, pinned)
 
     async def _disable_pin(self, chat: GroupChat) -> None:
         await self.group_chats_dao.set_pin_enabled(chat.chat_id, False)

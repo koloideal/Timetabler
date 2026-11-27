@@ -45,7 +45,7 @@ from timetabler.presentation.messages import (
     note_blocks,
     now_status_text,
 )
-from timetabler.presentation.telegram import TelegramNotifier, TelegramScheduleSender
+from timetabler.presentation.telegram import TelegramNotifier
 from timetabler.presentation.user_dialogs.group_setup import (
     GroupSetupSG,
     manageable_chats,
@@ -179,24 +179,6 @@ async def on_toggle_notifications(
     await call.answer(
         "🔔 Уведомления включены" if enabled else "🔕 Уведомления выключены"
     )
-
-
-@inject
-async def on_toggle_dm_pin(
-    call: CallbackQuery,
-    button: Button,
-    manager: DialogManager,
-    user_service: FromDishka[UserService],
-    schedule_sender: FromDishka[TelegramScheduleSender],
-) -> None:
-    user = await user_service.get_by_id(call.from_user.id)
-    enabled = not (user.pin_enabled if user else False)
-    await user_service.set_pin(call.from_user.id, enabled)
-    if not enabled and user and user.pinned_message_ids:
-        for mid in user.pinned_message_ids:
-            await schedule_sender.unpin_chat_message(call.from_user.id, mid)
-        await user_service.set_pinned_messages(call.from_user.id, [])
-    await call.answer("📌 Закреп включён" if enabled else "📌 Закреп выключен")
 
 
 async def _show_schedule(
@@ -799,10 +781,7 @@ def build_user_menu_dialog() -> Dialog:
                 Button(Const("💬 Чаты"), id="u_chats", on_click=on_my_chats),
                 SwitchTo(Const("✉️ Обратная связь"), id="u_feedback", state=UserMenuSG.feedback),
             ),
-            Row(
-                Button(Format("{notifications_btn}"), id="u_notify", on_click=on_toggle_notifications),
-                Button(Format("{pin_btn}"), id="u_pin", on_click=on_toggle_dm_pin),
-            ),
+            Button(Format("{notifications_btn}"), id="u_notify", on_click=on_toggle_notifications),
             state=UserMenuSG.main,
             getter=get_user_menu_data,
         ),
@@ -998,15 +977,13 @@ def build_user_menu_dialog() -> Dialog:
         ),
         Window(
             Format("<b>🔍 {kind_label}</b>\n\nВыберите день:"),
-            Row(
-                Button(
-                    Const("📅 Сегодня"), id="br_today", on_click=on_browse_today
-                ),
-                Button(
-                    Format("{tomorrow_btn}"),
-                    id="br_tomorrow",
-                    on_click=on_browse_tomorrow,
-                ),
+            Button(
+                Const("📅 Сегодня"), id="br_today", on_click=on_browse_today
+            ),
+            Button(
+                Format("{tomorrow_btn}"),
+                id="br_tomorrow",
+                on_click=on_browse_tomorrow,
             ),
             SwitchTo(Const("◀️ Назад"), id="br_day_back", state=UserMenuSG.browse),
             state=UserMenuSG.browse_day,
