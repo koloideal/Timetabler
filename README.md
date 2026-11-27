@@ -1,80 +1,79 @@
-# Timetabler
+# Timetabler: расписание, которое приходит само
 
-**Timetabler** — your college timetable, delivered. Google Sheets in, native schedule tables out.
-
-A powerful Telegram bot that watches Google Sheets for schedule changes, builds revisions, and broadcasts timetable updates to students, group chats, and channels.
-
----
-
-## ✨ Features
-
-Timetabler turns your messy spreadsheets into a proper schedule delivery system:
-
-- **📊 Google Sheets Polling**: One spreadsheet per weekday, watched on a configurable interval with retries
-- **🔄 Revision Pipeline**: Detected changes become revisions; optional creator confirmation before broadcast
-- **📅 Native Rich Tables**: Schedule rendered as real Telegram tables (rich blocks), compact layout — no horizontal scroll
-- **🎓 Group Subscriptions**: Users pick study groups; subgroup mode (1st / 2nd / all) is remembered per user
-- **💬 Group Chats**: Per-chat group selection with optional auto-pin of the schedule message
-- **📢 Channels**: Approval workflow — pending → approved → disabled
-- **📤 XLSX Export**: Any day's raw spreadsheet delivered as a file
-- **🗓 Admin Calendar**: Pick a date, preview any group's schedule or export it
-- **🔕 Notification Toggle**: Users can mute and unmute schedule delivery anytime
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Python 3.13+
-- PostgreSQL
-- Telegram Bot Token (via [@BotFather](https://t.me/BotFather))
-- Google Service Account JSON key (share your sheets with its email)
-
-### Setup
-
-```bash
-uv sync                                 # install deps (just install)
-cp secret_data/config.example.toml secret_data/config.toml
-# fill in: bot token, creator_id, postgres creds, path to SA key
-.venv/bin/alembic upgrade head          # just migrate
-uv run python -m timetabler             # just run
-```
-
-## 👨‍💼 Admin Features
-
-Access the admin panel with `/admin` command:
-
-- 👥 **Users**: List, ban/unban (creator can't be banned)
-- 💬 **Chats**: Status overview for every connected group chat
-- 📢 **Channels**: Approve, disable, send schedule on demand, remove
-- 🎓 **Groups**: Aliases for group IDs, deletion (creator only)
-- 📊 **Sheets**: Bind a spreadsheet ID to each weekday, validate access on save
-- ⚙️ **Settings**: Poll interval, lookahead (day-after-next) interval, schedule range, date cell, revision confirmation — all editable live
-- 📣 **Broadcast**: Mass message (any type, copied as-is) to everyone / by course / specialty / group, with or without group chats — runs as a background task with flood-wait handling and progress/stop; never posts to channels
-- 📅 **Schedule**: Calendar picker with today/tomorrow shortcuts → per-group TG preview (with subgroup toggle) or XLSX export
-
-## 👤 User Features
-
-- 📅 **Today / Tomorrow**: One-tap schedule from the main menu
-- 🎓 **Subscriptions**: Pick which groups to follow
-- 🔀 **Subgroups**: Switch between 1st / 2nd / all subgroups inline — the choice persists
-- 💬 **My Chats**: Configure your own group chats: groups + pin mode
-- 🔔 **Notifications**: Toggle schedule delivery on/off
-
-## 🛠 Stack
-
-`aiogram 3` · `aiogram-dialog` · `dishka` · `SQLAlchemy async + asyncpg` · `Alembic` · `google-api-python-client` · `uv` + `just`
-
-Layered architecture under `src/timetabler`: `domain` → `application` → `infrastructure` → `presentation`.
-
-```bash
-just verify    # ruff + mypy
-just watch     # dev mode with autoreload
-```
-
-## 📝 License
-
-MIT — see [LICENSE](LICENSE)
+**Timetabler** превращает таблицы с расписанием в живую подписку.
+Telegram-бот следит за Google Sheets, где живёт расписание колледжа,
+распознаёт каждую правку, будь то переезд одной пары или смена всего дня,
+и за считанные секунды доносит обновления до студентов, преподавателей,
+групповых чатов и каналов. Расписание приходит нативными таблицами
+Telegram, и вместе с ним приходит подсветка того, что именно поменялось.
 
 ---
 
-Made with ❤️ for NGAEK students by <b>kolo</b>
+## Сильные стороны
+
+**Конвейер ревизий.** Каждое изменение в таблице становится ревизией:
+бот ждёт, пока правка стабилизируется, и только потом публикует её.
+Подписчики получают одно взвешенное обновление вместо каскада
+промежуточных состояний. Масштабные правки, затрагивающие половину
+расписания, уходят на ручное подтверждение с диффом «было → стало».
+
+**Парсер, который понимает настоящее расписание.** Полупары с делением
+слота пополам, подгруппы, цепочки занятий, кураторские часы, заимствованные
+аудитории: всё это разбирается корректно, а регрессии ловятся тестами
+на снимках реальных таблиц.
+
+**Доставка без дублей.** Старое сообщение заменяется новым: чат всегда
+показывает актуальную версию, а повторный прогон рассылки не создаёт
+дублей, поэтому досылка любого дня безопасна по определению.
+
+**Подсветка изменений.** Обновление показывает, что изменилось именно
+в группе юзера: какая пара переехала, что убрали, что добавили.
+
+## Внутри бота
+
+Первый запуск начинается с выбора роли, и дальше бот подстраивается
+под человека. Учащийся выбирает свою группу и при желании наблюдает
+другие. Режим подгруппы запоминается для каждой группы отдельно.
+Преподаватель находит себя по фамилии, и бот ведёт его собственное
+расписание: в главном меню живёт виджет «какая пара идёт и что дальше»,
+а куратор видит в нём раздельно свои занятия и занятия курируемой группы.
+
+Поиск по расписанию дня работает по группе, преподавателю и аудитории,
+причём нечёткий ввод прощает опечатки. Рассылку можно перевести в тихий
+режим: обновления приходят без звука. Обратная связь уходит автору
+в один тап, и ответ возвращается тем же путём.
+
+Групповые чаты получают расписание выбранных групп с опциональным
+закрепом сообщения, каналы проходят модерацию и несут полное расписание
+дня. Всё управление собрано в панели прямо внутри бота: пользователи
+и баны, привязка таблиц по дням недели, алиасы групп, календарь с превью
+и экспортом в XLSX, досылка и перепарсинг любого дня, массовые рассылки
+с фильтрами по курсам и специальностям, в том числе отложенные.
+Ни один сценарий не требует похода в базу руками.
+
+## Запуск
+
+Требуется Python 3.13+, PostgreSQL, токен бота и service-account ключ
+Google с доступом к таблицам.
+
+```bash
+uv sync
+cp secret_data/config.example.toml secret_data/config.toml   # заполнить
+.venv/bin/alembic upgrade head
+uv run python -m timetabler
+```
+
+Проверка кода перед коммитом: `just verify` для линтера и типов,
+`pytest tests/` для тестов.
+
+## Стек
+
+aiogram 3 с aiogram-dialog · dishka · SQLAlchemy async поверх asyncpg ·
+Alembic · Google Sheets API · uv и just
+
+Слои проекта: `domain → application → infrastructure → presentation`.
+Архитектурные инварианты и операционные заметки собраны в [AGENTS.md](AGENTS.md).
+
+## License
+
+MIT · [LICENSE](LICENSE)
