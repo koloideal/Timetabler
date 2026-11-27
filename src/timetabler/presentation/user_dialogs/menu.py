@@ -410,7 +410,6 @@ async def on_main_group_picked(
         manager.dialog_data["pending_main"] = int(item_id)
     else:
         before = await user_service.get_by_id(call.from_user.id)
-        await user_service.set_main_group(call.from_user.id, int(item_id))
         if (
             before is not None
             and before.main_group is not None
@@ -419,6 +418,7 @@ async def on_main_group_picked(
             await broadcast_service.drop_user_group_messages(
                 call.from_user.id, before.main_group
             )
+        await user_service.set_main_group(call.from_user.id, int(item_id))
     await call.answer(f"⭐ Ваша группа — {item_id}")
     await manager.switch_to(UserMenuSG.groups)
 
@@ -435,11 +435,11 @@ async def on_main_group_cleared(
         manager.dialog_data.pop("pending_main", None)
     else:
         before = await user_service.get_by_id(call.from_user.id)
-        await user_service.set_main_group(call.from_user.id, None)
         if before is not None and before.main_group is not None:
             await broadcast_service.drop_user_group_messages(
                 call.from_user.id, before.main_group
             )
+        await user_service.set_main_group(call.from_user.id, None)
     await call.answer("⭐ Своя группа убрана")
     await manager.switch_to(UserMenuSG.groups)
 
@@ -502,11 +502,11 @@ async def on_group_toggled(
     event_from_user = manager.middleware_data.get("event_from_user")
     if event_from_user is None:
         return
-    await user_service.set_group_membership(event_from_user.id, int(item_id), checked)
     if not checked:
         await broadcast_service.drop_user_group_messages(
             event_from_user.id, int(item_id)
         )
+    await user_service.set_group_membership(event_from_user.id, int(item_id), checked)
 
 
 @inject
