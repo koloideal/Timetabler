@@ -1,4 +1,6 @@
-from timetabler.domain.schemas import User
+from datetime import datetime
+
+from timetabler.domain.schemas import User, UserStats
 from timetabler.infrastructure.database.dao import UsersDAO
 
 
@@ -88,6 +90,12 @@ class UserService:
         self, user_id: int, message_ids: list[int]
     ) -> User | None:
         return await self.users_dao.set_pinned_messages(user_id, message_ids)
+
+    async def touch_last_seen(self, user_id: int, now: datetime) -> None:
+        await self.users_dao.touch_last_seen(user_id, now)
+
+    async def get_stats(self, now: datetime) -> UserStats:
+        return await self.users_dao.stats(now)
 
     async def is_banned(self, user_id: int) -> bool:
         user = await self.users_dao.get_by_id(user_id)

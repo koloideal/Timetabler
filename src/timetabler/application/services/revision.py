@@ -24,6 +24,9 @@ class RevisionService:
     async def get_published(self, for_date: date) -> Revision | None:
         return await self.revisions_dao.get_published(for_date)
 
+    async def get_latest_published(self) -> Revision | None:
+        return await self.revisions_dao.get_latest_published()
+
     async def get_hidden_dates(self, since: date) -> list[date]:
         return await self.revisions_dao.get_hidden_dates(since)
 

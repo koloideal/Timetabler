@@ -24,6 +24,7 @@ class User(Base):
     pin_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     pinned_message_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), nullable=False, default=list, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+    last_seen_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 
     def __repr__(self) -> str:
         return f"<User(user_id={self.user_id}, username='{self.username}', groups={self.groups})>"

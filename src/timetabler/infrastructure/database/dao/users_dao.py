@@ -1,8 +1,10 @@
-from sqlalchemy import literal, select, update
+from datetime import datetime, timedelta
+
+from sqlalchemy import desc, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import User
+from timetabler.domain.schemas import User, UserStats
 from timetabler.infrastructure.database.models import User as OrmUser
 
 
@@ -170,6 +172,49 @@ class UsersDAO:
 
         return self._map_to_domain(orm_user)
 
+    async def touch_last_seen(self, user_id: int, now: datetime) -> None:
+        stmt = (
+            update(OrmUser)
+            .where(OrmUser.user_id == user_id)
+            .values(last_seen_at=now)
+        )
+        await self.session.execute(stmt)
+        await self.session.flush()
+
+    async def stats(self, now: datetime, top_limit: int = 5) -> UserStats:
+        day = now - timedelta(hours=24)
+        week = now - timedelta(days=7)
+        query = select(
+            func.count().label("total"),
+            func.count().filter(OrmUser.is_banned).label("banned"),
+            func.count().filter(~OrmUser.notifications_enabled).label("notifications_off"),
+            func.count().filter(OrmUser.created_at >= day).label("new_24h"),
+            func.count().filter(OrmUser.created_at >= week).label("new_7d"),
+            func.count().filter(OrmUser.last_seen_at >= day).label("active_24h"),
+            func.count().filter(OrmUser.last_seen_at >= week).label("active_7d"),
+        )
+        row = (await self.session.execute(query)).one()
+
+        grp = func.unnest(OrmUser.groups).label("grp")
+        top_query = (
+            select(grp, func.count().label("cnt"))
+            .group_by(grp)
+            .order_by(desc("cnt"), grp)
+            .limit(top_limit)
+        )
+        top_rows = (await self.session.execute(top_query)).all()
+
+        return UserStats(
+            total=row.total,
+            banned=row.banned,
+            notifications_off=row.notifications_off,
+            new_24h=row.new_24h,
+            new_7d=row.new_7d,
+            active_24h=row.active_24h,
+            active_7d=row.active_7d,
+            top_groups=[(r.grp, r.cnt) for r in top_rows],
+        )
+
     @staticmethod
     def _map_to_domain(orm_user: OrmUser) -> User:
         return User(
@@ -183,4 +228,5 @@ class UsersDAO:
             pin_enabled=orm_user.pin_enabled,
             pinned_message_ids=list(orm_user.pinned_message_ids),
             main_group=orm_user.main_group,
+            last_seen_at=orm_user.last_seen_at,
         )

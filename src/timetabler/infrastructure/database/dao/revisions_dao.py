@@ -54,6 +54,21 @@ class RevisionsDAO:
     async def get_published(self, for_date: date) -> Revision | None:
         return await self._latest(for_date, "published")
 
+    async def get_latest_published(self) -> Revision | None:
+        query = (
+            select(OrmRevision)
+            .where(OrmRevision.status == "published")
+            .order_by(OrmRevision.id.desc())
+            .limit(1)
+        )
+        result = await self.session.execute(query)
+        orm_rev = result.scalar_one_or_none()
+
+        if orm_rev:
+            return self._map_to_domain(orm_rev)
+
+        return None
+
     async def get_hidden(self, for_date: date) -> Revision | None:
         return await self._latest(for_date, "hidden")
 

@@ -1,6 +1,7 @@
 import logging
 import re
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.exceptions import TelegramAPIError
@@ -25,11 +26,12 @@ from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.poller import next_study_day, schedule_today
+from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.settings import SettingsService
 from timetabler.application.services.sheets import SheetsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
-from timetabler.domain.schemas import User
+from timetabler.domain.schemas import Revision, User, UserStats
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
@@ -91,18 +93,60 @@ def _user_button_label(user: User) -> str:
     return f"{label} · {group}" if group else label
 
 
+def format_admin_stats(
+    stats: UserStats,
+    active_chats: int,
+    total_chats: int,
+    enabled_channels: int,
+    total_channels: int,
+    last_revision: Revision | None,
+    tz: str,
+) -> str:
+    lines = [
+        f"👥 <b>Пользователи:</b> {stats.total}"
+        + (f" (🔴 {stats.banned} забан., 🔕 {stats.notifications_off} без увед.)"
+           if stats.banned or stats.notifications_off else ""),
+        f"🟢 <b>Активные:</b> 24ч — {stats.active_24h} · 7д — {stats.active_7d}",
+        f"🆕 <b>Новые:</b> 24ч — {stats.new_24h} · 7д — {stats.new_7d}",
+        f"💬 <b>Чаты:</b> {active_chats}/{total_chats} · 📢 <b>Каналы:</b> {enabled_channels}/{total_channels}",
+    ]
+    if stats.top_groups:
+        top = " · ".join(f"{g} — {n}" for g, n in stats.top_groups)
+        lines.append(f"🎓 <b>Популярные группы:</b>\n{top}")
+    if last_revision is not None:
+        moment = last_revision.published_at or last_revision.settled_at or last_revision.detected_at
+        local = moment.astimezone(ZoneInfo(tz)).strftime("%d.%m %H:%M")
+        lines.append(
+            f"📅 <b>Последняя ревизия:</b> #{last_revision.id} на "
+            f"{last_revision.for_date.strftime('%d.%m')} ({local})"
+        )
+    return "\n".join(lines)
+
+
 @inject
 async def get_admin_main_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
     group_chat_service: FromDishka[GroupChatService],
+    channel_service: FromDishka[ChannelService],
+    revision_service: FromDishka[RevisionService],
+    app_config: FromDishka[AppConfig],
     **kwargs: object,
 ) -> dict[str, object]:
     users = await user_service.list_users()
     chats = await group_chat_service.list_chats()
+    channels = await channel_service.list_channels()
+    stats = await user_service.get_stats(datetime.now(ZoneInfo("UTC")))
+    last_revision = await revision_service.get_latest_published()
+    active_chats = sum(1 for c in chats if c.status == "active")
+    enabled_channels = sum(1 for c in channels if c.status == "approved")
     return {
         "total_users": len(users),
         "total_chats": len(chats),
+        "stats": format_admin_stats(
+            stats, active_chats, len(chats), enabled_channels, len(channels),
+            last_revision, app_config.revisions.update_timezone,
+        ),
     }
 
 
@@ -912,8 +956,7 @@ def build_admin_panel_dialog() -> Dialog:
         Window(
             Format(
                 "🔧 <b>Админ-панель</b>\n\n"
-                "👥 <b>Пользователей:</b> {total_users}\n"
-                "💬 <b>Чатов:</b> {total_chats}\n\n"
+                "{stats}\n\n"
                 "Выберите раздел:"
             ),
             SwitchTo(Const("👥 Пользователи"), id="sec_users", state=AdminPanelSG.users_list),

@@ -14,6 +14,19 @@ class User:
     pin_enabled: bool = False
     pinned_message_ids: list[int] = field(default_factory=list)
     main_group: int | None = None
+    last_seen_at: datetime | None = None
+
+
+@dataclass
+class UserStats:
+    total: int
+    banned: int
+    notifications_off: int
+    new_24h: int
+    new_7d: int
+    active_24h: int
+    active_7d: int
+    top_groups: list[tuple[str, int]]
 
 
 @dataclass

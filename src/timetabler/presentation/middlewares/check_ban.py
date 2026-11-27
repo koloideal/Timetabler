@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from time import monotonic
 from typing import Awaitable, Callable, cast
 
@@ -42,6 +43,7 @@ class CheckBanMiddleware(BaseMiddleware):
             container = cast(AsyncContainer, data["dishka_container"])
             user_service: UserService = await container.get(UserService)
             banned = await user_service.is_banned(user_id)
+            await user_service.touch_last_seen(user_id, datetime.now(timezone.utc))
             self._cache[user_id] = (banned, monotonic() + self._TTL_SECONDS)
 
         if banned:
