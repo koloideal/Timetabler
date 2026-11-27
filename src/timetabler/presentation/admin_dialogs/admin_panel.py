@@ -176,7 +176,7 @@ def format_admin_stats(
         sections.append(
             _section(
                 "🎓 Топ групп",
-                [" · ".join(f"{g} — {n}" for g, n in users.top_groups)],
+                [f"{g} — {n} подписчиков" for g, n in users.top_groups],
             )
         )
     return "\n\n".join(part for part in sections if part)

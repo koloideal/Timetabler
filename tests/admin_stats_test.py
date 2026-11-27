@@ -47,7 +47,7 @@ def test_format_admin_stats_full():
     assert "#59" in text and "28.11" in text
     assert "27.11 14:25" in text  # UTC+3 Минск
     assert "<b>🎓 Топ групп</b>" in text
-    assert "2123 — 14 · 2124 — 11" in text
+    assert "2123 — 14 подписчиков" in text and "2124 — 11 подписчиков" in text
     # последняя строка секции закрывается уголком
     lines = text.splitlines()
     assert any(l.startswith("└") for l in lines)
