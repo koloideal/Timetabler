@@ -50,11 +50,11 @@ just migrate       # alembic upgrade head
 
 ## Деплой
 
-Сервер `gitea-pi` (ssh alias): репо `~/bots/Timetabler`, сервис `timetabler.service`, venv `.venv`.
+Сервер `home` (ssh alias): репо `~/bots/Timetabler`, сервис `timetabler.service`, venv `.venv`.
 
 ```bash
 git push origin main
-ssh gitea-pi 'cd ~/bots/Timetabler && git pull && .venv/bin/alembic upgrade head \
+ssh home 'cd ~/bots/Timetabler && git pull && .venv/bin/alembic upgrade head \
   && sudo -n systemctl restart timetabler && systemctl is-active timetabler'
 ```
 

@@ -168,22 +168,35 @@ class LessonTimingResolver:
                 nominal = (e.position - 1) if e.position else -1
                 half_partners[nominal] = half_partners.get(nominal, 0) + 1
         lessons: list[ResolvedLesson] = []
+        explicit: dict[int, ResolvedLesson] = {}
         for e in entries:
             if e.starts_at is not None:
-                lessons.append(
-                    self._explicit(
-                        group_id, for_date, subgroup, e, slots,
-                        full_slots, taken_halves,
-                    )
+                lesson = self._explicit(
+                    group_id, for_date, subgroup, e, slots,
+                    full_slots, taken_halves,
                 )
-        for e in entries:
-            if e.starts_at is None:
-                lessons.append(
-                    self._untimed(
-                        group_id, for_date, subgroup, e, slots,
-                        full_slots, taken_halves, half_partners,
-                    )
-                )
+                explicit[id(e)] = lesson
+                lessons.append(lesson)
+        prev_subject: str | None = None
+        prev_idx: int | None = None
+        for e in sorted(entries, key=lambda x: (x.position is None, x.position or 0)):
+            if e.starts_at is not None:
+                placed = explicit[id(e)]
+                if e.position is not None and placed.slot is not None:
+                    prev_subject, prev_idx = e.subject, placed.slot - 1
+                continue
+            chain_start = (
+                prev_idx + 1
+                if prev_idx is not None and e.subject == prev_subject
+                else None
+            )
+            lesson = self._untimed(
+                group_id, for_date, subgroup, e, slots,
+                full_slots, taken_halves, half_partners, chain_start,
+            )
+            lessons.append(lesson)
+            if e.position is not None and lesson.slot is not None:
+                prev_subject, prev_idx = e.subject, lesson.slot - 1
         lessons.sort(key=lambda l: (l.start is None, l.start or 0))
         by_slot: dict[int, list[ResolvedLesson]] = {}
         for l in lessons:
@@ -260,9 +273,12 @@ class LessonTimingResolver:
         full_slots: set[int],
         taken_halves: dict[int, set[str]],
         half_partners: dict[int, int],
+        chain_start: int | None = None,
     ) -> ResolvedLesson:
         nominal = (entry.position - 1) if entry.position else -1
         s = nominal if nominal >= 0 else 0
+        if chain_start is not None:
+            s = max(s, chain_start)
         kind = self._kind(entry.subject)
         is_half = kind != "lesson" and half_partners.get(nominal, 0) >= 2
         flags: set[str] = set()

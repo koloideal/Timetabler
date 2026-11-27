@@ -40,7 +40,8 @@ def test_subgroup_order_swap_2124():
 
 def test_1226_sub2_pair1_at_1650():
     lessons = resolve([
-        e(1, t=(16, 50), sg=2), e(2, sg=2), e(3, sg=2), e(4, sg=2),
+        e(1, "Экономика", t=(16, 50), sg=2), e(2, "Математика", sg=2),
+        e(3, "Физика", sg=2), e(4, "История", sg=2),
     ])
     s2 = sorted(lessons, key=lambda l: l.ordinal)
     assert [(l.position, l.slot) for l in s2] == [(2, 2), (3, 3), (4, 4), (1, 5)]
@@ -201,3 +202,40 @@ def test_sixth_pair_slot():
     assert lesson.slot == 6 and format_range(lesson.start, lesson.end) == "18:35-20:10"
     [pe] = resolve([e(6, "Физическая культура", t=(19, 25))])
     assert pe.half == "b" and format_range(pe.start, pe.end) == "19:25-20:10"
+
+
+def test_untimed_same_subject_chains_after_timed_block():
+    lessons = resolve([
+        e(1, "Практика", t=(13, 20)), e(2, "Практика"), e(3, "Практика"),
+    ])
+    by_pos = {l.position: l for l in lessons}
+    assert [by_pos[p].slot for p in (1, 2, 3)] == [3, 4, 5]
+    assert [format_range(by_pos[p].start, by_pos[p].end) for p in (1, 2, 3)] == [
+        "13:20-14:55", "15:05-16:40", "16:50-18:25",
+    ]
+
+
+def test_untimed_different_subject_keeps_nominal_slot():
+    lessons = resolve([
+        e(1, "Практика", t=(13, 20)), e(2, "Математика"), e(3, "Физика"),
+    ])
+    by_pos = {l.position: l for l in lessons}
+    assert by_pos[1].slot == 3
+    assert by_pos[2].slot == 2
+    assert by_pos[3].slot == 4 and "shifted" in by_pos[3].flags
+
+
+def test_chain_breaks_on_subject_change():
+    lessons = resolve([
+        e(1, "Практика", t=(13, 20)), e(2, "Практика"), e(3, "Математика"),
+    ])
+    by_pos = {l.position: l for l in lessons}
+    assert by_pos[2].slot == 4
+    assert by_pos[3].slot == 5
+
+
+def test_explicit_time_wins_over_untimed_nominal():
+    lessons = resolve([e(1), e(2, t=(9, 0))])
+    by_pos = {l.position: l for l in lessons}
+    assert by_pos[2].slot == 1
+    assert by_pos[1].slot == 2 and "shifted" in by_pos[1].flags
