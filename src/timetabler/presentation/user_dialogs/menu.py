@@ -30,6 +30,7 @@ from timetabler.application.services.poller import next_study_day, schedule_toda
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
 from timetabler.domain.browse import (
+    _uniq_sorted,
     day_audiences,
     day_teachers,
     fuzzy_match,
@@ -113,9 +114,10 @@ def _teacher_lessons(day: DaySchedule, teacher: str) -> list[ResolvedLesson]:
 
 
 def _schedule_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
+    group_lessons = _user_lessons(day, user)
     if user.role == "teacher" and user.self_teacher:
-        return _teacher_lessons(day, user.self_teacher)
-    return _user_lessons(day, user)
+        return _uniq_sorted([*_teacher_lessons(day, user.self_teacher), *group_lessons])
+    return group_lessons
 
 
 async def _now_info(
@@ -183,8 +185,15 @@ async def get_user_menu_data(
     now_info = await _now_info(user, broadcast_service, app_config)
     today = schedule_today(app_config.revisions.update_timezone)
     next_date = next_study_day(today)
+    curator_block = ""
+    if is_teacher and main:
+        curator_label = (
+            f"{main} — <i>{aliases[main]}</i>" if aliases.get(main) else main
+        )
+        curator_block = f"\n⭐ <b>Курируемая:</b> {curator_label}"
     return {
         "main_group_label": main_label,
+        "curator_block": curator_block,
         "self_label": "👤 <b>Вы:</b>" if is_teacher else "⭐ <b>Моя группа:</b>",
         "watched_block": (
             f"\n\n👀 <b>Наблюдаю:</b> {', '.join(labels)}" if labels else ""
@@ -338,7 +347,7 @@ async def get_pick_main_data(
     groups = await study_group_service.list_groups()
     onboarding = _onboarding(dialog_manager)
     return {
-        "groups": [(g.group_id, g.display_name) for g in groups],
+        "groups": [(g.group_id, str(g.group_id)) for g in groups],
         "has_groups": bool(groups),
         "has_main": (
             dialog_manager.dialog_data.get("pending_main") is not None
@@ -346,6 +355,10 @@ async def get_pick_main_data(
             else user is not None and user.main_group is not None
         ),
         "onboarding": onboarding,
+        "teacher_onboarding": (
+            onboarding
+            and dialog_manager.dialog_data.get("pending_role") == "teacher"
+        ),
     }
 
 
@@ -409,7 +422,7 @@ async def get_user_groups_data(
     )
 
     return {
-        "groups": [(g.display_name, str(g.group_id)) for g in items],
+        "groups": [(str(g.group_id), str(g.group_id)) for g in items],
         "has_groups": bool(groups),
         "main_btn": (
             f"⭐ Моя группа: {main}" if main else "⭐ Выбрать свою группу"
@@ -452,8 +465,10 @@ async def on_pick_main_done(
     manager: DialogManager,
     study_group_service: FromDishka[StudyGroupService],
 ) -> None:
-    if _onboarding(manager) and (
-        manager.dialog_data.get("pending_main") is None
+    if (
+        _onboarding(manager)
+        and manager.dialog_data.get("pending_role") != "teacher"
+        and manager.dialog_data.get("pending_main") is None
         and await study_group_service.list_groups()
     ):
         await call.answer(
@@ -474,7 +489,11 @@ async def on_groups_done(
 ) -> None:
     if _onboarding(manager):
         pending_main = manager.dialog_data.get("pending_main")
-        if pending_main is None and await study_group_service.list_groups():
+        if (
+            pending_main is None
+            and manager.dialog_data.get("pending_role") != "teacher"
+            and await study_group_service.list_groups()
+        ):
             await call.answer(
                 "⭐ Сначала выберите свою группу", show_alert=True
             )
@@ -486,6 +505,7 @@ async def on_groups_done(
             main_group=pending_main,
             groups=manager.dialog_data.get("pending_groups", []),
             role=manager.dialog_data.get("pending_role") or "student",
+            self_teacher=manager.dialog_data.get("pending_self_teacher"),
         )
         if user is not None:
             await notifier.notify_new_user(user)
@@ -858,7 +878,7 @@ async def get_teacher_self_data(
 ) -> dict[str, object]:
     query = str(dialog_manager.dialog_data.get("self_query") or "")
     index = await _teacher_index(broadcast_service, app_config)
-    candidates = fuzzy_match(query, index) if query else []
+    candidates = fuzzy_match(query, index) if query else index
     return {
         "candidates": [(t, t) for t in candidates],
         "has_candidates": bool(candidates),
@@ -886,19 +906,10 @@ async def on_self_teacher_pick(
     notifier: FromDishka[TelegramNotifier],
 ) -> None:
     if _onboarding(manager):
-        user = await user_service.complete_onboarding(
-            call.from_user.id,
-            call.from_user.username,
-            main_group=None,
-            groups=[],
-            role="teacher",
-            self_teacher=item_id,
-        )
-        if user is not None:
-            await notifier.notify_new_user(user)
-        manager.dialog_data["onboarding_done"] = True
+        manager.dialog_data["pending_self_teacher"] = item_id
+        manager.dialog_data["pending_role"] = "teacher"
         await call.answer(f"👤 Вы — {item_id}")
-        await manager.switch_to(UserMenuSG.main)
+        await manager.switch_to(UserMenuSG.pick_main)
         return
     await user_service.set_self_teacher(call.from_user.id, item_id)
     await call.answer(f"👤 Вы — {item_id}")
@@ -940,8 +951,8 @@ def build_user_menu_dialog() -> Dialog:
         Window(
             Format(
                 "<b>👤 Ваша фамилия</b>\n\n"
-                "💬 <b>Напечатайте фамилию</b> — покажу совпадения кнопками.\n"
-                "<i>Фамилия берутся из расписания, опечатка в одну букву не страшна.</i>",
+                "Выберите себя кнопкой или <b>напечатайте фамилию</b> — отфильтрую список.\n"
+                "<i>Фамилии берутся из расписания, опечатка в одну букву не страшна.</i>",
                 when=F["has_index"],
             ),
             Const(
@@ -977,7 +988,7 @@ def build_user_menu_dialog() -> Dialog:
             Format(
                 "<b>📅 Timetabler</b>\n\n\n"
                 "{self_label} {main_group_label}"
-                "{watched_block}"
+                "{curator_block}{watched_block}"
                 "{now_block}"
             ),
             Const("\n\n<i>powered by <b>kolo</b></i>"),
@@ -1000,10 +1011,16 @@ def build_user_menu_dialog() -> Dialog:
         ),
         Window(
             Const(
+                "<b>⭐ Курируемая группа</b>\n\n"
+                "Если вы куратор — выберите курируемую группу, её занятия "
+                "попадут в подсказки. Можно пропустить:",
+                when=F["has_groups"] & F["teacher_onboarding"],
+            ),
+            Const(
                 "<b>⭐ Моя группа</b>\n\n"
                 "Выберите свою учебную группу — по ней считаются подсказки "
                 "(какая пара идёт и что дальше):",
-                when=F["has_groups"],
+                when=F["has_groups"] & ~F["teacher_onboarding"],
             ),
             Const(
                 "<b>⭐ Моя группа</b>\n\n"
