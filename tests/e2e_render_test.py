@@ -96,3 +96,29 @@ def test_single_subgroup_pair_labelled_in_all_mode():
         ['3', 'Практика', ''],
         ['', '2 п/г · Соколовский', '15 · 13:20-14:55'],
     ]
+
+
+def test_slot_numbers_in_all_mode():
+    lessons = resolved([
+        e(1, "Практика", "Захарич", "35", (13, 20), 1, gid=2123),
+        e(1, "Практика", "Сучкевич", "31", (13, 20), 2, gid=2123),
+        e(2, "Практика", "Захарич", "35", sg=1, gid=2123),
+        e(2, "Практика", "Сучкевич", "31", sg=2, gid=2123),
+        e(3, "Практика", "Захарич", "35", sg=1, gid=2123),
+        e(3, "Практика", "Сучкевич", "31", sg=2, gid=2123),
+    ])
+    rows = texts(schedule_table(lessons, None, CFG, "a", True))
+    numbers = [r[0] for r in rows[1:] if r[0]]
+    assert numbers == ['3', '4', '5']
+
+
+def test_rows_ordered_by_slot_not_position():
+    lessons = resolved([
+        e(1, "Практика", "Иванов", t=(13, 20)),
+        e(2, "Математика", "Петров"),
+    ])
+    rows = texts(schedule_table(lessons, None, CFG, "a", True))
+    numbers = [r[0] for r in rows[1:] if r[0]]
+    assert numbers == ['2', '3']
+    assert 'Математика' in rows[1][1]
+    assert 'Практика' in rows[2][1]

@@ -29,6 +29,7 @@ from timetabler.application.services.settings import SettingsService
 from timetabler.application.services.sheets import SheetsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
+from timetabler.domain.schemas import User
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
@@ -80,6 +81,16 @@ def _user_label(user_id: int, username: str | None) -> str:
     return f"@{username}" if username else str(user_id)
 
 
+def _user_button_label(user: User) -> str:
+    label = _user_label(user.user_id, user.username)
+    group = (
+        str(user.main_group)
+        if user.main_group is not None
+        else (user.groups[0] if user.groups else None)
+    )
+    return f"{label} · {group}" if group else label
+
+
 @inject
 async def get_admin_main_data(
     dialog_manager: DialogManager,
@@ -106,7 +117,7 @@ async def get_users_list_data(
     users_data = []
     for user in users:
         badge = "👑 " if user.user_id == config.bot.creator_id else "🔴 " if user.is_banned else ""
-        users_data.append((f"{badge}{_user_label(user.user_id, user.username)}", str(user.user_id)))
+        users_data.append((f"{badge}{_user_button_label(user)}", str(user.user_id)))
     return {"users": users_data, "total_users": len(users)}
 
 

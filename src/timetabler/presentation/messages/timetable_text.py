@@ -107,26 +107,32 @@ def _lesson_row(
     ]
 
 
+def _pos_label(lesson: ResolvedLesson) -> str:
+    if lesson.slot is not None:
+        return str(lesson.slot)
+    return "–" if lesson.position is None else str(lesson.position)
+
+
 def _display_rows(
     lessons: list[ResolvedLesson], mode: str
 ) -> list[tuple[str, ResolvedLesson, str]]:
     if mode != "a":
         sub = int(mode)
         return [
-            (
-                str(l.slot)
-                if l.slot is not None
-                else ("–" if l.position is None else str(l.position)),
-                l,
-                "normal",
-            )
+            (_pos_label(l), l, "normal")
             for l in sorted(
                 (l for l in lessons if l.subgroup in (sub, None)),
                 key=lambda l: l.ordinal,
             )
         ]
     ordered = sorted(
-        lessons, key=lambda l: (l.position is None, l.position or 0, l.subgroup or 0)
+        lessons,
+        key=lambda l: (
+            l.position is None,
+            l.slot if l.slot is not None else (l.position or 0),
+            l.position or 0,
+            l.subgroup or 0,
+        ),
     )
     blocks: list[list[ResolvedLesson]] = []
     for l in ordered:
@@ -147,7 +153,7 @@ def _display_rows(
             if key not in seen:
                 seen.add(key)
                 variants.append(l)
-        pos = "–" if block[0].position is None else str(block[0].position)
+        pos = _pos_label(block[0])
         subgroups = {l.subgroup for l in block}
         if len(variants) == 1 and (None in subgroups or len(subgroups) > 1):
             rows.append((pos, variants[0], "normal"))
@@ -265,12 +271,6 @@ def build_channel_blocks(
     return blocks
 
 
-def _browse_pos_label(lesson: ResolvedLesson) -> str:
-    if lesson.slot is not None:
-        return str(lesson.slot)
-    return "–" if lesson.position is None else str(lesson.position)
-
-
 def format_browse_schedule(
     kind: str,
     entity: str,
@@ -305,7 +305,7 @@ def format_browse_schedule(
                 else "—"
             )
         row = [
-            _cell(RichTextBold(text=_browse_pos_label(lesson))),
+            _cell(RichTextBold(text=_pos_label(lesson))),
             _cell(str(lesson.group_id)),
             _cell(subject, align="left"),
             _cell(details),
