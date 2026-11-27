@@ -5,8 +5,9 @@ from typing import Awaitable, Callable, cast
 from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject, Update
 from dishka import AsyncContainer
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from timetabler.application.services.user import UserService
+from timetabler.infrastructure.database.dao import UsersDAO
 
 
 class CheckBanMiddleware(BaseMiddleware):
@@ -41,14 +42,21 @@ class CheckBanMiddleware(BaseMiddleware):
             banned = cached[0]
         else:
             container = cast(AsyncContainer, data["dishka_container"])
-            # Отдельный короткий REQUEST-scope: бан-чек и last_seen коммитятся
-            # сразу при выходе — иначе row-lock на users живёт всю обработку
-            # апдейта (включая медленные вызовы Telegram) и другие апдейты
-            # этого юзера встают в очередь вплоть до исчерпания пула.
-            async with container() as scope:
-                user_service: UserService = await scope.get(UserService)
-                banned = await user_service.is_banned(user_id)
-                await user_service.touch_last_seen(user_id, datetime.now(timezone.utc))
+            # Независимая короткая транзакция на отдельном коннекте пула:
+            # бан-чек и last_seen коммитятся за миллисекунды ДО начала
+            # обработки апдейта. Вложенный REQUEST-scope тут не подходит:
+            # он разделяет сессию/транзакцию с основной обработкой, и тогда
+            # row-lock на users живёт всю обработку апдейта (включая
+            # медленные вызовы Telegram) — другие апдейты этого юзера
+            # встают за локом, каждый держа коннект пула, вплоть до
+            # каскадного исчерпания пула (инциденты 28.11).
+            session_maker = await container.get(async_sessionmaker[AsyncSession])
+            async with session_maker() as session:
+                async with session.begin():
+                    dao = UsersDAO(session)
+                    user = await dao.get_by_id(user_id)
+                    banned = user.is_banned if user else False
+                    await dao.touch_last_seen(user_id, datetime.now(timezone.utc))
             self._cache[user_id] = (banned, monotonic() + self._TTL_SECONDS)
 
         if banned:
