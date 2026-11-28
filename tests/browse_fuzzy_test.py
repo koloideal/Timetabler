@@ -39,3 +39,19 @@ def test_yo_normalized():
 
 def test_initials_not_required():
     assert fuzzy_match("барсегян", TEACHERS) == ["Барсегян Д.Р."]
+
+
+def test_merged_teacher_index_combines_and_filters():
+    from timetabler.domain.browse import merged_teacher_index
+
+    live = ["Сучкевич Д.А.", "новый П.П."]
+    directory = ["Барсегян Д.Р.", "Сучкевич Д.А.", " нет ", "  ", "Винник Р.А."]
+    out = merged_teacher_index(live, directory, excluded=("нет",))
+    assert out == ["Барсегян Д.Р.", "Винник Р.А.", "новый П.П.", "Сучкевич Д.А."]
+
+
+def test_merged_teacher_index_empty_inputs():
+    from timetabler.domain.browse import merged_teacher_index
+
+    assert merged_teacher_index([], []) == []
+    assert merged_teacher_index([], [" Иванов  И.И. "]) == ["Иванов  И.И.".strip()]

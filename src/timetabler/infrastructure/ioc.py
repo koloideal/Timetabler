@@ -40,6 +40,7 @@ from timetabler.infrastructure.database.dao import (
     ChatMessagesDAO,
     DeliveriesDAO,
     GroupChatsDAO,
+    KnownTeachersDAO,
     RevisionsDAO,
     SentMessagesDAO,
     SettingsDAO,
@@ -110,6 +111,10 @@ class DatabaseProvider(Provider):
     @provide
     def get_settings_dao(self, session: AsyncSession) -> SettingsDAO:
         return SettingsDAO(session)
+
+    @provide
+    def get_known_teachers_dao(self, session: AsyncSession) -> KnownTeachersDAO:
+        return KnownTeachersDAO(session)
 
 
 class ServicesProvider(Provider):

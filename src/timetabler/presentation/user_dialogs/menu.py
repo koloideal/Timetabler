@@ -36,10 +36,12 @@ from timetabler.domain.browse import (
     fuzzy_match,
     lessons_for_audience,
     lessons_for_teacher,
+    merged_teacher_index,
 )
 from timetabler.domain.schemas import DaySchedule, ResolvedLesson, User
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
+from timetabler.infrastructure.database.dao import KnownTeachersDAO
 from timetabler.presentation.messages import (
     format_browse_schedule,
     group_messages,
@@ -298,7 +300,13 @@ async def _show_schedule(
         else []
     )
     if not messages and not teacher_lessons:
-        await call.answer(NO_SCHEDULE_ALERT, show_alert=True)
+        if is_teacher and day.by_group:
+            await call.answer(
+                f"👤 У {user.self_teacher} нет занятий на эту дату",
+                show_alert=True,
+            )
+        else:
+            await call.answer(NO_SCHEDULE_ALERT, show_alert=True)
         return
     if teacher_lessons and user is not None and user.self_teacher:
         blocks = format_browse_schedule(
@@ -602,14 +610,19 @@ async def get_teachers_data(
 
 
 async def _teacher_index(
-    broadcast_service: BroadcastService, app_config: AppConfig
+    broadcast_service: BroadcastService,
+    teachers_dao: KnownTeachersDAO,
+    app_config: AppConfig,
 ) -> list[str]:
     today = schedule_today(app_config.revisions.update_timezone)
     names: set[str] = set()
     for for_date in (today, next_study_day(today)):
         day = await broadcast_service.day_schedule(for_date)
         names.update(day_teachers(day))
-    return sorted(names, key=str.lower)
+    directory = await teachers_dao.list_names()
+    return merged_teacher_index(
+        names, directory, app_config.grid.absent_teacher_values
+    )
 
 
 @inject
@@ -628,12 +641,13 @@ async def on_teacher_remove(
 async def get_teacher_add_data(
     dialog_manager: DialogManager,
     broadcast_service: FromDishka[BroadcastService],
+    teachers_dao: FromDishka[KnownTeachersDAO],
     user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
     **kwargs: object,
 ) -> dict[str, object]:
     query = str(dialog_manager.dialog_data.get("teacher_query") or "")
-    index = await _teacher_index(broadcast_service, app_config)
+    index = await _teacher_index(broadcast_service, teachers_dao, app_config)
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     subscribed = set(user.teachers) if user else set()
@@ -939,16 +953,21 @@ async def on_role_teacher(
 async def get_teacher_self_data(
     dialog_manager: DialogManager,
     broadcast_service: FromDishka[BroadcastService],
+    teachers_dao: FromDishka[KnownTeachersDAO],
     app_config: FromDishka[AppConfig],
     **kwargs: object,
 ) -> dict[str, object]:
     query = str(dialog_manager.dialog_data.get("self_query") or "")
-    index = await _teacher_index(broadcast_service, app_config)
+    index = await _teacher_index(broadcast_service, teachers_dao, app_config)
     candidates = fuzzy_match(query, index) if query else index
+    custom_name = (
+        query[:40] if query and query not in index else None
+    )
     return {
         "candidates": [(t, t) for t in candidates],
         "has_candidates": bool(candidates),
         "has_index": bool(index),
+        "custom_name": custom_name,
         "onboarding": _onboarding(dialog_manager),
     }
 
@@ -979,6 +998,29 @@ async def on_self_teacher_pick(
         return
     await user_service.set_self_teacher(call.from_user.id, item_id)
     await call.answer(f"👤 Вы — {item_id}")
+    manager.dialog_data.pop("self_query", None)
+    await manager.switch_to(UserMenuSG.teachers)
+
+
+@inject
+async def on_self_teacher_custom(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    user_service: FromDishka[UserService],
+) -> None:
+    name = str(manager.dialog_data.get("self_query") or "").strip()[:40]
+    if not name:
+        await call.answer()
+        return
+    if _onboarding(manager):
+        manager.dialog_data["pending_self_teacher"] = name
+        manager.dialog_data["pending_role"] = "teacher"
+        await call.answer(f"👤 Вы — {name}")
+        await manager.switch_to(UserMenuSG.pick_main)
+        return
+    await user_service.set_self_teacher(call.from_user.id, name)
+    await call.answer(f"👤 Вы — {name}")
     manager.dialog_data.pop("self_query", None)
     await manager.switch_to(UserMenuSG.teachers)
 
@@ -1039,6 +1081,12 @@ def build_user_menu_dialog() -> Dialog:
                 height=7,
                 hide_on_single_page=True,
                 when=F["has_candidates"],
+            ),
+            Button(
+                Format("✍️ Я — «{custom_name}»"),
+                id="self_custom",
+                on_click=on_self_teacher_custom,
+                when=F["custom_name"],
             ),
             SwitchTo(
                 Const("◀️ Назад"),

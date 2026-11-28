@@ -10,6 +10,9 @@ from timetabler.domain.schemas import (
     ResolvedLesson,
     Revision,
 )
+from timetabler.infrastructure.database.dao.known_teachers_dao import (
+    KnownTeachersDAO,
+)
 from timetabler.infrastructure.database.models import (
     TimetableRevision as OrmRevision,
 )
@@ -187,7 +190,9 @@ class RevisionsDAO:
         self.session.add(orm_rev)
         await self.session.flush()
 
-        self._insert_entries(orm_rev.id, parsed.resolved or parsed.entries)
+        entries = parsed.resolved or parsed.entries
+        self._insert_entries(orm_rev.id, entries)
+        await self._touch_teachers(entries)
         await self.session.flush()
 
         return self._map_to_domain(orm_rev)
@@ -230,7 +235,9 @@ class RevisionsDAO:
         await self.session.execute(
             delete(OrmEntry).where(OrmEntry.revision_id == revision_id)
         )
-        self._insert_entries(revision_id, parsed.resolved or parsed.entries)
+        entries = parsed.resolved or parsed.entries
+        self._insert_entries(revision_id, entries)
+        await self._touch_teachers(entries)
         await self.session.flush()
 
         return self._map_to_domain(orm_rev)
@@ -318,6 +325,11 @@ class RevisionsDAO:
         stmt = delete(OrmRevision).where(OrmRevision.id == revision_id)
         result = await self.session.execute(stmt)
         return result.rowcount > 0
+
+    async def _touch_teachers(self, entries: list) -> None:
+        await KnownTeachersDAO(self.session).touch(
+            e.teacher for e in entries
+        )
 
     def _insert_entries(self, revision_id: int, entries: list) -> None:
         for entry in entries:

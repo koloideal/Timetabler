@@ -52,6 +52,22 @@ def lessons_for_audience(day: DaySchedule, audience: str) -> list[ResolvedLesson
         l for l in _all_lessons(day) if effective_audience(day, l) == audience
     )
 
+
+def merged_teacher_index(
+    live: Iterable[str],
+    directory: Iterable[str],
+    excluded: Iterable[str] = (),
+) -> list[str]:
+    """Индекс преподавателей = живые дни + постоянная директория,
+    без маркеров отсутствия («нет») и пустых значений."""
+    blocked = {t.strip().lower() for t in excluded}
+    names = {
+        t.strip()
+        for t in (*live, *directory)
+        if t and t.strip() and t.strip().lower() not in blocked
+    }
+    return sorted(names, key=str.lower)
+
 def _levenshtein(a: str, b: str) -> int:
     if len(a) < len(b):
         a, b = b, a

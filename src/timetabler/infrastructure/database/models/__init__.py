@@ -3,6 +3,7 @@ from .channel import Channel as Channel
 from .chat_message import ChatMessage as ChatMessage
 from .delivery import Delivery as Delivery
 from .group_chat import GroupChat as GroupChat
+from .known_teacher import KnownTeacher as KnownTeacher
 from .revision import TimetableRevision as TimetableRevision
 from .revision import TimetableRevisionEntry as TimetableRevisionEntry
 from .sent_message import SentMessage as SentMessage
