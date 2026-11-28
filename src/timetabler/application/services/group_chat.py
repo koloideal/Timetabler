@@ -12,6 +12,9 @@ class GroupChatService:
     async def mark_removed(self, chat_id: int) -> GroupChat | None:
         return await self.group_chats_dao.set_status(chat_id, "disabled")
 
+    async def remove(self, chat_id: int) -> bool:
+        return await self.group_chats_dao.remove(chat_id)
+
     async def get_by_id(self, chat_id: int) -> GroupChat | None:
         return await self.group_chats_dao.get_by_id(chat_id)
 

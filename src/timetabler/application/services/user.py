@@ -70,6 +70,9 @@ class UserService:
     async def list_users(self) -> list[User]:
         return await self.users_dao.get_all()
 
+    async def list_by_group(self, group_id: int) -> list[User]:
+        return await self.users_dao.get_subscribed_to_group(str(group_id))
+
     async def set_group_membership(
         self, user_id: int, group_id: int, subscribed: bool
     ) -> User | None:

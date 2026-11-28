@@ -1,5 +1,6 @@
 from .base import Base as Base
 from .channel import Channel as Channel
+from .chat_message import ChatMessage as ChatMessage
 from .delivery import Delivery as Delivery
 from .group_chat import GroupChat as GroupChat
 from .revision import TimetableRevision as TimetableRevision

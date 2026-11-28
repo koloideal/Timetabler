@@ -1,4 +1,5 @@
 from .channels_dao import ChannelsDAO as ChannelsDAO
+from .chat_messages_dao import ChatMessagesDAO as ChatMessagesDAO
 from .deliveries_dao import DeliveriesDAO as DeliveriesDAO
 from .group_chats_dao import GroupChatsDAO as GroupChatsDAO
 from .revisions_dao import RevisionsDAO as RevisionsDAO

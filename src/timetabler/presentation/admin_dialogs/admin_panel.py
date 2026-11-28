@@ -24,6 +24,7 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
+from timetabler.application.services.chat_log import ChatLogService
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.poller import next_study_day, schedule_today
 from timetabler.application.services.revision import RevisionService
@@ -42,18 +43,23 @@ from timetabler.presentation.messages import (
     subgroup_markup,
 )
 from timetabler.presentation.admin_dialogs.broadcast import build_broadcast_windows
+from timetabler.presentation.messages.chat_log import render_chat_html
 from timetabler.presentation.telegram import TelegramNotifier, TelegramScheduleSender
 
 
 class AdminPanelSG(StatesGroup):
     main = State()
     users_list = State()
+    user_search = State()
     user_detail = State()
     user_message_input = State()
     chats_list = State()
     chat_detail = State()
+    chat_del_confirm = State()
+    chat_log = State()
     groups_list = State()
     group_detail = State()
+    group_users = State()
     group_del_confirm = State()
     group_alias_edit = State()
     sheets_list = State()
@@ -211,6 +217,14 @@ async def get_admin_main_data(
     }
 
 
+def _user_rows(users: list[User], creator_id: int) -> list[tuple[str, str]]:
+    rows = []
+    for user in users:
+        badge = "👑 " if user.user_id == creator_id else "🔴 " if user.is_banned else ""
+        rows.append((f"{badge}{_user_button_label(user)}", str(user.user_id)))
+    return rows
+
+
 @inject
 async def get_users_list_data(
     dialog_manager: DialogManager,
@@ -218,12 +232,37 @@ async def get_users_list_data(
     config: FromDishka[Config],
     **kwargs: object,
 ) -> dict[str, object]:
+    query = (dialog_manager.dialog_data.get("user_query") or "").lower()
     users = await user_service.list_users()
-    users_data = []
-    for user in users:
-        badge = "👑 " if user.user_id == config.bot.creator_id else "🔴 " if user.is_banned else ""
-        users_data.append((f"{badge}{_user_button_label(user)}", str(user.user_id)))
-    return {"users": users_data, "total_users": len(users)}
+    if query:
+        users = [
+            u for u in users
+            if query in (u.username or "").lower() or query in str(u.user_id)
+        ]
+    return {
+        "users": _user_rows(users, config.bot.creator_id),
+        "total_users": len(users),
+        "has_query": bool(query),
+        "query": query,
+    }
+
+
+@inject
+async def on_user_search_input(
+    message: Message,
+    widget: MessageInput,
+    manager: DialogManager,
+) -> None:
+    query = (message.text or "").strip().lstrip("@")
+    manager.dialog_data["user_query"] = query or None
+    await manager.switch_to(AdminPanelSG.users_list)
+
+
+async def on_user_search_reset(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    manager.dialog_data.pop("user_query", None)
+    await manager.update({})
 
 
 async def on_user_selected(
@@ -232,6 +271,15 @@ async def on_user_selected(
     manager: DialogManager,
     item_id: str,
 ) -> None:
+    back_state = AdminPanelSG.users_list
+    if (
+        manager.has_context()
+        and manager.current_context().state.state == AdminPanelSG.group_users.state
+    ):
+        back_state = AdminPanelSG.group_users
+    manager.dialog_data["user_detail_back"] = (
+        "group_users" if back_state == AdminPanelSG.group_users else "users_list"
+    )
     manager.dialog_data["selected_user_id"] = int(item_id)
     await manager.switch_to(AdminPanelSG.user_detail)
 
@@ -326,7 +374,13 @@ async def on_user_message_input(
 
 
 async def on_detail_back(call: CallbackQuery, button: Button, manager: DialogManager) -> None:
-    await manager.switch_to(AdminPanelSG.users_list)
+    targets = {
+        "group_users": AdminPanelSG.group_users,
+        "users_list": AdminPanelSG.users_list,
+    }
+    await manager.switch_to(
+        targets.get(manager.dialog_data.get("user_detail_back") or "", AdminPanelSG.users_list)
+    )
 
 
 @inject
@@ -401,6 +455,109 @@ async def on_chat_toggle(
     await group_chat_service.set_enabled(chat_id, enable)
     await call.answer("🟢 Чат включён" if enable else "🔴 Чат выключен")
     await manager.update({})
+
+
+async def on_chat_log_open(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    manager.dialog_data["chat_log_page"] = 0
+    await manager.switch_to(AdminPanelSG.chat_log)
+
+
+@inject
+async def get_chat_log_data(
+    dialog_manager: DialogManager,
+    chat_log_service: FromDishka[ChatLogService],
+    group_chat_service: FromDishka[GroupChatService],
+    **kwargs: object,
+) -> dict[str, object]:
+    chat_id = dialog_manager.dialog_data.get("selected_chat_id")
+    page = int(dialog_manager.dialog_data.get("chat_log_page") or 0)
+    if not chat_id:
+        return {}
+    chat = await group_chat_service.get_by_id(chat_id)
+    messages, total = await chat_log_service.page(chat_id, page)
+    size = ChatLogService.PAGE_SIZE
+    return {
+        "chat_title": chat.title if chat else str(chat_id),
+        "total": total,
+        "page": page + 1,
+        "has_older": (page + 1) * size < total,
+        "has_newer": page > 0,
+        "has_messages": bool(messages),
+    }
+
+
+async def on_chat_log_older(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    manager.dialog_data["chat_log_page"] = (
+        int(manager.dialog_data.get("chat_log_page") or 0) + 1
+    )
+    await manager.update({})
+
+
+async def on_chat_log_newer(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    page = int(manager.dialog_data.get("chat_log_page") or 0)
+    manager.dialog_data["chat_log_page"] = max(0, page - 1)
+    await manager.update({})
+
+
+@inject
+async def on_chat_log_export(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    chat_log_service: FromDishka[ChatLogService],
+    group_chat_service: FromDishka[GroupChatService],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    chat_id = manager.dialog_data.get("selected_chat_id")
+    if chat_id is None or call.bot is None:
+        return
+    page = int(manager.dialog_data.get("chat_log_page") or 0)
+    messages, total = await chat_log_service.page(chat_id, page)
+    if not messages:
+        await call.answer("❌ Нет сообщений", show_alert=True)
+        return
+    chat = await group_chat_service.get_by_id(chat_id)
+    title = (chat.title if chat else None) or str(chat_id)
+    await call.answer("⏳ Собираю HTML…")
+    html_doc = await render_chat_html(
+        call.bot, title, messages, page, ChatLogService.PAGE_SIZE,
+        total, app_config.revisions.update_timezone,
+    )
+    await call.bot.send_document(
+        call.from_user.id,
+        BufferedInputFile(
+            html_doc.encode("utf-8"),
+            filename=f"chat_{chat_id}_page{page + 1}.html",
+        ),
+        caption=f"📜 <b>{title}</b> — страница {page + 1}, всего сообщений {total}",
+    )
+
+
+@inject
+async def on_chat_delete_confirm(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    group_chat_service: FromDishka[GroupChatService],
+) -> None:
+    chat_id = manager.dialog_data.get("selected_chat_id")
+    if chat_id is None:
+        await call.answer("❌ Чат не выбран", show_alert=True)
+        return
+    if call.bot is not None:
+        try:
+            await call.bot.leave_chat(chat_id)
+        except TelegramAPIError:
+            pass
+    await group_chat_service.remove(chat_id)
+    await call.answer("🗑 Чат удалён, я вышел из него", show_alert=True)
+    await manager.switch_to(AdminPanelSG.chats_list)
 
 
 @inject
@@ -593,6 +750,24 @@ async def get_group_detail_data(
         "created_at": group.created_at.strftime("%d.%m.%Y %H:%M"),
         "max_alias": app_config.max_alias_length,
         "is_creator": _is_creator(dialog_manager, config),
+    }
+
+
+@inject
+async def get_group_users_data(
+    dialog_manager: DialogManager,
+    user_service: FromDishka[UserService],
+    config: FromDishka[Config],
+    **kwargs: object,
+) -> dict[str, object]:
+    group_id = dialog_manager.dialog_data.get("selected_group_id")
+    if not group_id:
+        return {}
+    users = await user_service.list_by_group(group_id)
+    return {
+        "group_id": group_id,
+        "users": _user_rows(users, config.bot.creator_id),
+        "total_users": len(users),
     }
 
 
@@ -1119,6 +1294,7 @@ def build_admin_panel_dialog() -> Dialog:
         ),
         Window(
             Format("<b>👥 Пользователи</b>\n\nВсего: {total_users}"),
+            Format("\n\n🔍 Поиск: <i>{query}</i>", when="has_query"),
             ScrollingGroup(
                 Select(
                     Format("{item[0]}"),
@@ -1132,9 +1308,22 @@ def build_admin_panel_dialog() -> Dialog:
                 height=5,
                 hide_on_single_page=True,
             ),
+            Row(
+                SwitchTo(Const("🔍 Поиск"), id="user_search_open", state=AdminPanelSG.user_search),
+                Button(Const("✖️ Сброс"), id="user_search_reset", on_click=on_user_search_reset, when="has_query"),
+            ),
             SwitchTo(Const("◀️ Назад"), id="back_main_users", state=AdminPanelSG.main),
             state=AdminPanelSG.users_list,
             getter=get_users_list_data,
+        ),
+        Window(
+            Const(
+                "<b>🔍 Поиск пользователя</b>\n\n"
+                "💬 <b>Пришлите username или ID</b> — покажу совпадения в списке."
+            ),
+            MessageInput(on_user_search_input, content_types=["text"]),
+            SwitchTo(Const("◀️ Назад"), id="back_users_search", state=AdminPanelSG.users_list),
+            state=AdminPanelSG.user_search,
         ),
         Window(
             Format(
@@ -1199,8 +1388,41 @@ def build_admin_panel_dialog() -> Dialog:
             ),
             Button(Const("🔴 Выключить"), id="chat_disable", on_click=on_chat_toggle, when="is_active"),
             Button(Const("🟢 Включить"), id="chat_enable", on_click=on_chat_toggle, when="can_enable"),
+            Row(
+                Button(Const("📜 Лог"), id="chat_log_open", on_click=on_chat_log_open),
+                SwitchTo(Const("🗑 Удалить"), id="chat_delete", state=AdminPanelSG.chat_del_confirm),
+            ),
             SwitchTo(Const("◀️ Назад"), id="back_to_chats", state=AdminPanelSG.chats_list),
             state=AdminPanelSG.chat_detail,
+            getter=get_chat_detail_data,
+        ),
+        Window(
+            Format(
+                "<b>📜 Лог · {chat_title}</b>\n\n"
+                "<b>Всего сообщений:</b> {total}\n"
+                "<b>Страница:</b> {page}\n\n"
+                "Выберите страницу и нажмите «📤 HTML» — пришлю файл с перепиской."
+            ),
+            Row(
+                Button(Const("⏪ Старее"), id="chat_log_older", on_click=on_chat_log_older, when="has_older"),
+                Button(Const("Новее ⏩"), id="chat_log_newer", on_click=on_chat_log_newer, when="has_newer"),
+            ),
+            Button(Const("📤 HTML"), id="chat_log_export", on_click=on_chat_log_export, when="has_messages"),
+            SwitchTo(Const("◀️ Назад"), id="back_chat_detail_log", state=AdminPanelSG.chat_detail),
+            state=AdminPanelSG.chat_log,
+            getter=get_chat_log_data,
+        ),
+        Window(
+            Format(
+                "<b>🗑 Удаление чата</b>\n\n"
+                "Удалить чат «{title}» ({chat_id})?\n\n"
+                "⚠️ <i>Бот выйдет из чата, расписание туда приходить перестанет.</i>"
+            ),
+            Row(
+                Button(Const("✅ Да, удалить"), id="confirm_del_chat", on_click=on_chat_delete_confirm),
+                SwitchTo(Const("❌ Отмена"), id="back_chat_detail_del", state=AdminPanelSG.chat_detail),
+            ),
+            state=AdminPanelSG.chat_del_confirm,
             getter=get_chat_detail_data,
         ),
         Window(
@@ -1264,11 +1486,31 @@ def build_admin_panel_dialog() -> Dialog:
                 "<b>Алиас:</b> {alias}\n"
                 "<b>Создана:</b> {created_at}"
             ),
+            SwitchTo(Const("👥 Подписчики"), id="group_users", state=AdminPanelSG.group_users),
             SwitchTo(Const("✏️ Изменить алиас"), id="edit_alias", state=AdminPanelSG.group_alias_edit, when="is_creator"),
             SwitchTo(Const("🗑 Удалить группу"), id="del_group", state=AdminPanelSG.group_del_confirm, when="is_creator"),
             SwitchTo(Const("◀️ Назад"), id="back_groups", state=AdminPanelSG.groups_list),
             state=AdminPanelSG.group_detail,
             getter=get_group_detail_data,
+        ),
+        Window(
+            Format("<b>🎓 Группа {group_id}</b>\n\nПодписчиков: {total_users}"),
+            ScrollingGroup(
+                Select(
+                    Format("{item[0]}"),
+                    id="group_user_select",
+                    item_id_getter=lambda x: x[1],
+                    items="users",
+                    on_click=on_user_selected,
+                ),
+                id="group_users_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_group_detail_users", state=AdminPanelSG.group_detail),
+            state=AdminPanelSG.group_users,
+            getter=get_group_users_data,
         ),
         Window(
             Format(

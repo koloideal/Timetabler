@@ -26,6 +26,7 @@ from timetabler.infrastructure.ioc import (
     SheetsProvider,
 )
 from timetabler.infrastructure.logging.logger import setup_logging
+from timetabler.presentation.middlewares.chat_log import ChatLogMiddleware
 from timetabler.presentation.middlewares.check_ban import CheckBanMiddleware
 from timetabler.presentation.middlewares.reject_not_creator import RejectNotCreatorMiddleware
 from timetabler.presentation.middlewares.serialize_user import SerializeUserMiddleware
@@ -112,6 +113,7 @@ async def main() -> None:
     admin_panel_dialog.callback_query.middleware(RejectNotCreatorMiddleware())
     dp.update.middleware(CheckBanMiddleware())
     dp.update.middleware(SerializeUserMiddleware())
+    dp.message.outer_middleware(ChatLogMiddleware())
 
     setup_dialogs(dp)
     setup_dishka(router=dp, container=container, auto_inject=True)

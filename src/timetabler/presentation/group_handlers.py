@@ -55,6 +55,19 @@ def new_group_router() -> Router:
             return
 
         if status in (ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR):
+            if event.bot is not None:
+                try:
+                    full = await event.bot.get_chat(event.chat.id)
+                except TelegramAPIError:
+                    full = None
+                if full is not None and full.linked_chat_id is not None:
+                    await group_chat_service.remove(event.chat.id)
+                    logger.info(
+                        "Skipped linked discussion group %s (%s)",
+                        event.chat.id, event.chat.title,
+                    )
+                    return
+
             added_by = event.from_user.id if event.from_user else None
             chat = await group_chat_service.register(event.chat.id, event.chat.title, added_by)
             logger.info("Bot added to chat %s (%s)", event.chat.id, event.chat.title)

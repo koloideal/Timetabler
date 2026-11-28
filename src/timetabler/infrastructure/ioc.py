@@ -14,6 +14,7 @@ from timetabler.application.services.audience import AudienceService
 from timetabler.application.services.mass_broadcast import MassBroadcastService
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
+from timetabler.application.services.chat_log import ChatLogService
 from timetabler.application.services.detection import DetectionService
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.lesson_timing import LessonTimingResolver
@@ -36,6 +37,7 @@ from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.config import new_session_maker
 from timetabler.infrastructure.database.dao import (
     ChannelsDAO,
+    ChatMessagesDAO,
     DeliveriesDAO,
     GroupChatsDAO,
     RevisionsDAO,
@@ -102,6 +104,10 @@ class DatabaseProvider(Provider):
         return SheetSourcesDAO(session)
 
     @provide
+    def get_chat_messages_dao(self, session: AsyncSession) -> ChatMessagesDAO:
+        return ChatMessagesDAO(session)
+
+    @provide
     def get_settings_dao(self, session: AsyncSession) -> SettingsDAO:
         return SettingsDAO(session)
 
@@ -120,6 +126,10 @@ class ServicesProvider(Provider):
     @provide
     def get_group_chat_service(self, group_chats_dao: GroupChatsDAO) -> GroupChatService:
         return GroupChatService(group_chats_dao)
+
+    @provide
+    def get_chat_log_service(self, chat_messages_dao: ChatMessagesDAO) -> ChatLogService:
+        return ChatLogService(chat_messages_dao)
 
     @provide
     def get_study_group_service(self, study_groups_dao: StudyGroupsDAO) -> StudyGroupService:
