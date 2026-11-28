@@ -415,10 +415,12 @@ async def on_main_group_picked(
     item_id: str,
     user_service: FromDishka[UserService],
     broadcast_service: FromDishka[BroadcastService],
+    notifier: FromDishka[TelegramNotifier],
 ) -> None:
     if _onboarding(manager):
         manager.dialog_data["pending_main"] = int(item_id)
-        await call.answer(f"⭐ Ваша группа — {item_id}")
+        await _finish_onboarding(call, manager, user_service, notifier)
+        await manager.switch_to(UserMenuSG.main)
         return
     before = await user_service.get_by_id(call.from_user.id)
     if (
@@ -1174,10 +1176,10 @@ def build_user_menu_dialog() -> Dialog:
                 when=F["has_main"] & ~F["onboarding"],
             ),
             Button(
-                Const("➡️ Далее"),
+                Const("➡️ Пропустить"),
                 id="main_next",
                 on_click=on_pick_main_done,
-                when=F["onboarding"],
+                when=F["onboarding"] & F["teacher_onboarding"],
             ),
             Button(
                 Const("◀️ Назад"),
