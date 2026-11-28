@@ -979,11 +979,13 @@ async def get_teacher_self_data(
 ) -> dict[str, object]:
     query = str(dialog_manager.dialog_data.get("self_query") or "")
     index = await _teacher_index(broadcast_service, teachers_dao, app_config)
-    candidates = fuzzy_match(query, index) if query else index
+    matched = fuzzy_match(query, index) if query else index
+    candidates = [t for t in matched if t != PE_TEACHER_NAME]
     return {
         "candidates": [(t, t) for t in candidates],
         "has_candidates": bool(candidates),
         "has_index": bool(index),
+        "pe_label": PE_TEACHER_NAME,
         "onboarding": _onboarding(dialog_manager),
     }
 
@@ -997,6 +999,24 @@ async def on_self_query_input(
     manager.dialog_data["self_query"] = text or None
 
 
+async def _apply_self_teacher(
+    call: CallbackQuery,
+    manager: DialogManager,
+    user_service: UserService,
+    name: str,
+) -> None:
+    if _onboarding(manager):
+        manager.dialog_data["pending_self_teacher"] = name
+        manager.dialog_data["pending_role"] = "teacher"
+        await call.answer(f"👤 Вы — {name}")
+        await manager.switch_to(UserMenuSG.pick_main)
+        return
+    await user_service.set_self_teacher(call.from_user.id, name)
+    await call.answer(f"👤 Вы — {name}")
+    manager.dialog_data.pop("self_query", None)
+    await manager.switch_to(UserMenuSG.teachers)
+
+
 @inject
 async def on_self_teacher_pick(
     call: CallbackQuery,
@@ -1004,18 +1024,18 @@ async def on_self_teacher_pick(
     manager: DialogManager,
     item_id: str,
     user_service: FromDishka[UserService],
-    notifier: FromDishka[TelegramNotifier],
 ) -> None:
-    if _onboarding(manager):
-        manager.dialog_data["pending_self_teacher"] = item_id
-        manager.dialog_data["pending_role"] = "teacher"
-        await call.answer(f"👤 Вы — {item_id}")
-        await manager.switch_to(UserMenuSG.pick_main)
-        return
-    await user_service.set_self_teacher(call.from_user.id, item_id)
-    await call.answer(f"👤 Вы — {item_id}")
-    manager.dialog_data.pop("self_query", None)
-    await manager.switch_to(UserMenuSG.teachers)
+    await _apply_self_teacher(call, manager, user_service, item_id)
+
+
+@inject
+async def on_self_pe_pick(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    user_service: FromDishka[UserService],
+) -> None:
+    await _apply_self_teacher(call, manager, user_service, PE_TEACHER_NAME)
 
 
 @inject
@@ -1060,6 +1080,11 @@ def build_user_menu_dialog() -> Dialog:
                 "<b>👤 Ваша фамилия</b>\n\n"
                 "Расписание ещё не загружено — попробуйте позже.",
                 when=~F["has_index"],
+            ),
+            Button(
+                Format("{pe_label}"),
+                id="pe_self_btn",
+                on_click=on_self_pe_pick,
             ),
             ScrollingGroup(
                 Select(
