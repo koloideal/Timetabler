@@ -46,10 +46,10 @@ class SheetsPoller:
         self._errors: dict[object, str] = {}
         self._logger = logging.getLogger(__name__)
         self._events = logging.getLogger("events")
-        self._last_lookahead = 0.0
+        self._last_lookahead = -float("inf")
         self._last_janitor: date | None = None
         self._started = monotonic()
-        self._last_hb_alert = 0.0
+        self._last_hb_alert = -float("inf")
 
     async def run(self) -> None:
         app_config = await self.container.get(AppConfig)
