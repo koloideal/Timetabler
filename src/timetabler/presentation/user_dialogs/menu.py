@@ -30,6 +30,7 @@ from timetabler.application.services.poller import next_study_day, schedule_toda
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
 from timetabler.domain.browse import (
+    PE_TEACHER_NAME,
     _uniq_sorted,
     day_audiences,
     day_teachers,
@@ -620,9 +621,13 @@ async def _teacher_index(
         day = await broadcast_service.day_schedule(for_date)
         names.update(day_teachers(day))
     directory = await teachers_dao.list_names()
-    return merged_teacher_index(
+    merged = merged_teacher_index(
         names, directory, app_config.grid.absent_teacher_values
     )
+    return [
+        PE_TEACHER_NAME,
+        *(t for t in merged if t != PE_TEACHER_NAME),
+    ]
 
 
 @inject
@@ -960,14 +965,10 @@ async def get_teacher_self_data(
     query = str(dialog_manager.dialog_data.get("self_query") or "")
     index = await _teacher_index(broadcast_service, teachers_dao, app_config)
     candidates = fuzzy_match(query, index) if query else index
-    custom_name = (
-        query[:40] if query and query not in index else None
-    )
     return {
         "candidates": [(t, t) for t in candidates],
         "has_candidates": bool(candidates),
         "has_index": bool(index),
-        "custom_name": custom_name,
         "onboarding": _onboarding(dialog_manager),
     }
 
@@ -998,29 +999,6 @@ async def on_self_teacher_pick(
         return
     await user_service.set_self_teacher(call.from_user.id, item_id)
     await call.answer(f"👤 Вы — {item_id}")
-    manager.dialog_data.pop("self_query", None)
-    await manager.switch_to(UserMenuSG.teachers)
-
-
-@inject
-async def on_self_teacher_custom(
-    call: CallbackQuery,
-    button: Button,
-    manager: DialogManager,
-    user_service: FromDishka[UserService],
-) -> None:
-    name = str(manager.dialog_data.get("self_query") or "").strip()[:40]
-    if not name:
-        await call.answer()
-        return
-    if _onboarding(manager):
-        manager.dialog_data["pending_self_teacher"] = name
-        manager.dialog_data["pending_role"] = "teacher"
-        await call.answer(f"👤 Вы — {name}")
-        await manager.switch_to(UserMenuSG.pick_main)
-        return
-    await user_service.set_self_teacher(call.from_user.id, name)
-    await call.answer(f"👤 Вы — {name}")
     manager.dialog_data.pop("self_query", None)
     await manager.switch_to(UserMenuSG.teachers)
 
@@ -1081,12 +1059,6 @@ def build_user_menu_dialog() -> Dialog:
                 height=7,
                 hide_on_single_page=True,
                 when=F["has_candidates"],
-            ),
-            Button(
-                Format("✍️ Я — «{custom_name}»"),
-                id="self_custom",
-                on_click=on_self_teacher_custom,
-                when=F["custom_name"],
             ),
             SwitchTo(
                 Const("◀️ Назад"),

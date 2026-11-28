@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
-from timetabler.domain.browse import lessons_for_teacher
+from timetabler.domain.browse import lesson_teacher, lessons_for_teacher
 from timetabler.application.services.lesson_timing import LessonTimingResolver
 from timetabler.domain.schemas import (
     DaySchedule,
@@ -195,10 +195,10 @@ class BroadcastService:
 
     async def _changed_teachers(self, revision: Revision, day: DaySchedule) -> set[str]:
         teachers = {
-            l.teacher
+            t
             for lessons in day.by_group.values()
             for l in lessons
-            if l.teacher
+            if (t := lesson_teacher(l))
         }
         if not teachers:
             return set()
@@ -209,10 +209,10 @@ class BroadcastService:
             return set(teachers)
         old_day = await self.revision_schedule(parent)
         old_teachers = {
-            l.teacher
+            t
             for lessons in old_day.by_group.values()
             for l in lessons
-            if l.teacher
+            if (t := lesson_teacher(l))
         }
         changed: set[str] = set()
         for teacher in teachers | old_teachers:

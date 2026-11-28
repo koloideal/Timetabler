@@ -13,9 +13,22 @@ def effective_audience(day: DaySchedule, lesson: ResolvedLesson) -> str | None:
     return lesson.audience or day.audiences.get(lesson.group_id)
 
 
+PE_TEACHER_NAME = "🏃 Преподаватель физкультуры"
+
+
+def lesson_teacher(lesson: ResolvedLesson) -> str | None:
+    """Преподаватель урока; пары физры без препода в таблице
+    приписываются общему псевдо-преподу."""
+    if lesson.teacher:
+        return lesson.teacher
+    if lesson.kind == "pe":
+        return PE_TEACHER_NAME
+    return None
+
+
 def day_teachers(day: DaySchedule) -> list[str]:
     return sorted(
-        {l.teacher for l in _all_lessons(day) if l.teacher},
+        {t for l in _all_lessons(day) if (t := lesson_teacher(l))},
         key=str.lower,
     )
 
@@ -44,7 +57,9 @@ def _uniq_sorted(lessons: Iterable[ResolvedLesson]) -> list[ResolvedLesson]:
 
 
 def lessons_for_teacher(day: DaySchedule, teacher: str) -> list[ResolvedLesson]:
-    return _uniq_sorted(l for l in _all_lessons(day) if l.teacher == teacher)
+    return _uniq_sorted(
+        l for l in _all_lessons(day) if lesson_teacher(l) == teacher
+    )
 
 
 def lessons_for_audience(day: DaySchedule, audience: str) -> list[ResolvedLesson]:

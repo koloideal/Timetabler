@@ -92,3 +92,19 @@ def test_browse_render_smoke():
         "audience", "33", D, lessons_for_audience(day, "33"), day, AppConfig()
     )
     assert "Ауд. 33" in str(aud_blocks[0].text)
+
+
+def test_pe_pseudo_teacher_covers_all_pe_lessons():
+    from timetabler.domain.browse import PE_TEACHER_NAME, lesson_teacher
+
+    day = _day([
+        _lesson(kind="pe", subject="Физическая культура", teacher=None),
+        _lesson(kind="pe", group_id=2125, position=2, subject="ФК", teacher=None),
+        _lesson(teacher="Винник Р.А.", position=3),
+    ])
+    assert lesson_teacher(day.by_group[2124][0]) == PE_TEACHER_NAME
+    pe = lessons_for_teacher(day, PE_TEACHER_NAME)
+    assert len(pe) == 2
+    assert all(l.kind == "pe" for l in pe)
+    assert PE_TEACHER_NAME in day_teachers(day)
+    assert lessons_for_teacher(day, "Винник Р.А.") != pe
