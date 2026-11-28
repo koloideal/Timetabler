@@ -9,6 +9,7 @@ from aiogram.types import (
     BotCommandScopeDefault,
     InlineKeyboardMarkup,
     InputRichBlockUnion,
+    ReplyParameters,
     InputRichMessage,
 )
 
@@ -55,9 +56,23 @@ class TelegramNotifier(CreatorNotifier):
             scope=BotCommandScopeChat(chat_id=self.config.bot.creator_id),
         )
 
-    async def notify_creator(self, text: str, reply_markup: InlineKeyboardMarkup | None = None) -> None:
+    async def notify_creator(
+        self,
+        text: str,
+        reply_markup: InlineKeyboardMarkup | None = None,
+        reply_to_message_id: int | None = None,
+    ) -> None:
         try:
-            await self.bot.send_message(self.config.bot.creator_id, text, reply_markup=reply_markup)
+            await self.bot.send_message(
+                self.config.bot.creator_id,
+                text,
+                reply_markup=reply_markup,
+                reply_parameters=(
+                    ReplyParameters(message_id=reply_to_message_id)
+                    if reply_to_message_id
+                    else None
+                ),
+            )
         except TelegramForbiddenError:
             self._logger.warning("Cannot notify creator %s: bot is blocked", self.config.bot.creator_id)
 

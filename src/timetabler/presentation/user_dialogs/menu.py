@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import cast
@@ -721,7 +722,7 @@ async def on_feedback_input(
         f"<b>Роль:</b> {role_label}\n"
         f"<b>Группы:</b> {groups}\n"
         f"<b>Преподаватели:</b> {teachers}\n\n"
-        "<i>Ответьте reply на пересланное сообщение — пользователь получит ваш ответ.</i>"
+        "<i>Ответьте reply на это сообщение — пользователь получит ваш ответ.</i>"
     )
     markup = InlineKeyboardMarkup(
         inline_keyboard=[
@@ -731,9 +732,11 @@ async def on_feedback_input(
         ]
     )
     try:
-        await notifier.notify_creator(header, reply_markup=markup)
         copied = await message.copy_to(config.bot.creator_id)
         remember_feedback(copied.message_id, sender.id)
+        await notifier.notify_creator(
+            header, reply_markup=markup, reply_to_message_id=copied.message_id
+        )
     except TelegramAPIError:
         await message.answer("❌ Не удалось отправить — попробуйте позже.")
         return
@@ -742,6 +745,7 @@ async def on_feedback_input(
 
 
 _feedback_map: dict[int, int] = {}
+_FEEDBACK_ID_RE = re.compile(r"\(id (\d+)\)")
 
 
 def remember_feedback(copy_message_id: int, user_id: int) -> None:
@@ -752,6 +756,17 @@ def remember_feedback(copy_message_id: int, user_id: int) -> None:
 
 def feedback_sender(copy_message_id: int) -> int | None:
     return _feedback_map.get(copy_message_id)
+
+
+def resolve_feedback_target(replied: Message) -> int | None:
+    """Кому адресован ответ на фидбек: по копии (память) или по id в хедере
+    (переживает рестарт бота)."""
+    if (uid := _feedback_map.get(replied.message_id)) is not None:
+        return uid
+    text = replied.text or ""
+    if "Обратная связь" in text and (m := _FEEDBACK_ID_RE.search(text)):
+        return int(m.group(1))
+    return None
 
 
 _BROWSE_KINDS = {

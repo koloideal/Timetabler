@@ -13,7 +13,8 @@ def effective_audience(day: DaySchedule, lesson: ResolvedLesson) -> str | None:
     return lesson.audience or day.audiences.get(lesson.group_id)
 
 
-PE_TEACHER_NAME = "🏃 Преподаватель физкультуры"
+# Имя укорочено: оно летит в callback_data (лимит 64 байта с префиксом виджета)
+PE_TEACHER_NAME = "🏃 Преподаватель физры"
 
 
 def lesson_teacher(lesson: ResolvedLesson) -> str | None:

@@ -11,14 +11,14 @@ from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.user import UserService
 from timetabler.presentation.admin_dialogs.admin_panel import AdminPanelSG
-from timetabler.presentation.user_dialogs.menu import feedback_sender
+from timetabler.presentation.user_dialogs.menu import resolve_feedback_target
 
 
 class FeedbackReplyFilter(BaseFilter):
     async def __call__(self, message: Message) -> bool:
         return bool(
             message.reply_to_message
-            and feedback_sender(message.reply_to_message.message_id) is not None
+            and resolve_feedback_target(message.reply_to_message) is not None
         )
 
 
@@ -71,7 +71,7 @@ def new_admin_router() -> Router:
     ) -> None:
         if message.reply_to_message is None or message.from_user is None:
             return
-        target = feedback_sender(message.reply_to_message.message_id)
+        target = resolve_feedback_target(message.reply_to_message)
         if target is None:
             return
         try:

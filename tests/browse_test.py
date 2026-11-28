@@ -108,3 +108,24 @@ def test_pe_pseudo_teacher_covers_all_pe_lessons():
     assert all(l.kind == "pe" for l in pe)
     assert PE_TEACHER_NAME in day_teachers(day)
     assert lessons_for_teacher(day, "Винник Р.А.") != pe
+
+
+def test_resolve_feedback_target_header_and_copy():
+    from types import SimpleNamespace
+    from timetabler.presentation.user_dialogs.menu import (
+        remember_feedback,
+        resolve_feedback_target,
+    )
+
+    header = SimpleNamespace(
+        message_id=1,
+        text="✉️ Обратная связь\n\nОт: @x (id 12345)\nРоль: —",
+    )
+    assert resolve_feedback_target(header) == 12345
+
+    copied = SimpleNamespace(message_id=999, text="обычный текст юзера")
+    remember_feedback(999, 777)
+    assert resolve_feedback_target(copied) == 777
+
+    alien = SimpleNamespace(message_id=5, text="От: @x (id 555)")
+    assert resolve_feedback_target(alien) is None
