@@ -13,8 +13,9 @@ def effective_audience(day: DaySchedule, lesson: ResolvedLesson) -> str | None:
     return lesson.audience or day.audiences.get(lesson.group_id)
 
 
-# Имя укорочено: оно летит в callback_data (лимит 64 байта с префиксом виджета)
-PE_TEACHER_NAME = "🏃 Преподаватель физры"
+# Имя укорочено: летит в callback_data = intent_id\x1D<widget_id>:<item_id>,
+# лимит 64 байта суммарно (intent ~7 байт, префикс виджета до ~18)
+PE_TEACHER_NAME = "🏃 Физкультура"
 
 
 def lesson_teacher(lesson: ResolvedLesson) -> str | None:
@@ -69,20 +70,28 @@ def lessons_for_audience(day: DaySchedule, audience: str) -> list[ResolvedLesson
     )
 
 
+# Имена длиннее не влезают в callback_data (64 байта) — окно бы упало
+MAX_TEACHER_NAME_BYTES = 39
+
+
 def merged_teacher_index(
     live: Iterable[str],
     directory: Iterable[str],
     excluded: Iterable[str] = (),
 ) -> list[str]:
     """Индекс преподавателей = живые дни + постоянная директория,
-    без маркеров отсутствия («нет») и пустых значений."""
+    без маркеров отсутствия («нет»), пустых и слишком длинных имён."""
     blocked = {t.strip().lower() for t in excluded}
     names = {
         t.strip()
         for t in (*live, *directory)
-        if t and t.strip() and t.strip().lower() not in blocked
+        if t
+        and t.strip()
+        and t.strip().lower() not in blocked
+        and len(t.strip().encode()) <= MAX_TEACHER_NAME_BYTES
     }
     return sorted(names, key=str.lower)
+
 
 def _levenshtein(a: str, b: str) -> int:
     if len(a) < len(b):

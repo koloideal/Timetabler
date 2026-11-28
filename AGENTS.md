@@ -60,7 +60,7 @@ just migrate       # alembic upgrade head
 - `manager.start(state, data=...)` кладёт в `start_data` (read-only), НЕ в `dialog_data`. Читай оба: `dialog_data` → fallback `start_data`.
 - Геттеры вызываются на каждый рендер — без сайд-эффектов (`switch_to`, запись `dialog_data` — в on_click/on_start).
 - `Multiselect` хранит отмеченные id как **строки**; префилл — `[str(g)]`, один раз на контекст (флаг в `dialog_data`), иначе перезапишешь клики.
-- Select `item_id` летит в `callback_data` = `<widget_id>:<item_id>` — лимит **64 байта** суммарно (кириллица 2 байта/симв., эмодзи 4). Превышение → `BUTTON_DATA_INVALID`, окно не рендерится вовсе (убило онбординг на «🏃 Преподаватель физкультуры» = 52 байта + префикс).
+- Select `item_id` летит в `callback_data` = `<intent_id>\x1D<widget_id>:<item_id>` — лимит **64 байта** суммарно: intent_id ~6 симв. + разделитель = **~7 байт оверхеда aiogram-dialog**, дальше префикс виджета. Бюджет на item_id ≈ 64 − 7 − len(«<widget_id>:») → держать ≤ 39 байт (кириллица 2/симв., эмодзи 4). Превышение → `BUTTON_DATA_INVALID`, окно не рендерится вовсе.
 - Онбординг: юзер в БД создаётся только по `complete_onboarding` («➡️ Далее» на pick_main → `_finish_onboarding`); до этого состояние в `dialog_data` (`pending_main`, `pending_groups`, `onboarding`). Выбор доп. групп из онбординга убран (путает) — `groups`-окно только из главного меню; ветка онбординга в `on_groups_done` оставлена для юзеров mid-flow.
 
 ## Деплой
