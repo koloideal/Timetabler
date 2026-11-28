@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
 from timetabler.domain.browse import lesson_teacher, lessons_for_teacher
 from timetabler.application.services.lesson_timing import LessonTimingResolver
+from timetabler.application.services.sheets import SheetsService
 from timetabler.domain.schemas import (
     DaySchedule,
     GroupChat,
@@ -17,6 +18,7 @@ from timetabler.domain.schemas import (
     Revision,
     ResolvedLesson,
     TimetableEntry,
+    User,
 )
 from timetabler.infrastructure.config.app import RevisionsConfig
 from timetabler.infrastructure.database.dao import (
@@ -25,9 +27,11 @@ from timetabler.infrastructure.database.dao import (
     GroupChatsDAO,
     RevisionsDAO,
     SentMessagesDAO,
+    SheetSourcesDAO,
     StudyGroupsDAO,
     UsersDAO,
 )
+from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
 
 
 class BroadcastService:
@@ -47,6 +51,7 @@ class BroadcastService:
         config: RevisionsConfig,
         timing: LessonTimingResolver,
         creator_id: int,
+        sheets_client: GoogleSheetsClient | None = None,
     ) -> None:
         self.sender = sender
         self.session = session
@@ -62,6 +67,7 @@ class BroadcastService:
         self.config = config
         self.timing = timing
         self.creator_id = creator_id
+        self.sheets_client = sheets_client
         self._logger = logging.getLogger(__name__)
         self._events = logging.getLogger("events")
 
@@ -177,6 +183,7 @@ class BroadcastService:
             StudyGroupsDAO(session), RevisionsDAO(session),
             SentMessagesDAO(session), DeliveriesDAO(session),
             self.notifier, self.config, self.timing, self.creator_id,
+            self.sheets_client,
         )
 
     @staticmethod
@@ -334,6 +341,64 @@ class BroadcastService:
             )
         except Exception:
             self._logger.exception("Cannot send revision report to creator")
+
+        try:
+            await self._send_xlsx_recipients(revision)
+        except Exception:
+            self._logger.exception("Cannot send schedule xlsx to recipients")
+
+    async def _send_xlsx_recipients(self, revision: Revision) -> None:
+        if self.sheets_client is None:
+            return
+        recipients = await self.users_dao.get_xlsx_recipients()
+        if not recipients:
+            return
+        service = SheetsService(
+            SheetSourcesDAO(self.session), self.sheets_client
+        )
+        try:
+            content = await service.export_xlsx(revision.for_date)
+        except SheetAccessError as e:
+            await self.notifier.notify_error(
+                "📊 XLSX-рассылка", f"не удалось экспортировать таблицу: {e}"
+            )
+            return
+        if content is None:
+            return
+        await self._deliver_xlsx(revision, recipients, content)
+
+    async def _deliver_xlsx(
+        self, revision: Revision, recipients: list[User], content: bytes
+    ) -> None:
+        number = await self.revisions_dao.count_published(revision.for_date) - 1
+        tz = ZoneInfo(self.config.update_timezone)
+        moment = (
+            revision.published_at.astimezone(tz)
+            if revision.published_at is not None
+            else datetime.now(tz)
+        )
+        caption = (
+            f"📊 <b>Расписание на {revision.for_date.strftime('%d.%m.%Y')}</b>\n"
+            f"Обновлено: {moment.strftime('%d.%m в %H:%M')}\n"
+            f"Изменение №{number}"
+        )
+        filename = f"schedule_{revision.for_date.strftime('%d.%m.%Y')}.xlsx"
+        sent = 0
+        for user in recipients:
+            delivery = await self.sender.send_document(
+                user.user_id, content, filename, caption
+            )
+            if delivery.forbidden:
+                await self.users_dao.set_bot_blocked(user.user_id, True)
+                await self.session.commit()
+            elif delivery.message_id is not None:
+                sent += 1
+            await asyncio.sleep(self.config.send_delay_seconds)
+        self._events.info(
+            "📊 XLSX ревизии #%s на %s: отправлено %s/%s (изменение №%s)",
+            revision.id, revision.for_date.strftime("%d.%m.%Y"),
+            sent, len(recipients), number,
+        )
 
     def _update_label(self, at: datetime | None = None) -> str:
         tz = ZoneInfo(self.config.update_timezone)

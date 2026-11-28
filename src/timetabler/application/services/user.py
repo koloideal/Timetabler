@@ -156,3 +156,11 @@ class UserService:
 
     async def set_banned(self, user_id: int, is_banned: bool) -> User | None:
         return await self.users_dao.set_banned(user_id, is_banned)
+
+    async def set_xlsx_recipient(
+        self, user_id: int, enabled: bool
+    ) -> User | None:
+        return await self.users_dao.set_xlsx_recipient(user_id, enabled)
+
+    async def xlsx_recipients(self) -> list[User]:
+        return await self.users_dao.get_xlsx_recipients()

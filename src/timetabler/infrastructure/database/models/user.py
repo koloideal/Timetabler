@@ -27,6 +27,7 @@ class User(Base):
     self_teacher: Mapped[str | None] = mapped_column(String, nullable=True)
     pin_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     pinned_message_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), nullable=False, default=list, server_default="{}")
+    xlsx_recipient: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
     last_seen_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 

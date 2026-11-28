@@ -85,6 +85,7 @@ class FakeSender:
         self.teacher_calls = []
         self.deleted = []
         self.texts = []
+        self.documents = []
         self._next_id = 100
 
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
@@ -128,6 +129,13 @@ class FakeSender:
     async def send_text(self, chat_id, text):
         self.texts.append((chat_id, text))
         return True
+
+    async def send_document(self, chat_id, content, filename, caption=None):
+        self._next_id += 1
+        self.documents.append(
+            {"chat_id": chat_id, "filename": filename, "caption": caption}
+        )
+        return ChatDelivery(message_id=self._next_id)
 
 
 class FakeSession:
@@ -222,6 +230,12 @@ class FakeRevisionsDAO:
 
     async def update_fields(self, revision_id, **values):
         self.updated.append(values)
+
+    async def count_published(self, for_date):
+        return sum(
+            1 for r in self.revisions
+            if r.for_date == for_date and r.status == "published"
+        )
 
 
 class FakeSentMessagesDAO:
@@ -875,3 +889,41 @@ def test_mode_for_defaults_to_all():
     user2 = _user(subgroup_modes={"2124": "2"})
     assert user2.mode_for(2124) == "2"
     assert user2.mode_for(9999) == "a"
+
+
+def test_deliver_xlsx_sends_document_with_change_number():
+    asyncio.run(_test_deliver_xlsx())
+
+
+async def _test_deliver_xlsx():
+    sender = FakeSender()
+    rev = _revision(status="published", kind="new")
+    service = make_service(sender=sender, revisions=[rev])
+    await service._deliver_xlsx(rev, [_user()], b"xlsx-bytes")
+    assert len(sender.documents) == 1
+    doc = sender.documents[0]
+    assert doc["chat_id"] == 42
+    assert doc["filename"] == "schedule_05.11.2026.xlsx"
+    assert "Изменение №0" in doc["caption"]
+    assert "05.11.2026" in doc["caption"]
+
+
+def test_deliver_xlsx_marks_blocked_user():
+    asyncio.run(_test_deliver_xlsx_blocked())
+
+
+async def _test_deliver_xlsx_blocked():
+    class DocForbiddenSender(FakeSender):
+        async def send_document(self, chat_id, content, filename, caption=None):
+            return ChatDelivery(failed=True, forbidden=True)
+
+    user = _user()
+    sender = DocForbiddenSender()
+    rev = _revision(status="published", kind="edit")
+    prev = _revision(id=0, status="published", kind="new")
+    service = make_service(
+        sender=sender, users=(user,), revisions=[prev, rev]
+    )
+    await service._deliver_xlsx(rev, [user], b"x")
+    assert user.bot_blocked is True
+    assert sender.documents == []

@@ -53,6 +53,7 @@ class AdminPanelSG(StatesGroup):
     users_list = State()
     user_search = State()
     user_detail = State()
+    xlsx_recipients = State()
     user_message_input = State()
     chats_list = State()
     chat_detail = State()
@@ -275,15 +276,14 @@ async def on_user_selected(
     manager: DialogManager,
     item_id: str,
 ) -> None:
-    back_state = AdminPanelSG.users_list
-    if (
-        manager.has_context()
-        and manager.current_context().state.state == AdminPanelSG.group_users.state
-    ):
-        back_state = AdminPanelSG.group_users
-    manager.dialog_data["user_detail_back"] = (
-        "group_users" if back_state == AdminPanelSG.group_users else "users_list"
+    back_keys = {
+        AdminPanelSG.group_users.state: "group_users",
+        AdminPanelSG.xlsx_recipients.state: "xlsx_recipients",
+    }
+    current = (
+        manager.current_context().state.state if manager.has_context() else ""
     )
+    manager.dialog_data["user_detail_back"] = back_keys.get(current, "users_list")
     manager.dialog_data["selected_user_id"] = int(item_id)
     await manager.switch_to(AdminPanelSG.user_detail)
 
@@ -326,6 +326,10 @@ async def get_user_detail_data(
         "ban_status": "🔴 Заблокирован" if user.is_banned else "🟢 Активен",
         "ban_button_text": "🟢 Разблокировать" if user.is_banned else "🔴 Заблокировать",
         "can_ban": can_ban,
+        "xlsx_button_text": (
+            "📊 XLSX-рассылка: ✅" if user.xlsx_recipient
+            else "📊 XLSX-рассылка: ❌"
+        ),
     }
 
 
@@ -358,6 +362,45 @@ async def on_ban_toggle(
 
 
 @inject
+async def on_xlsx_toggle(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    user_service: FromDishka[UserService],
+) -> None:
+    user_id = manager.dialog_data.get("selected_user_id")
+    target = await user_service.get_by_id(user_id) if user_id else None
+    if not target:
+        await call.answer("❌ Пользователь не найден", show_alert=True)
+        return
+    updated = await user_service.set_xlsx_recipient(
+        target.user_id, not target.xlsx_recipient
+    )
+    if updated:
+        await call.answer(
+            "📊 XLSX-рассылка включена" if updated.xlsx_recipient
+            else "📊 XLSX-рассылка выключена"
+        )
+    else:
+        await call.answer("❌ Не удалось обновить", show_alert=True)
+
+
+@inject
+async def get_xlsx_recipients_data(
+    dialog_manager: DialogManager,
+    user_service: FromDishka[UserService],
+    config: FromDishka[Config],
+    **kwargs: object,
+) -> dict[str, object]:
+    recipients = await user_service.xlsx_recipients()
+    return {
+        "users": _user_rows(recipients, config.bot.creator_id),
+        "total": len(recipients),
+        "has_recipients": bool(recipients),
+    }
+
+
+@inject
 async def on_user_message_input(
     message: Message,
     widget: MessageInput,
@@ -381,6 +424,7 @@ async def on_detail_back(call: CallbackQuery, button: Button, manager: DialogMan
     targets = {
         "group_users": AdminPanelSG.group_users,
         "users_list": AdminPanelSG.users_list,
+        "xlsx_recipients": AdminPanelSG.xlsx_recipients,
     }
     await manager.switch_to(
         targets.get(manager.dialog_data.get("user_detail_back") or "", AdminPanelSG.users_list)
@@ -1316,9 +1360,43 @@ def build_admin_panel_dialog() -> Dialog:
                 SwitchTo(Const("🔍 Поиск"), id="user_search_open", state=AdminPanelSG.user_search),
                 Button(Const("✖️ Сброс"), id="user_search_reset", on_click=on_user_search_reset, when="has_query"),
             ),
+            SwitchTo(
+                Const("📊 XLSX-получатели"),
+                id="xlsx_recipients_open",
+                state=AdminPanelSG.xlsx_recipients,
+            ),
             SwitchTo(Const("◀️ Назад"), id="back_main_users", state=AdminPanelSG.main),
             state=AdminPanelSG.users_list,
             getter=get_users_list_data,
+        ),
+        Window(
+            Format("<b>📊 XLSX-получатели</b>\n\nВсего: {total}"),
+            Const(
+                "\n\nЭтим людям при выходе расписания уходит xlsx-файл.",
+                when="has_recipients",
+            ),
+            Const(
+                "\n\nСписок пуст — включайте «📊 XLSX-рассылка» в карточке "
+                "пользователя.",
+                when="not has_recipients",
+            ),
+            ScrollingGroup(
+                Select(
+                    Format("{item[0]}"),
+                    id="xlsx_recipient_select",
+                    item_id_getter=lambda x: x[1],
+                    items="users",
+                    on_click=on_user_selected,
+                ),
+                id="xlsx_recipients_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+                when="has_recipients",
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_users_xlsx", state=AdminPanelSG.users_list),
+            state=AdminPanelSG.xlsx_recipients,
+            getter=get_xlsx_recipients_data,
         ),
         Window(
             Const(
@@ -1345,6 +1423,11 @@ def build_admin_panel_dialog() -> Dialog:
                 id="ban_toggle",
                 on_click=on_ban_toggle,
                 when="can_ban",
+            ),
+            Button(
+                Format("{xlsx_button_text}"),
+                id="xlsx_toggle",
+                on_click=on_xlsx_toggle,
             ),
             SwitchTo(Const("✉️ Написать"), id="user_write", state=AdminPanelSG.user_message_input),
             Button(Const("◀️ Назад"), id="back_to_list", on_click=on_detail_back),

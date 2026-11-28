@@ -13,6 +13,7 @@ from aiogram.exceptions import (
     TelegramRetryAfter,
 )
 from aiogram.types import (
+    BufferedInputFile,
     InputRichBlockParagraph,
     InputRichBlockUnion,
     InputRichMessage,
@@ -238,3 +239,21 @@ class TelegramScheduleSender(ScheduleSender):
             return True
         except TelegramAPIError:
             return False
+
+    async def send_document(
+        self, chat_id: int, content: bytes, filename: str,
+        caption: str | None = None,
+    ) -> ChatDelivery:
+        try:
+            message = await self._retry(
+                lambda: self.bot.send_document(
+                    chat_id,
+                    BufferedInputFile(content, filename=filename),
+                    caption=caption,
+                )
+            )
+            return ChatDelivery(message_id=message.message_id)
+        except TelegramForbiddenError as e:
+            return ChatDelivery(failed=True, forbidden=True, error=f"forbidden: {e}")
+        except TelegramAPIError as e:
+            return ChatDelivery(failed=True, error=f"{type(e).__name__}: {e}")

@@ -22,6 +22,7 @@ class User:
     last_seen_at: datetime | None = None
     bot_blocked: bool = False
     teachers: list[str] = field(default_factory=list)
+    xlsx_recipient: bool = False
 
 
 @dataclass

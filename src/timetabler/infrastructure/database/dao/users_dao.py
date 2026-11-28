@@ -226,6 +226,32 @@ class UsersDAO:
 
         return self._map_to_domain(orm_user)
 
+    async def set_xlsx_recipient(
+        self, user_id: int, enabled: bool
+    ) -> User | None:
+        stmt = (
+            update(OrmUser)
+            .where(OrmUser.user_id == user_id)
+            .values(xlsx_recipient=enabled)
+            .returning(OrmUser)
+        )
+        result = await self.session.execute(stmt)
+        orm_user = result.scalar_one_or_none()
+
+        if not orm_user:
+            return None
+
+        return self._map_to_domain(orm_user)
+
+    async def get_xlsx_recipients(self) -> list[User]:
+        query = select(OrmUser).where(
+            OrmUser.xlsx_recipient.is_(True),
+            OrmUser.is_banned.is_(False),
+            OrmUser.bot_blocked.is_(False),
+        )
+        result = await self.session.execute(query)
+        return [self._map_to_domain(u) for u in result.scalars().all()]
+
     async def set_bot_blocked(self, user_id: int, blocked: bool) -> None:
         stmt = (
             update(OrmUser)
@@ -296,4 +322,5 @@ class UsersDAO:
             last_seen_at=orm_user.last_seen_at,
             bot_blocked=orm_user.bot_blocked,
             teachers=list(orm_user.teachers),
+            xlsx_recipient=orm_user.xlsx_recipient,
         )

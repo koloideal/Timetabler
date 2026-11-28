@@ -86,6 +86,17 @@ class RevisionsDAO:
         result = await self.session.execute(query)
         return result.scalar_one_or_none()
 
+    async def count_published(self, for_date: date) -> int:
+        query = (
+            select(func.count(OrmRevision.id))
+            .where(
+                OrmRevision.for_date == for_date,
+                OrmRevision.status == "published",
+            )
+        )
+        result = await self.session.execute(query)
+        return int(result.scalar_one())
+
     async def get_hidden(self, for_date: date) -> Revision | None:
         return await self._latest(for_date, "hidden")
 
