@@ -66,7 +66,7 @@ class ChatLogMiddleware(BaseMiddleware):
 
     @staticmethod
     def _fields(message: Message) -> _MessageFields:
-        kind = str(message.content_type.value)
+        kind = str(getattr(message.content_type, "value", message.content_type))
         text = message.html_text or None
         file_id = file_name = file_size = None
 

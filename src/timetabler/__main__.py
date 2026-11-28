@@ -8,12 +8,13 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums.parse_mode import ParseMode
-from aiogram.exceptions import TelegramNetworkError
+from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram_dialog import setup_dialogs
 from dishka import make_async_container
 from dishka.integrations.aiogram import setup_dishka
 
+from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.poller import SheetsPoller
 from timetabler.infrastructure.config import load_config
 from timetabler.infrastructure.config.models import Config
@@ -59,6 +60,24 @@ async def _startup_call(
             await asyncio.sleep(delay)
             delay = min(delay * 2, 30)
     logger.warning("%s skipped after %d attempts — continuing startup", label, attempts)
+
+
+async def _prune_dead_chats(
+    bot: Bot, group_chat_service: GroupChatService, logger: Logger
+) -> None:
+    """Чистит group_chats: обсуждения каналов и чаты, куда бот потерял доступ."""
+    for chat in await group_chat_service.list_chats():
+        try:
+            full = await bot.get_chat(chat.chat_id)
+        except TelegramAPIError:
+            await group_chat_service.remove(chat.chat_id)
+            logger.info("Pruned unreachable chat %s (%s)", chat.chat_id, chat.title)
+            continue
+        if full.linked_chat_id is not None:
+            await group_chat_service.remove(chat.chat_id)
+            logger.info(
+                "Pruned linked discussion %s (%s)", chat.chat_id, chat.title
+            )
 
 
 async def main() -> None:
@@ -121,6 +140,11 @@ async def main() -> None:
     async with container() as nested_container:
         notifier = await nested_container.get(TelegramNotifier)
         await _startup_call(logger, "set_my_commands", notifier.process_set_commands)
+        group_chat_service = await nested_container.get(GroupChatService)
+        try:
+            await _prune_dead_chats(bot, group_chat_service, logger)
+        except Exception:
+            logger.exception("Dead chats prune failed — continuing startup")
 
     await _startup_call(
         logger,

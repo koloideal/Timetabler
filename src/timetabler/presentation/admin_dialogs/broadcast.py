@@ -144,6 +144,7 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
             "pick_hint": _PICK_HINTS.get(mode, "Выберите:"),
             "options": options,
             "has_options": bool(options),
+            "is_courses": mode == MODE_COURSES,
         }
 
     async def on_pick_next(
@@ -342,9 +343,25 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
                     type_factory=str,
                 ),
                 id="bc_pick_scroll",
+                width=2,
+                height=8,
+                hide_on_single_page=True,
+                when=F["is_courses"],
+            ),
+            ScrollingGroup(
+                Multiselect(
+                    Format("✅ {item[0]}"),
+                    Format("⬜ {item[0]}"),
+                    id="bc_pick_ms",
+                    item_id_getter=lambda x: x[1],
+                    items="options",
+                    type_factory=str,
+                ),
+                id="bc_pick_scroll_wide",
                 width=3,
                 height=8,
                 hide_on_single_page=True,
+                when=~F["is_courses"],
             ),
             Button(Const("➡️ Далее"), id="bc_pick_next", on_click=on_pick_next, when=F["has_options"]),
             SwitchTo(Const("◀️ Назад"), id="bc_pick_back", state=sg.bc_menu),

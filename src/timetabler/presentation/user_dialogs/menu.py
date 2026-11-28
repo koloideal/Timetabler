@@ -408,17 +408,18 @@ async def on_main_group_picked(
 ) -> None:
     if _onboarding(manager):
         manager.dialog_data["pending_main"] = int(item_id)
-    else:
-        before = await user_service.get_by_id(call.from_user.id)
-        if (
-            before is not None
-            and before.main_group is not None
-            and before.main_group != int(item_id)
-        ):
-            await broadcast_service.drop_user_group_messages(
-                call.from_user.id, before.main_group
-            )
-        await user_service.set_main_group(call.from_user.id, int(item_id))
+        await call.answer(f"⭐ Ваша группа — {item_id}")
+        return
+    before = await user_service.get_by_id(call.from_user.id)
+    if (
+        before is not None
+        and before.main_group is not None
+        and before.main_group != int(item_id)
+    ):
+        await broadcast_service.drop_user_group_messages(
+            call.from_user.id, before.main_group
+        )
+    await user_service.set_main_group(call.from_user.id, int(item_id))
     await call.answer(f"⭐ Ваша группа — {item_id}")
     await manager.switch_to(UserMenuSG.groups)
 
@@ -433,13 +434,14 @@ async def on_main_group_cleared(
 ) -> None:
     if _onboarding(manager):
         manager.dialog_data.pop("pending_main", None)
-    else:
-        before = await user_service.get_by_id(call.from_user.id)
-        if before is not None and before.main_group is not None:
-            await broadcast_service.drop_user_group_messages(
-                call.from_user.id, before.main_group
-            )
-        await user_service.set_main_group(call.from_user.id, None)
+        await call.answer("⭐ Своя группа убрана")
+        return
+    before = await user_service.get_by_id(call.from_user.id)
+    if before is not None and before.main_group is not None:
+        await broadcast_service.drop_user_group_messages(
+            call.from_user.id, before.main_group
+        )
+    await user_service.set_main_group(call.from_user.id, None)
     await call.answer("⭐ Своя группа убрана")
     await manager.switch_to(UserMenuSG.groups)
 
@@ -509,16 +511,39 @@ async def on_group_toggled(
     await user_service.set_group_membership(event_from_user.id, int(item_id), checked)
 
 
+async def _finish_onboarding(
+    call: CallbackQuery,
+    manager: DialogManager,
+    user_service: UserService,
+    notifier: TelegramNotifier,
+) -> None:
+    user = await user_service.complete_onboarding(
+        call.from_user.id,
+        call.from_user.username,
+        main_group=manager.dialog_data.get("pending_main"),
+        groups=manager.dialog_data.get("pending_groups", []),
+        role=manager.dialog_data.get("pending_role") or "student",
+        self_teacher=manager.dialog_data.get("pending_self_teacher"),
+    )
+    if user is not None:
+        await notifier.notify_new_user(user)
+    manager.dialog_data["onboarding_done"] = True
+
+
 @inject
 async def on_pick_main_done(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
     study_group_service: FromDishka[StudyGroupService],
+    user_service: FromDishka[UserService],
+    notifier: FromDishka[TelegramNotifier],
 ) -> None:
+    if not _onboarding(manager):
+        await manager.switch_to(UserMenuSG.groups)
+        return
     if (
-        _onboarding(manager)
-        and manager.dialog_data.get("pending_role") != "teacher"
+        manager.dialog_data.get("pending_role") != "teacher"
         and manager.dialog_data.get("pending_main") is None
         and await study_group_service.list_groups()
     ):
@@ -526,7 +551,8 @@ async def on_pick_main_done(
             "⭐ Сначала выберите свою группу", show_alert=True
         )
         return
-    await manager.switch_to(UserMenuSG.groups)
+    await _finish_onboarding(call, manager, user_service, notifier)
+    await manager.switch_to(UserMenuSG.main)
 
 
 @inject
@@ -539,9 +565,8 @@ async def on_groups_done(
     notifier: FromDishka[TelegramNotifier],
 ) -> None:
     if _onboarding(manager):
-        pending_main = manager.dialog_data.get("pending_main")
         if (
-            pending_main is None
+            manager.dialog_data.get("pending_main") is None
             and manager.dialog_data.get("pending_role") != "teacher"
             and await study_group_service.list_groups()
         ):
@@ -550,17 +575,7 @@ async def on_groups_done(
             )
             await manager.switch_to(UserMenuSG.pick_main)
             return
-        user = await user_service.complete_onboarding(
-            call.from_user.id,
-            call.from_user.username,
-            main_group=pending_main,
-            groups=manager.dialog_data.get("pending_groups", []),
-            role=manager.dialog_data.get("pending_role") or "student",
-            self_teacher=manager.dialog_data.get("pending_self_teacher"),
-        )
-        if user is not None:
-            await notifier.notify_new_user(user)
-    manager.dialog_data["onboarding_done"] = True
+        await _finish_onboarding(call, manager, user_service, notifier)
     await manager.switch_to(UserMenuSG.main)
 
 

@@ -47,8 +47,9 @@ just migrate       # alembic upgrade head
 - **Browse-поиск**: в browse_pick можно печатать текст — кнопки фильтруются `fuzzy_match` (substring case-insensitive + levenshtein ≤1–2 по токенам, ё=е). Запрос сбрасывается при смене вида/дня и кнопкой.
 - **Golden-тесты**: `tests/fixtures/sheet_wd*.json` — снапшоты боевых листов недели 23.11–28.11 (сняты 27.11, содержат кейс цепочки 2123 на 26.11). `golden_sheets_test.py` гоняет parse+resolve по всем 6.
 - **Лог чатов**: `ChatLogMiddleware` (`dp.message.outer_middleware`) пишет каждое сообщение зарегистрированных `group_chats` в `chat_messages` (текст как `html_text`, file_id/имя/размер медиа, sender из `from_user` или `sender_chat`). Своя короткая транзакция как в CheckBan; сообщения самого бота пропускаются. Экспорт в админке — `chat_log` окно: страницы по `ChatLogService.PAGE_SIZE` (200, page 0 = новейшие), `render_chat_html` встраивает фото/стикеры как base64 (≤5МБ файл, ≤60 шт., ≤20МБ суммарно).
-- **Обсуждение канала**: при добавлении бота админом канала Telegram сам добавляет его в linked discussion group — `my_chat_member` приходит с type=supergroup. Фильтр: `bot.get_chat(...).linked_chat_id is not None` → чат НЕ регистрируется (и существующая запись удаляется). Для застрявших записей — кнопка «🗑 Удалить» в chat_detail (leave_chat + remove row).
-- **Админ-поиск юзеров**: `user_query` в `dialog_data` фильтрует `users_list` (substring по username/user_id, case-insensitive); сброс кнопкой. Из `group_users` (подписчики группы) «Назад» юзера возвращает туда — цель в `dialog_data["user_detail_back"]`.
+- **Обсуждение канала**: при добавлении бота админом канала Telegram сам добавляет его в linked discussion group — `my_chat_member` приходит с type=supergroup. Фильтр: `bot.get_chat(...).linked_chat_id is not None` → чат НЕ регистрируется (и существующая запись удаляется). На старте `_prune_dead_chats` сносит чаты с `linked_chat_id` и чаты, куда `get_chat` не проходит (TelegramAPIError) — самолечение застрявших записей. Плюс кнопка «🗑 Удалить» в chat_detail (leave_chat + remove row).
+- **Лог чатов и privacy**: `chat_messages` пишется только если бот ВИДИТ сообщения — при включённом privacy mode (BotFather `/setprivacy`) Telegram не шлёт боту обычные сообщения: нужен Disable + перевход бота в группу ИЛИ админка бота в чате.
+- **Админ-поиск юзеров**: `user_query` в `dialog_data` фильтрует `users_list` (`fuzzy_match` по username + substring по user_id); сброс кнопкой. Из `group_users` (подписчики группы) «Назад» юзера возвращает туда — цель в `dialog_data["user_detail_back"]`.
 - **Время**: вся бизнес-логика — `Europe/Minsk` через `app_config.revisions.update_timezone` (`schedule_today`, `_update_label`, `_now_info`). `detected_at`/`settled_at`/`sent_at` — tz-aware UTC в БД, это норма.
 
 ## aiogram-dialog грабли
@@ -56,7 +57,7 @@ just migrate       # alembic upgrade head
 - `manager.start(state, data=...)` кладёт в `start_data` (read-only), НЕ в `dialog_data`. Читай оба: `dialog_data` → fallback `start_data`.
 - Геттеры вызываются на каждый рендер — без сайд-эффектов (`switch_to`, запись `dialog_data` — в on_click/on_start).
 - `Multiselect` хранит отмеченные id как **строки**; префилл — `[str(g)]`, один раз на контекст (флаг в `dialog_data`), иначе перезапишешь клики.
-- Онбординг: юзер в БД создаётся только по `complete_onboarding` («▶️ Продолжить»); до этого состояние в `dialog_data` (`pending_main`, `pending_groups`, `onboarding`).
+- Онбординг: юзер в БД создаётся только по `complete_onboarding` («➡️ Далее» на pick_main → `_finish_onboarding`); до этого состояние в `dialog_data` (`pending_main`, `pending_groups`, `onboarding`). Выбор доп. групп из онбординга убран (путает) — `groups`-окно только из главного меню; ветка онбординга в `on_groups_done` оставлена для юзеров mid-flow.
 
 ## Деплой
 

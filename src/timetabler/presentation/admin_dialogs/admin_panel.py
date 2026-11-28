@@ -33,6 +33,7 @@ from timetabler.application.services.settings import SettingsService
 from timetabler.application.services.sheets import SheetsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
+from timetabler.domain.browse import fuzzy_match
 from timetabler.domain.schemas import DashboardStats, Revision, User
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
@@ -235,9 +236,12 @@ async def get_users_list_data(
     query = (dialog_manager.dialog_data.get("user_query") or "").lower()
     users = await user_service.list_users()
     if query:
+        matched_names = set(
+            fuzzy_match(query, [u.username for u in users if u.username])
+        )
         users = [
             u for u in users
-            if query in (u.username or "").lower() or query in str(u.user_id)
+            if (u.username in matched_names) or query in str(u.user_id)
         ]
     return {
         "users": _user_rows(users, config.bot.creator_id),
