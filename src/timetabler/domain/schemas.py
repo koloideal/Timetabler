@@ -215,7 +215,7 @@ class ScheduledBroadcast:
     id: int
     label: str
     src_chat_id: int
-    src_message_id: int
+    src_message_ids: list[int]
     run_at: datetime
     user_ids: list[int]
     chat_ids: list[int]

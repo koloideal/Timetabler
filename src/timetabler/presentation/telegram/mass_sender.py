@@ -21,11 +21,16 @@ class TelegramMassSender(MassSender):
         self.config = config
         self._logger = logging.getLogger(__name__)
 
-    async def copy_to(self, chat_id: int, from_chat_id: int, message_id: int) -> str:
+    async def copy_to(
+        self, chat_id: int, from_chat_id: int, message_ids: list[int]
+    ) -> str:
         target = chat_id
         for _ in range(self.config.max_retry_attempts):
             try:
-                await self.bot.copy_message(target, from_chat_id, message_id)
+                if len(message_ids) == 1:
+                    await self.bot.copy_message(target, from_chat_id, message_ids[0])
+                else:
+                    await self.bot.copy_messages(target, from_chat_id, message_ids)
                 return COPY_OK
             except TelegramRetryAfter as e:
                 wait = min(e.retry_after + 1, self.config.max_retry_wait_seconds)

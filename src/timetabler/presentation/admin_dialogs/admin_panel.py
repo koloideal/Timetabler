@@ -143,6 +143,7 @@ def format_admin_stats(
     last_revision: Revision | None,
     tz: str,
     heartbeat_alert_seconds: int = 600,
+    now: datetime | None = None,
 ) -> str:
     users = stats.users
     user_rows = [
@@ -197,13 +198,6 @@ def format_admin_stats(
                 [f"{g} — {n} подписчиков" for g, n in users.top_groups],
             )
         )
-    if users.top_teachers:
-        sections.append(
-            _section(
-                "👤 Топ преподавателей",
-                [f"{t} — {n} подписчиков" for t, n in users.top_teachers],
-            )
-        )
     if users.top_active:
         sections.append(
             _section(
@@ -214,7 +208,11 @@ def format_admin_stats(
                 ],
             )
         )
-    return "\n\n".join(part for part in sections if part)
+    stamp = ""
+    if now is not None:
+        stamp_time = now.astimezone(ZoneInfo(tz))
+        stamp = f"\n\n<i>Обновлено: {stamp_time.strftime('%d.%m.%Y %H:%M')}</i>"
+    return "\n\n".join(part for part in sections if part) + stamp
 
 
 @inject
@@ -242,6 +240,7 @@ async def get_admin_main_data(
             stats, active_chats, len(chats), enabled_channels, len(channels),
             last_revision, app_config.revisions.update_timezone,
             app_config.poller.heartbeat_alert_seconds,
+            datetime.now(ZoneInfo("UTC")),
         ),
     }
 
@@ -1700,6 +1699,12 @@ async def on_reparse_day(
     )
 
 
+async def on_dash_refresh(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    await call.answer("🔄")
+
+
 def build_admin_panel_dialog() -> Dialog:
     return Dialog(
         Window(
@@ -1723,6 +1728,7 @@ def build_admin_panel_dialog() -> Dialog:
                 SwitchTo(Const("⚠️ Ошибки"), id="sec_errors", state=AdminPanelSG.delivery_errors),
             ),
             SwitchTo(Const("⚙️ Настройки"), id="sec_settings", state=AdminPanelSG.sheets_settings),
+            Button(Const("🔄 Обновить"), id="dash_refresh", on_click=on_dash_refresh),
             state=AdminPanelSG.main,
             getter=get_admin_main_data,
         ),

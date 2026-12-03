@@ -198,6 +198,15 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         manager.dialog_data["bc_values"] = [text]
         await manager.switch_to(sg.bc_compose)
 
+    async def get_min_input_data(
+        dialog_manager: DialogManager, **kwargs: Any
+    ) -> dict[str, Any]:
+        return {
+            "include_chats": bool(
+                dialog_manager.dialog_data.get("bc_chats", True)
+            )
+        }
+
     @inject
     async def get_audience_data(
         dialog_manager: DialogManager,
@@ -225,13 +234,16 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         if message.media_group_id:
             if manager.dialog_data.get("bc_album") != message.media_group_id:
                 manager.dialog_data["bc_album"] = message.media_group_id
-                await message.answer(
-                    "❌ Альбомы не поддерживаются — пришлите одно сообщение "
-                    "(для нескольких фото используйте отдельные рассылки)."
-                )
+                manager.dialog_data["bc_src_msgs"] = []
+            cast(list[int], manager.dialog_data["bc_src_msgs"]).append(
+                message.message_id
+            )
+            manager.dialog_data["bc_src_chat"] = message.chat.id
+            await manager.switch_to(sg.bc_confirm)
             return
         manager.dialog_data["bc_src_chat"] = message.chat.id
-        manager.dialog_data["bc_src_msg"] = message.message_id
+        manager.dialog_data["bc_src_msgs"] = [message.message_id]
+        manager.dialog_data.pop("bc_album", None)
         await manager.switch_to(sg.bc_confirm)
 
     @inject
@@ -246,7 +258,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         if not _is_creator(manager, config):
             return
         data = manager.dialog_data
-        if "bc_src_msg" not in data:
+        if not data.get("bc_src_msgs"):
             await call.answer("❌ Сначала пришлите сообщение", show_alert=True)
             await manager.switch_to(sg.bc_compose)
             return
@@ -259,7 +271,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
             await call.answer("❌ Нет получателей", show_alert=True)
             return
         job = mass_service.start(
-            audience, data["bc_src_chat"], data["bc_src_msg"],
+            audience, data["bc_src_chat"], list(data["bc_src_msgs"]),
             await _label(spec, audience_service),
         )
         data["bc_job_id"] = job.id
@@ -279,7 +291,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         if not _is_creator(manager, config):
             return
         data = manager.dialog_data
-        if "bc_src_msg" not in data:
+        if not data.get("bc_src_msgs"):
             await message.answer("❌ Сначала пришлите сообщение для рассылки")
             await manager.switch_to(sg.bc_compose)
             return
@@ -307,7 +319,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
             await manager.switch_to(sg.bc_menu)
             return
         job = mass_service.schedule(
-            audience, data["bc_src_chat"], data["bc_src_msg"],
+            audience, data["bc_src_chat"], list(data["bc_src_msgs"]),
             await _label(spec, audience_service), run_at.astimezone(timezone.utc),
         )
         data["bc_job_id"] = job.id
@@ -417,13 +429,23 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
             Const(
                 "<b>📣 Рассылка · больше N групп</b>\n\n"
                 "💬 <b>Введите число N</b> — сообщение уйдёт юзерам, у которых "
-                "в подписках больше N групп (своя группа тоже считается). "
-                "Групповые чаты — с больше чем N группами в настройках.\n\n"
-                "<i>Например: 2 — всем, у кого 3+ группы в подписках.</i>"
+                "в подписках больше N групп (своя группа тоже считается)."
+            ),
+            Const(
+                " Групповые чаты — с больше чем N группами в настройках.",
+                when=F["include_chats"],
+            ),
+            Const(
+                " Групповые чаты выключены в меню рассылки — не получат.",
+                when=~F["include_chats"],
+            ),
+            Const(
+                "\n\n<i>Например: 2 — всем, у кого 3+ группы в подписках.</i>"
             ),
             MessageInput(on_min_groups_input, content_types=["text"]),
             SwitchTo(Const("◀️ Назад"), id="bc_min_back", state=sg.bc_menu),
             state=sg.bc_min_input,
+            getter=get_min_input_data,
         ),
         Window(
             Format(
@@ -431,8 +453,8 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
                 "<b>Аудитория:</b> {audience}\n"
                 "<b>Получатели:</b> 👤 {users} · 💬 {chats}\n\n"
                 "✍️ <b>Пришлите сообщение для рассылки</b> — текст, фото, видео, "
-                "файл, стикер, голосовое. Оно уйдёт как есть.\n"
-                "<i>Не удаляйте его до конца рассылки. Альбомы не поддерживаются.</i>"
+                "файл, стикер, голосовое или альбом. Оно уйдёт как есть.\n"
+                "<i>Не удаляйте его до конца рассылки.</i>"
             ),
             MessageInput(on_compose),
             SwitchTo(Const("◀️ Назад"), id="bc_compose_back", state=sg.bc_menu),

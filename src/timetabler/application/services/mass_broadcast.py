@@ -21,7 +21,7 @@ class BroadcastJob:
     id: int
     label: str
     from_chat_id: int
-    message_id: int
+    message_ids: list[int]
     users: list[int]
     chats: list[int]
     started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -82,7 +82,7 @@ class MassBroadcastService:
         return self._jobs.get(job_id)
 
     def start(
-        self, audience: Audience, from_chat_id: int, message_id: int, label: str
+        self, audience: Audience, from_chat_id: int, message_ids: list[int], label: str
     ) -> BroadcastJob:
         if self.active() is not None:
             raise RuntimeError("Another broadcast is already running")
@@ -91,7 +91,7 @@ class MassBroadcastService:
             id=self._counter,
             label=label,
             from_chat_id=from_chat_id,
-            message_id=message_id,
+            message_ids=message_ids,
             users=list(dict.fromkeys(audience.user_ids)),
             chats=list(dict.fromkeys(audience.chat_ids)),
             sending=True,
@@ -104,7 +104,7 @@ class MassBroadcastService:
         self,
         audience: Audience,
         from_chat_id: int,
-        message_id: int,
+        message_ids: list[int],
         label: str,
         run_at: datetime,
     ) -> BroadcastJob:
@@ -115,7 +115,7 @@ class MassBroadcastService:
             id=self._counter,
             label=label,
             from_chat_id=from_chat_id,
-            message_id=message_id,
+            message_ids=message_ids,
             users=list(dict.fromkeys(audience.user_ids)),
             chats=list(dict.fromkeys(audience.chat_ids)),
             scheduled_for=run_at,
@@ -132,7 +132,7 @@ class MassBroadcastService:
                 row_id = await ScheduledBroadcastsDAO(session).create(
                     label=job.label,
                     src_chat_id=job.from_chat_id,
-                    src_message_id=job.message_id,
+                    src_message_ids=job.message_ids,
                     run_at=job.scheduled_for,
                     user_ids=job.users,
                     chat_ids=job.chats,
@@ -172,7 +172,7 @@ class MassBroadcastService:
                 id=self._counter,
                 label=row.label,
                 from_chat_id=row.src_chat_id,
-                message_id=row.src_message_id,
+                message_ids=list(row.src_message_ids),
                 users=list(row.user_ids),
                 chats=list(row.chat_ids),
                 scheduled_for=row.run_at,
@@ -248,7 +248,7 @@ class MassBroadcastService:
                 if job.cancelled:
                     break
                 result = await self.sender.copy_to(
-                    chat_id, job.from_chat_id, job.message_id
+                    chat_id, job.from_chat_id, job.message_ids
                 )
                 if result == COPY_OK:
                     job.sent += 1

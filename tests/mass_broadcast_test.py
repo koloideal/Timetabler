@@ -161,8 +161,8 @@ class _Sender:
         self.results = results or {}
         self.delay = delay
 
-    async def copy_to(self, chat_id, from_chat_id, message_id):
-        self.calls.append((chat_id, from_chat_id, message_id))
+    async def copy_to(self, chat_id, from_chat_id, message_ids):
+        self.calls.append((chat_id, from_chat_id, message_ids))
         await asyncio.sleep(self.delay)
         return self.results.get(chat_id, COPY_OK)
 
@@ -186,14 +186,14 @@ def test_job_runs_in_background_and_reports():
         notifier = _Notifier()
         sender = _Sender({2: COPY_BLOCKED, -1: COPY_FAILED})
         svc = _service(sender, notifier)
-        job = svc.start(Audience([1, 2], [-1]), 99, 7, "все")
+        job = svc.start(Audience([1, 2], [-1]), 99, [7], "все")
         assert job.running and svc.active() is job
         await job.task
         return job, sender, notifier, svc
 
     job, sender, notifier, svc = asyncio.run(run())
     assert (job.sent, job.blocked, job.failed) == (1, 1, 1)
-    assert sender.calls == [(1, 99, 7), (2, 99, 7), (-1, 99, 7)]
+    assert sender.calls == [(1, 99, [7]), (2, 99, [7]), (-1, 99, [7])]
     assert not job.running and svc.active() is None
     assert len(notifier.texts) == 1 and "Доставлено: 1 из 3" in notifier.texts[0]
 
@@ -201,9 +201,9 @@ def test_job_runs_in_background_and_reports():
 def test_second_job_is_rejected_while_running():
     async def run():
         svc = _service(_Sender(delay=0.01))
-        job = svc.start(Audience([1, 2, 3], []), 1, 1, "x")
+        job = svc.start(Audience([1, 2, 3], []), 1, [1], "x")
         try:
-            svc.start(Audience([1], []), 1, 1, "y")
+            svc.start(Audience([1], []), 1, [1], "y")
         except RuntimeError:
             rejected = True
         else:
@@ -218,7 +218,7 @@ def test_cancel_stops_remaining_recipients():
     async def run():
         sender = _Sender(delay=0.02)
         svc = _service(sender)
-        job = svc.start(Audience(list(range(50)), []), 1, 1, "x")
+        job = svc.start(Audience(list(range(50)), []), 1, [1], "x")
         await asyncio.sleep(0.05)
         assert svc.cancel(job.id)
         await job.task
@@ -232,9 +232,16 @@ class _FakeBot:
     def __init__(self, *errors):
         self.errors = list(errors)
         self.calls = 0
+        self.album_calls = 0
 
     async def copy_message(self, chat_id, from_chat_id, message_id):
         self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+
+    async def copy_messages(self, chat_id, from_chat_id, message_ids):
+        self.calls += 1
+        self.album_calls += 1
         if self.errors:
             raise self.errors.pop(0)
 
@@ -254,15 +261,21 @@ def test_flood_wait_is_retried_not_failed():
         TelegramRetryAfter(_method(), "flood", 0),
         TelegramRetryAfter(_method(), "flood", 0),
     )
-    assert asyncio.run(sender.copy_to(1, 2, 3)) == COPY_OK
+    assert asyncio.run(sender.copy_to(1, 2, [3])) == COPY_OK
     assert bot.calls == 3
 
 
 def test_forbidden_is_blocked_and_bad_request_failed():
     s1, _ = _sender(TelegramForbiddenError(_method(), "blocked"))
-    assert asyncio.run(s1.copy_to(1, 2, 3)) == COPY_BLOCKED
+    assert asyncio.run(s1.copy_to(1, 2, [3])) == COPY_BLOCKED
     s2, _ = _sender(TelegramBadRequest(_method(), "chat not found"))
-    assert asyncio.run(s2.copy_to(1, 2, 3)) == COPY_FAILED
+    assert asyncio.run(s2.copy_to(1, 2, [3])) == COPY_FAILED
+
+
+def test_album_uses_copy_messages():
+    sender, bot = _sender()
+    assert asyncio.run(sender.copy_to(1, 2, [3, 4, 5])) == COPY_OK
+    assert bot.album_calls == 1
 
 
 def test_admin_dialog_with_broadcast_windows_builds():
@@ -280,7 +293,7 @@ def test_job_dedups_repeated_recipients():
     async def run():
         sender = _Sender()
         svc = _service(sender)
-        job = svc.start(Audience([1, 1, 2], [-5, -5]), 1, 1, "x")
+        job = svc.start(Audience([1, 1, 2], [-5, -5]), 1, [1], "x")
         await job.task
         return job, sender
 
@@ -293,7 +306,7 @@ def test_scheduled_job_fires_and_sends():
     async def run():
         svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0))
         run_at = datetime.now(timezone.utc)
-        job = svc.schedule(Audience([1, 2], []), 1, 1, "x", run_at)
+        job = svc.schedule(Audience([1, 2], []), 1, [1], "x", run_at)
         assert job.scheduled_for == run_at
         assert svc.active() is None  # ещё не отправляет
         assert svc.scheduled() is job
@@ -309,7 +322,7 @@ def test_scheduled_job_cancelled_before_fire():
         from datetime import timedelta
         svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0))
         run_at = datetime.now(timezone.utc) + timedelta(seconds=5)
-        job = svc.schedule(Audience([1], []), 1, 1, "x", run_at)
+        job = svc.schedule(Audience([1], []), 1, [1], "x", run_at)
         svc.cancel(job.id)
         job.task.cancel()
         try:
