@@ -279,11 +279,17 @@ async def _send_view_messages(
     manager: DialogManager,
     notifier: TelegramNotifier,
     views: list[tuple[list, InlineKeyboardMarkup | None]],
+    key: str,
 ) -> None:
     """Шлёт просмотр расписания отдельными сообщениями с кнопкой «Меню»;
-    прошлые view-сообщения юзера удаляет, чтобы не плодились дубли."""
+    прошлые view-сообщения ТОГО ЖЕ ключа удаляет — другие даты/группы
+    остаются для сравнения."""
+    raw = manager.dialog_data.get("view_msg_ids")
+    views_map: dict[str, list[int]] = raw if isinstance(raw, dict) else {}
+    manager.dialog_data["view_msg_ids"] = views_map
+    stale = list(raw) if isinstance(raw, list) else views_map.pop(key, [])
     if call.bot is not None:
-        for mid in manager.dialog_data.pop("view_msg_ids", ()):
+        for mid in stale:
             try:
                 await call.bot.delete_message(call.from_user.id, mid)
             except TelegramAPIError:
@@ -294,7 +300,7 @@ async def _send_view_messages(
             call.from_user.id, blocks, with_home_button(markup)
         )
         sent.append(msg.message_id)
-    manager.dialog_data["view_msg_ids"] = sent
+    views_map[key] = sent
 
 
 async def _show_schedule(
@@ -354,7 +360,9 @@ async def _show_schedule(
         if day.updated_label:
             blocks = blocks + note_blocks(day.updated_label)
         views.append((blocks, markup))
-    await _send_view_messages(call, manager, notifier, views)
+    await _send_view_messages(
+        call, manager, notifier, views, f"sched:{for_date.isoformat()}"
+    )
     await call.answer()
 
 
@@ -986,7 +994,10 @@ async def on_browse_entity(
             )
             for blocks, markup in messages
         ]
-        await _send_view_messages(call, manager, notifier, views)
+        await _send_view_messages(
+            call, manager, notifier, views,
+            f"browse:{for_date.isoformat()}:{kind}:{item_id}",
+        )
         await call.answer()
         return
     lessons = (
@@ -1002,7 +1013,10 @@ async def on_browse_entity(
     )
     if day.updated_label:
         blocks = blocks + note_blocks(day.updated_label)
-    await _send_view_messages(call, manager, notifier, [(blocks, None)])
+    await _send_view_messages(
+        call, manager, notifier, [(blocks, None)],
+        f"browse:{for_date.isoformat()}:{kind}:{item_id}",
+    )
     await call.answer()
 
 

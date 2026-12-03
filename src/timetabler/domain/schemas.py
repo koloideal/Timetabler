@@ -198,6 +198,7 @@ class Delivery:
 
 @dataclass
 class FailedDelivery:
+    id: int
     kind: str
     chat_id: int
     error: str | None

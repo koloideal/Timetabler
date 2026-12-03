@@ -345,11 +345,11 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
                 Button(Const(_MODE_TITLES[MODE_ALL]), id="bc_all", on_click=mode_handler(MODE_ALL)),
                 Button(Const(_MODE_TITLES[MODE_COURSES]), id="bc_courses", on_click=mode_handler(MODE_COURSES)),
             ),
+            Button(Const(_MODE_TITLES[MODE_SPECIALTIES]), id="bc_specs", on_click=mode_handler(MODE_SPECIALTIES)),
             Row(
-                Button(Const(_MODE_TITLES[MODE_SPECIALTIES]), id="bc_specs", on_click=mode_handler(MODE_SPECIALTIES)),
                 Button(Const(_MODE_TITLES[MODE_GROUPS]), id="bc_groups", on_click=mode_handler(MODE_GROUPS)),
+                Button(Const(_MODE_TITLES[MODE_MIN_GROUPS]), id="bc_min", on_click=mode_handler(MODE_MIN_GROUPS)),
             ),
-            Button(Const(_MODE_TITLES[MODE_MIN_GROUPS]), id="bc_min", on_click=mode_handler(MODE_MIN_GROUPS)),
             Button(Format("{chats_btn}"), id="bc_chats", on_click=on_toggle_chats),
             Button(Format("{job_btn}"), id="bc_job", on_click=on_status_open, when=F["has_job"]),
             SwitchTo(Const("◀️ Назад"), id="bc_back_main", state=sg.main),

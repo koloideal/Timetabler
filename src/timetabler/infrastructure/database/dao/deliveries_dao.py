@@ -85,31 +85,52 @@ class DeliveriesDAO:
         result = await self.session.execute(query)
         return result.scalar_one()
 
-    async def recent_failed(self, limit: int = 20) -> list[FailedDelivery]:
+    _FAILED_COLS = (
+        OrmDelivery.id,
+        OrmDelivery.kind,
+        OrmDelivery.chat_id,
+        OrmDelivery.error,
+        OrmDelivery.sent_at,
+        OrmRevision.for_date,
+    )
+
+    async def recent_failed(self, limit: int = 50) -> list[FailedDelivery]:
         query = (
-            select(
-                OrmDelivery.kind,
-                OrmDelivery.chat_id,
-                OrmDelivery.error,
-                OrmDelivery.sent_at,
-                OrmRevision.for_date,
-            )
+            select(*self._FAILED_COLS)
             .join(OrmRevision, OrmDelivery.revision_id == OrmRevision.id)
             .where(OrmDelivery.status == "failed")
             .order_by(desc(OrmDelivery.id))
             .limit(limit)
         )
         rows = (await self.session.execute(query)).all()
-        return [
-            FailedDelivery(
-                kind=r.kind,
-                chat_id=r.chat_id,
-                error=r.error,
-                sent_at=r.sent_at,
-                for_date=r.for_date,
-            )
-            for r in rows
-        ]
+        return [self._map_failed(r) for r in rows]
+
+    async def get_failed(self, delivery_id: int) -> FailedDelivery | None:
+        query = (
+            select(*self._FAILED_COLS)
+            .join(OrmRevision, OrmDelivery.revision_id == OrmRevision.id)
+            .where(OrmDelivery.id == delivery_id)
+        )
+        row = (await self.session.execute(query)).one_or_none()
+        return self._map_failed(row) if row else None
+
+    async def delete(self, delivery_id: int) -> bool:
+        result = await self.session.execute(
+            delete(OrmDelivery).where(OrmDelivery.id == delivery_id)
+        )
+        await self.session.flush()
+        return bool(result.rowcount)
+
+    @staticmethod
+    def _map_failed(row) -> FailedDelivery:
+        return FailedDelivery(
+            id=row.id,
+            kind=row.kind,
+            chat_id=row.chat_id,
+            error=row.error,
+            sent_at=row.sent_at,
+            for_date=row.for_date,
+        )
 
     @staticmethod
     def _map_to_domain(orm_delivery: OrmDelivery) -> Delivery:

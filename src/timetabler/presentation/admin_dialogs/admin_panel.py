@@ -56,6 +56,7 @@ class AdminPanelSG(StatesGroup):
     user_detail = State()
     user_del_confirm = State()
     delivery_errors = State()
+    delivery_error_detail = State()
     xlsx_recipients = State()
     user_message_input = State()
     chats_list = State()
@@ -230,12 +231,25 @@ async def get_admin_main_data(
     }
 
 
+def _user_icons(user: User, creator_id: int) -> str:
+    """Строка статус-эмодзи для кнопки юзера."""
+    if user.user_id == creator_id:
+        return "👑 "
+    icons = ""
+    if user.is_banned:
+        icons += "🔴"
+    if user.bot_blocked:
+        icons += "🚫"
+    if not user.notifications_enabled:
+        icons += "🔕"
+    return f"{icons} " if icons else ""
+
+
 def _user_rows(users: list[User], creator_id: int) -> list[tuple[str, str]]:
-    rows = []
-    for user in users:
-        badge = "👑 " if user.user_id == creator_id else "🔴 " if user.is_banned else ""
-        rows.append((f"{badge}{_user_button_label(user)}", str(user.user_id)))
-    return rows
+    return [
+        (f"{_user_icons(u, creator_id)}{_user_button_label(u)}", str(u.user_id))
+        for u in users
+    ]
 
 
 @inject
@@ -452,6 +466,7 @@ async def on_user_message_input(
 
 async def on_detail_back(call: CallbackQuery, button: Button, manager: DialogManager) -> None:
     targets = {
+        "delivery_error_detail": AdminPanelSG.delivery_error_detail,
         "group_users": AdminPanelSG.group_users,
         "users_list": AdminPanelSG.users_list,
         "xlsx_recipients": AdminPanelSG.xlsx_recipients,
@@ -482,6 +497,13 @@ async def on_user_delete(
     await manager.switch_to(AdminPanelSG.users_list)
 
 
+_ERROR_KIND_ICONS = {"dm": "👤", "chat": "💬", "channel": "📢"}
+
+
+def _is_blocked_error(error: str | None) -> bool:
+    return bool(error) and "forbidden" in (error or "").lower()
+
+
 @inject
 async def get_delivery_errors_data(
     dialog_manager: DialogManager,
@@ -490,24 +512,124 @@ async def get_delivery_errors_data(
     **kwargs: object,
 ) -> dict[str, object]:
     tz = ZoneInfo(app_config.revisions.update_timezone)
-    rows = await deliveries_dao.recent_failed(20)
-    lines = []
-    for r in rows:
+    rows = await deliveries_dao.recent_failed(50)
+    flt = dialog_manager.dialog_data.get("errors_filter") or "all"
+    blocked = [r for r in rows if _is_blocked_error(r.error)]
+    other = [r for r in rows if not _is_blocked_error(r.error)]
+    shown = rows if flt == "all" else blocked if flt == "blocked" else other
+    items = []
+    for r in shown:
         when = (
             r.sent_at.astimezone(tz).strftime("%d.%m %H:%M")
             if r.sent_at
             else "—"
         )
-        label = (
-            f"{r.for_date.strftime('%d.%m')} · {r.kind} · {r.chat_id}"
-            if r.for_date
-            else f"{r.kind} · {r.chat_id}"
+        icon = _ERROR_KIND_ICONS.get(r.kind, "❓")
+        day = f"{r.for_date.strftime('%d.%m')} · " if r.for_date else ""
+        items.append(
+            (f"{icon} {day}{when} · {r.chat_id}", str(r.id)),
         )
-        lines.append(f"<b>{when}</b> · {label}\n<i>{r.error or 'unknown error'}</i>")
     return {
-        "errors_text": "\n\n".join(lines),
-        "has_errors": bool(lines),
+        "errors": items,
+        "has_errors": bool(items),
+        "filter": flt,
+        "all_btn": f"{'🔘' if flt == 'all' else '⚪'} Все ({len(rows)})",
+        "blocked_btn": (
+            f"{'🔘' if flt == 'blocked' else '⚪'} 🚫 Заблокировали бота ({len(blocked)})"
+        ),
+        "other_btn": (
+            f"{'🔘' if flt == 'other' else '⚪'} ❌ Ошибки ({len(other)})"
+        ),
     }
+
+
+def _errors_filter(mode: str):
+    async def handler(
+        call: CallbackQuery, button: Button, manager: DialogManager
+    ) -> None:
+        manager.dialog_data["errors_filter"] = mode
+        await call.answer()
+    return handler
+
+
+@inject
+async def on_error_selected(
+    call: CallbackQuery,
+    widget: Select,
+    manager: DialogManager,
+    item_id: str,
+) -> None:
+    manager.dialog_data["selected_error_id"] = int(item_id)
+    await manager.switch_to(AdminPanelSG.delivery_error_detail)
+
+
+@inject
+async def get_error_detail_data(
+    dialog_manager: DialogManager,
+    deliveries_dao: FromDishka[DeliveriesDAO],
+    user_service: FromDishka[UserService],
+    app_config: FromDishka[AppConfig],
+    **kwargs: object,
+) -> dict[str, object]:
+    delivery_id = dialog_manager.dialog_data.get("selected_error_id")
+    if not delivery_id:
+        return {}
+    row = await deliveries_dao.get_failed(int(delivery_id))
+    if row is None:
+        return {}
+    tz = ZoneInfo(app_config.revisions.update_timezone)
+    icon = _ERROR_KIND_ICONS.get(row.kind, "❓")
+    user = await user_service.get_by_id(row.chat_id) if row.kind == "dm" else None
+    user_label = (
+        f"@{user.username} ({user.user_id})" if user and user.username
+        else str(user.user_id) if user else "—"
+    )
+    return {
+        "when": (
+            row.sent_at.astimezone(tz).strftime("%d.%m.%Y %H:%M")
+            if row.sent_at
+            else "—"
+        ),
+        "day": row.for_date.strftime("%d.%m.%Y") if row.for_date else "—",
+        "kind": f"{icon} {row.kind}",
+        "chat_id": row.chat_id,
+        "error": row.error or "unknown error",
+        "user_label": user_label,
+        "has_user": user is not None,
+    }
+
+
+@inject
+async def on_error_user(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    deliveries_dao: FromDishka[DeliveriesDAO],
+) -> None:
+    delivery_id = manager.dialog_data.get("selected_error_id")
+    row = await deliveries_dao.get_failed(int(delivery_id)) if delivery_id else None
+    if row is None or row.kind != "dm":
+        await call.answer("❌ Не личная доставка", show_alert=True)
+        return
+    manager.dialog_data["user_detail_back"] = "delivery_error_detail"
+    manager.dialog_data["selected_user_id"] = row.chat_id
+    await manager.switch_to(AdminPanelSG.user_detail)
+
+
+@inject
+async def on_error_delete(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    deliveries_dao: FromDishka[DeliveriesDAO],
+) -> None:
+    delivery_id = manager.dialog_data.get("selected_error_id")
+    if delivery_id and await deliveries_dao.delete(int(delivery_id)):
+        await call.answer("🗑 Запись об ошибке удалена")
+    else:
+        await call.answer("⚠️ Уже удалена")
+    manager.dialog_data.pop("selected_error_id", None)
+    await manager.switch_to(AdminPanelSG.delivery_errors)
 
 
 @inject
@@ -893,9 +1015,9 @@ async def get_group_users_data(
     users = await user_service.list_by_group(group_id)
     rows = []
     for user in users:
-        badge = "👑 " if user.user_id == config.bot.creator_id else "🔴 " if user.is_banned else ""
         star = "⭐ " if user.main_group == int(group_id) else ""
-        rows.append((f"{star}{badge}{_user_button_label(user)}", str(user.user_id)))
+        icons = _user_icons(user, config.bot.creator_id)
+        rows.append((f"{star}{icons}{_user_button_label(user)}", str(user.user_id)))
     return {
         "group_id": group_id,
         "users": rows,
@@ -1568,34 +1690,36 @@ def build_admin_panel_dialog() -> Dialog:
         ),
         Window(
             Format(
-                "<b>👤 Пользователь</b>\n\n"
-                "<b>ID:</b> {user_id}\n"
-                "<b>Username:</b> {username}\n"
-                "<b>Регистрация:</b> {registered_at}\n"
-                "<b>Последняя активность:</b> {last_seen}\n"
-                "<b>Уведомления:</b> {notify_status}\n"
+                "<b>👤 {username}</b>  <code>{user_id}</code>\n\n"
                 "<b>Роль:</b> {role}\n"
+                "<b>Статус:</b> {ban_status}\n"
+                "<b>Уведомления:</b> {notify_status}\n\n"
+                "<b>Регистрация:</b> {registered_at}\n"
+                "<b>Активность:</b> {last_seen}\n\n"
                 "<b>Группы:</b> {groups}\n"
-                "<b>Преподаватели:</b> {teachers}\n"
-                "<b>Статус:</b> {ban_status}"
+                "<b>Преподаватели:</b> {teachers}"
             ),
-            Button(
-                Format("{ban_button_text}"),
-                id="ban_toggle",
-                on_click=on_ban_toggle,
-                when="can_ban",
+            Row(
+                Button(
+                    Format("{ban_button_text}"),
+                    id="ban_toggle",
+                    on_click=on_ban_toggle,
+                    when="can_ban",
+                ),
+                Button(
+                    Format("{xlsx_button_text}"),
+                    id="xlsx_toggle",
+                    on_click=on_xlsx_toggle,
+                ),
             ),
-            Button(
-                Format("{xlsx_button_text}"),
-                id="xlsx_toggle",
-                on_click=on_xlsx_toggle,
-            ),
-            SwitchTo(Const("✉️ Написать"), id="user_write", state=AdminPanelSG.user_message_input),
-            SwitchTo(
-                Const("🗑 Удалить"),
-                id="user_delete",
-                state=AdminPanelSG.user_del_confirm,
-                when="can_delete",
+            Row(
+                SwitchTo(Const("✉️ Написать"), id="user_write", state=AdminPanelSG.user_message_input),
+                SwitchTo(
+                    Const("🗑 Удалить"),
+                    id="user_delete",
+                    state=AdminPanelSG.user_del_confirm,
+                    when="can_delete",
+                ),
             ),
             Button(Const("◀️ Назад"), id="back_to_list", on_click=on_detail_back),
             state=AdminPanelSG.user_detail,
@@ -1620,17 +1744,63 @@ def build_admin_panel_dialog() -> Dialog:
         Window(
             Const("<b>⚠️ Ошибки доставки</b>"),
             Const(
-                "\n\nПоследние ошибки при рассылке обновлений расписания.",
+                "\n\nПоследние ошибки при рассылке расписания.",
                 when="has_errors",
             ),
             Const(
                 "\n\nОшибок нет — всё доставляется. 🎉",
                 when="not has_errors",
             ),
-            Format("\n\n{errors_text}", when="has_errors"),
+            Row(
+                Button(Format("{all_btn}"), id="err_f_all", on_click=_errors_filter("all")),
+                Button(Format("{blocked_btn}"), id="err_f_blocked", on_click=_errors_filter("blocked")),
+                Button(Format("{other_btn}"), id="err_f_other", on_click=_errors_filter("other")),
+            ),
+            ScrollingGroup(
+                Select(
+                    Format("{item[0]}"),
+                    id="delivery_error_select",
+                    item_id_getter=lambda x: x[1],
+                    items="errors",
+                    on_click=on_error_selected,
+                ),
+                id="delivery_errors_scroll",
+                width=1,
+                height=8,
+                hide_on_single_page=True,
+                when="has_errors",
+            ),
             SwitchTo(Const("◀️ Назад"), id="back_main_errors", state=AdminPanelSG.main),
             state=AdminPanelSG.delivery_errors,
             getter=get_delivery_errors_data,
+        ),
+        Window(
+            Format(
+                "<b>⚠️ Ошибка доставки</b>\n\n"
+                "<b>Когда:</b> {when}\n"
+                "<b>День расписания:</b> {day}\n"
+                "<b>Куда:</b> {kind} · <code>{chat_id}</code>\n"
+                "<b>Пользователь:</b> {user_label}\n\n"
+                "<b>Ошибка:</b>\n<code>{error}</code>"
+            ),
+            Button(
+                Const("👤 К пользователю"),
+                id="err_to_user",
+                on_click=on_error_user,
+                when="has_user",
+            ),
+            Button(
+                Const("🗑 Удалить запись"),
+                id="err_delete",
+                on_click=on_error_delete,
+            ),
+            SwitchTo(
+                Const("◀️ Назад"),
+                id="err_detail_back",
+                state=AdminPanelSG.delivery_errors,
+            ),
+            state=AdminPanelSG.delivery_error_detail,
+            getter=get_error_detail_data,
         ),
         Window(
             Const(
