@@ -15,6 +15,7 @@ from dishka import make_async_container
 from dishka.integrations.aiogram import setup_dishka
 
 from timetabler.application.services.group_chat import GroupChatService
+from timetabler.application.services.mass_broadcast import MassBroadcastService
 from timetabler.application.services.poller import SheetsPoller
 from timetabler.infrastructure.config import load_config
 from timetabler.infrastructure.config.models import Config
@@ -145,6 +146,11 @@ async def main() -> None:
             await _prune_dead_chats(bot, group_chat_service, logger)
         except Exception:
             logger.exception("Dead chats prune failed — continuing startup")
+        mass_service = await nested_container.get(MassBroadcastService)
+        try:
+            await mass_service.restore()
+        except Exception:
+            logger.exception("Scheduled broadcasts restore failed — continuing startup")
 
     await _startup_call(
         logger,

@@ -417,3 +417,27 @@ def subgroup_markup_mode(markup: InlineKeyboardMarkup | None) -> str | None:
             if button.text.startswith("🔘") and button.callback_data:
                 return button.callback_data.rsplit(":", 1)[-1]
     return None
+
+
+HOME_CALLBACK = "view:home"
+
+
+def has_home_button(markup: InlineKeyboardMarkup | None) -> bool:
+    if markup is None:
+        return False
+    return any(
+        button.callback_data == HOME_CALLBACK
+        for row in markup.inline_keyboard
+        for button in row
+    )
+
+
+def with_home_button(markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup:
+    rows = [list(row) for row in markup.inline_keyboard] if markup else []
+    if not any(
+        button.callback_data == HOME_CALLBACK for row in rows for button in row
+    ):
+        rows.append([
+            InlineKeyboardButton(text="◀️ Меню", callback_data=HOME_CALLBACK)
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)

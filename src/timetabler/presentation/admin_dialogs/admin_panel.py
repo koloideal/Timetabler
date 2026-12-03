@@ -37,6 +37,7 @@ from timetabler.domain.browse import fuzzy_match
 from timetabler.domain.schemas import DashboardStats, Revision, User
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
+from timetabler.infrastructure.database.dao import DeliveriesDAO
 from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
 from timetabler.presentation.messages import (
     note_blocks,
@@ -53,6 +54,8 @@ class AdminPanelSG(StatesGroup):
     users_list = State()
     user_search = State()
     user_detail = State()
+    user_del_confirm = State()
+    delivery_errors = State()
     xlsx_recipients = State()
     user_message_input = State()
     chats_list = State()
@@ -188,6 +191,13 @@ def format_admin_stats(
                 [f"{g} — {n} подписчиков" for g, n in users.top_groups],
             )
         )
+    if users.top_teachers:
+        sections.append(
+            _section(
+                "👤 Топ преподавателей",
+                [f"{t} — {n} подписчиков" for t, n in users.top_teachers],
+            )
+        )
     return "\n\n".join(part for part in sections if part)
 
 
@@ -237,6 +247,11 @@ async def get_users_list_data(
 ) -> dict[str, object]:
     query = (dialog_manager.dialog_data.get("user_query") or "").lower()
     users = await user_service.list_users()
+    epoch = datetime(1970, 1, 1, tzinfo=ZoneInfo("UTC"))
+    users.sort(
+        key=lambda u: u.last_seen_at or u.created_at or epoch,
+        reverse=True,
+    )
     if query:
         matched_names = set(
             fuzzy_match(query, [u.username for u in users if u.username])
@@ -294,6 +309,7 @@ async def get_user_detail_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
     config: FromDishka[Config],
+    app_config: FromDishka[AppConfig],
     **kwargs: object,
 ) -> dict[str, object]:
     user_id = dialog_manager.dialog_data.get("selected_user_id")
@@ -317,16 +333,29 @@ async def get_user_detail_data(
     )
     if user.self_teacher:
         role += f" ({user.self_teacher})"
+    tz = ZoneInfo(app_config.revisions.update_timezone)
+    ban_status = "🔴 Заблокирован" if user.is_banned else "🟢 Активен"
+    if user.bot_blocked:
+        ban_status += " · 🚫 заблокировал бота"
     return {
         "user_id": user.user_id,
         "username": f"@{user.username}" if user.username else "—",
         "registered_at": user.created_at.strftime("%d.%m.%Y %H:%M"),
+        "last_seen": (
+            user.last_seen_at.astimezone(tz).strftime("%d.%m.%Y %H:%M")
+            if user.last_seen_at
+            else "—"
+        ),
+        "notify_status": (
+            "🔔 включены" if user.notifications_enabled else "🔕 без звука"
+        ),
         "groups": _format_groups(user.groups),
         "role": role,
         "teachers": _format_groups(user.teachers),
-        "ban_status": "🔴 Заблокирован" if user.is_banned else "🟢 Активен",
+        "ban_status": ban_status,
         "ban_button_text": "🟢 Разблокировать" if user.is_banned else "🔴 Заблокировать",
         "can_ban": can_ban,
+        "can_delete": not target_is_creator,
         "xlsx_button_text": (
             "📊 XLSX-рассылка: ✅" if user.xlsx_recipient
             else "📊 XLSX-рассылка: ❌"
@@ -430,6 +459,55 @@ async def on_detail_back(call: CallbackQuery, button: Button, manager: DialogMan
     await manager.switch_to(
         targets.get(manager.dialog_data.get("user_detail_back") or "", AdminPanelSG.users_list)
     )
+
+
+@inject
+async def on_user_delete(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    user_service: FromDishka[UserService],
+    config: FromDishka[Config],
+) -> None:
+    user_id = manager.dialog_data.get("selected_user_id")
+    if not user_id or user_id == config.bot.creator_id:
+        await call.answer("❌ Этого пользователя удалить нельзя", show_alert=True)
+        return
+    deleted = await user_service.delete_user(user_id)
+    if not deleted:
+        await call.answer("❌ Пользователь не найден", show_alert=True)
+        return
+    manager.dialog_data.pop("selected_user_id", None)
+    await call.answer("🗑 Пользователь удалён", show_alert=True)
+    await manager.switch_to(AdminPanelSG.users_list)
+
+
+@inject
+async def get_delivery_errors_data(
+    dialog_manager: DialogManager,
+    deliveries_dao: FromDishka[DeliveriesDAO],
+    app_config: FromDishka[AppConfig],
+    **kwargs: object,
+) -> dict[str, object]:
+    tz = ZoneInfo(app_config.revisions.update_timezone)
+    rows = await deliveries_dao.recent_failed(20)
+    lines = []
+    for r in rows:
+        when = (
+            r.sent_at.astimezone(tz).strftime("%d.%m %H:%M")
+            if r.sent_at
+            else "—"
+        )
+        label = (
+            f"{r.for_date.strftime('%d.%m')} · {r.kind} · {r.chat_id}"
+            if r.for_date
+            else f"{r.kind} · {r.chat_id}"
+        )
+        lines.append(f"<b>{when}</b> · {label}\n<i>{r.error or 'unknown error'}</i>")
+    return {
+        "errors_text": "\n\n".join(lines),
+        "has_errors": bool(lines),
+    }
 
 
 @inject
@@ -813,9 +891,14 @@ async def get_group_users_data(
     if not group_id:
         return {}
     users = await user_service.list_by_group(group_id)
+    rows = []
+    for user in users:
+        badge = "👑 " if user.user_id == config.bot.creator_id else "🔴 " if user.is_banned else ""
+        star = "⭐ " if user.main_group == int(group_id) else ""
+        rows.append((f"{star}{badge}{_user_button_label(user)}", str(user.user_id)))
     return {
         "group_id": group_id,
-        "users": _user_rows(users, config.bot.creator_id),
+        "users": rows,
         "total_users": len(users),
     }
 
@@ -1063,6 +1146,7 @@ async def get_schedule_view_data(
     dialog_manager: DialogManager,
     broadcast_service: FromDishka[BroadcastService],
     study_group_service: FromDishka[StudyGroupService],
+    revision_service: FromDishka[RevisionService],
     app_config: FromDishka[AppConfig],
     **kwargs: object,
 ) -> dict[str, object]:
@@ -1072,13 +1156,84 @@ async def get_schedule_view_data(
     preview = schedule_preview(day, target, app_config)
     groups = await study_group_service.list_groups()
     weekday = app_config.weekdays_short[target.weekday()]
+
+    published = await revision_service.get_published(target)
+    settling = await revision_service.get_settling(target)
+    pending = next(
+        (
+            r
+            for r in await revision_service.get_by_status("pending_approval")
+            if r.for_date == target
+        ),
+        None,
+    )
+    if pending is not None:
+        revision_status = f"⏸ ожидает аппрува — рев. #{pending.id}"
+    elif settling is not None:
+        revision_status = f"⏳ собирается — рев. #{settling.id}"
+    elif published is not None:
+        revision_status = f"✅ опубликовано — рев. #{published.id}"
+    else:
+        revision_status = "нет ревизии"
+
     return {
         "schedule_date": f"{target.strftime('%d.%m.%Y')} ({weekday})",
         "groups": preview.groups if preview else 0,
         "lessons": preview.lessons if preview else 0,
         "has_schedule": preview is not None,
         "schedule_groups": [(str(g.group_id), str(g.group_id)) for g in groups],
+        "revision_status": revision_status,
+        "has_pending": pending is not None,
     }
+
+
+async def _pending_for_date(
+    manager: DialogManager,
+    revision_service: RevisionService,
+    app_config: AppConfig,
+) -> Revision | None:
+    target = _picked_schedule_date(manager, app_config)
+    return next(
+        (
+            r
+            for r in await revision_service.get_by_status("pending_approval")
+            if r.for_date == target
+        ),
+        None,
+    )
+
+
+@inject
+async def on_revision_approve_day(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    revision_service: FromDishka[RevisionService],
+    broadcast_service: FromDishka[BroadcastService],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    revision = await _pending_for_date(manager, revision_service, app_config)
+    if revision is None:
+        await call.answer("⚠️ Нет ревизии на аппрув", show_alert=True)
+        return
+    await broadcast_service.publish_revision(revision)
+    await call.answer("✅ Опубликовано", show_alert=True)
+
+
+@inject
+async def on_revision_reject_day(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    revision_service: FromDishka[RevisionService],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    revision = await _pending_for_date(manager, revision_service, app_config)
+    if revision is None:
+        await call.answer("⚠️ Нет ревизии на реджект", show_alert=True)
+        return
+    await revision_service.set_status(revision.id, "rejected")
+    await call.answer("❌ Ревизия отклонена", show_alert=True)
 
 
 async def _send_schedule_preview(
@@ -1336,7 +1491,10 @@ def build_admin_panel_dialog() -> Dialog:
                 SwitchTo(Const("💬 Чаты"), id="sec_chats", state=AdminPanelSG.chats_list),
                 SwitchTo(Const("📢 Каналы"), id="sec_channels", state=AdminPanelSG.channels_list),
             ),
-            SwitchTo(Const("📣 Рассылка"), id="sec_broadcast", state=AdminPanelSG.bc_menu),
+            Row(
+                SwitchTo(Const("📣 Рассылка"), id="sec_broadcast", state=AdminPanelSG.bc_menu),
+                SwitchTo(Const("⚠️ Ошибки"), id="sec_errors", state=AdminPanelSG.delivery_errors),
+            ),
             SwitchTo(Const("⚙️ Настройки"), id="sec_settings", state=AdminPanelSG.sheets_settings),
             state=AdminPanelSG.main,
             getter=get_admin_main_data,
@@ -1414,6 +1572,8 @@ def build_admin_panel_dialog() -> Dialog:
                 "<b>ID:</b> {user_id}\n"
                 "<b>Username:</b> {username}\n"
                 "<b>Регистрация:</b> {registered_at}\n"
+                "<b>Последняя активность:</b> {last_seen}\n"
+                "<b>Уведомления:</b> {notify_status}\n"
                 "<b>Роль:</b> {role}\n"
                 "<b>Группы:</b> {groups}\n"
                 "<b>Преподаватели:</b> {teachers}\n"
@@ -1431,9 +1591,46 @@ def build_admin_panel_dialog() -> Dialog:
                 on_click=on_xlsx_toggle,
             ),
             SwitchTo(Const("✉️ Написать"), id="user_write", state=AdminPanelSG.user_message_input),
+            SwitchTo(
+                Const("🗑 Удалить"),
+                id="user_delete",
+                state=AdminPanelSG.user_del_confirm,
+                when="can_delete",
+            ),
             Button(Const("◀️ Назад"), id="back_to_list", on_click=on_detail_back),
             state=AdminPanelSG.user_detail,
             getter=get_user_detail_data,
+        ),
+        Window(
+            Format(
+                "<b>🗑 Удалить пользователя</b>\n\n"
+                "Удалить {username} ({user_id})?\n\n"
+                "Запись будет удалена безвозвратно — при следующем визите "
+                "пользователь зарегистрируется заново."
+            ),
+            Button(
+                Const("🗑 Да, удалить"),
+                id="user_delete_confirm",
+                on_click=on_user_delete,
+            ),
+            SwitchTo(Const("◀️ Отмена"), id="user_delete_cancel", state=AdminPanelSG.user_detail),
+            state=AdminPanelSG.user_del_confirm,
+            getter=get_user_detail_data,
+        ),
+        Window(
+            Const("<b>⚠️ Ошибки доставки</b>"),
+            Const(
+                "\n\nПоследние ошибки при рассылке обновлений расписания.",
+                when="has_errors",
+            ),
+            Const(
+                "\n\nОшибок нет — всё доставляется. 🎉",
+                when="not has_errors",
+            ),
+            Format("\n\n{errors_text}", when="has_errors"),
+            SwitchTo(Const("◀️ Назад"), id="back_main_errors", state=AdminPanelSG.main),
+            state=AdminPanelSG.delivery_errors,
+            getter=get_delivery_errors_data,
         ),
         Window(
             Const(
@@ -1716,7 +1913,8 @@ def build_admin_panel_dialog() -> Dialog:
                 "<b>📅 Расписание</b>\n\n"
                 "<b>День:</b> {schedule_date}\n"
                 "<b>Групп:</b> {groups}\n"
-                "<b>Пар:</b> {lessons}\n\n"
+                "<b>Пар:</b> {lessons}\n"
+                "<b>Ревизия:</b> {revision_status}\n\n"
                 "Выберите группу для просмотра:"
             ),
             ScrollingGroup(
@@ -1739,6 +1937,16 @@ def build_admin_panel_dialog() -> Dialog:
                     on_click=on_schedule_all_groups, when="has_schedule",
                 ),
                 Button(Const("📤 XLSX"), id="xlsx_selected", on_click=on_xlsx_selected),
+            ),
+            Row(
+                Button(
+                    Const("✅ Аппрув"), id="rev_approve_day",
+                    on_click=on_revision_approve_day, when="has_pending",
+                ),
+                Button(
+                    Const("❌ Реджект"), id="rev_reject_day",
+                    on_click=on_revision_reject_day, when="has_pending",
+                ),
             ),
             Row(
                 Button(

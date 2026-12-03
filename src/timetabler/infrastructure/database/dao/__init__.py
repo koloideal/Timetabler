@@ -1,9 +1,11 @@
 from .channels_dao import ChannelsDAO as ChannelsDAO
 from .chat_messages_dao import ChatMessagesDAO as ChatMessagesDAO
 from .deliveries_dao import DeliveriesDAO as DeliveriesDAO
+from .feedback_links_dao import FeedbackLinksDAO as FeedbackLinksDAO
 from .group_chats_dao import GroupChatsDAO as GroupChatsDAO
 from .known_teachers_dao import KnownTeachersDAO as KnownTeachersDAO
 from .revisions_dao import RevisionsDAO as RevisionsDAO
+from .scheduled_broadcasts_dao import ScheduledBroadcastsDAO as ScheduledBroadcastsDAO
 from .sent_messages_dao import SentMessagesDAO as SentMessagesDAO
 from .settings_dao import SettingsDAO as SettingsDAO
 from .sheet_sources_dao import SheetSourcesDAO as SheetSourcesDAO

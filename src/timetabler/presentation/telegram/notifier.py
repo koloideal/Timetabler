@@ -9,6 +9,7 @@ from aiogram.types import (
     BotCommandScopeDefault,
     InlineKeyboardMarkup,
     InputRichBlockUnion,
+    Message,
     ReplyParameters,
     InputRichMessage,
 )
@@ -81,13 +82,13 @@ class TelegramNotifier(CreatorNotifier):
         chat_id: int,
         content: str | list[InputRichBlockUnion],
         reply_markup: InlineKeyboardMarkup | None = None,
-    ) -> None:
+    ) -> Message:
         rich_message = (
             InputRichMessage(markdown=content)
             if isinstance(content, str)
             else InputRichMessage(blocks=content)
         )
-        await self.bot.send_rich_message(
+        return await self.bot.send_rich_message(
             chat_id=chat_id,
             rich_message=rich_message,
             reply_markup=reply_markup,

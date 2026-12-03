@@ -1,11 +1,12 @@
 from datetime import datetime
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, desc, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import Delivery
+from timetabler.domain.schemas import Delivery, FailedDelivery
 from timetabler.infrastructure.database.models import Delivery as OrmDelivery
+from timetabler.infrastructure.database.models import TimetableRevision as OrmRevision
 
 
 class DeliveriesDAO:
@@ -83,6 +84,32 @@ class DeliveriesDAO:
         )
         result = await self.session.execute(query)
         return result.scalar_one()
+
+    async def recent_failed(self, limit: int = 20) -> list[FailedDelivery]:
+        query = (
+            select(
+                OrmDelivery.kind,
+                OrmDelivery.chat_id,
+                OrmDelivery.error,
+                OrmDelivery.sent_at,
+                OrmRevision.for_date,
+            )
+            .join(OrmRevision, OrmDelivery.revision_id == OrmRevision.id)
+            .where(OrmDelivery.status == "failed")
+            .order_by(desc(OrmDelivery.id))
+            .limit(limit)
+        )
+        rows = (await self.session.execute(query)).all()
+        return [
+            FailedDelivery(
+                kind=r.kind,
+                chat_id=r.chat_id,
+                error=r.error,
+                sent_at=r.sent_at,
+                for_date=r.for_date,
+            )
+            for r in rows
+        ]
 
     @staticmethod
     def _map_to_domain(orm_delivery: OrmDelivery) -> Delivery:

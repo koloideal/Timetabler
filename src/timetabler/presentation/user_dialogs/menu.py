@@ -1,3 +1,4 @@
+import html
 import re
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -43,12 +44,16 @@ from timetabler.domain.browse import (
 from timetabler.domain.schemas import DaySchedule, ResolvedLesson, User
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
-from timetabler.infrastructure.database.dao import KnownTeachersDAO
+from timetabler.infrastructure.database.dao import (
+    FeedbackLinksDAO,
+    KnownTeachersDAO,
+)
 from timetabler.presentation.messages import (
     format_browse_schedule,
     group_messages,
     note_blocks,
     now_status_text,
+    with_home_button,
 )
 from timetabler.presentation.telegram import TelegramNotifier
 from timetabler.presentation.user_dialogs.group_setup import (
@@ -102,6 +107,12 @@ def _user_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
         if user.mode_for(l.group_id) == "a"
         or l.subgroup in (None, int(user.mode_for(l.group_id)))
     ]
+
+
+def _day_btn_label(for_date: date, app_config: AppConfig) -> str:
+    """Кнопка следующего учебного дня с честной датой («📅 Пн, 08.12»)."""
+    weekday = app_config.weekdays_short[for_date.weekday()]
+    return f"📅 {weekday}, {for_date.strftime('%d.%m')}"
 
 
 def _teacher_lessons(day: DaySchedule, teacher: str) -> list[ResolvedLesson]:
@@ -237,10 +248,7 @@ async def get_user_menu_data(
         "watched_block": (
             f"\n\n👀 <b>Наблюдаю:</b> {', '.join(labels)}" if labels else ""
         ),
-        "tomorrow_btn": (
-            "📅 Завтра" if next_date == today + timedelta(days=1)
-            else "📅 Послезавтра"
-        ),
+        "tomorrow_btn": _day_btn_label(next_date, app_config),
         "notifications_btn": (
             "🔔 Рассылка со звуком" if enabled else "🔕 Рассылка без звука"
         ),
@@ -266,8 +274,32 @@ async def on_toggle_notifications(
     )
 
 
+async def _send_view_messages(
+    call: CallbackQuery,
+    manager: DialogManager,
+    notifier: TelegramNotifier,
+    views: list[tuple[list, InlineKeyboardMarkup | None]],
+) -> None:
+    """Шлёт просмотр расписания отдельными сообщениями с кнопкой «Меню»;
+    прошлые view-сообщения юзера удаляет, чтобы не плодились дубли."""
+    if call.bot is not None:
+        for mid in manager.dialog_data.pop("view_msg_ids", ()):
+            try:
+                await call.bot.delete_message(call.from_user.id, mid)
+            except TelegramAPIError:
+                pass
+    sent: list[int] = []
+    for blocks, markup in views:
+        msg = await notifier.send_rich_message(
+            call.from_user.id, blocks, with_home_button(markup)
+        )
+        sent.append(msg.message_id)
+    manager.dialog_data["view_msg_ids"] = sent
+
+
 async def _show_schedule(
     call: CallbackQuery,
+    manager: DialogManager,
     for_date: date,
     user_service: UserService,
     broadcast_service: BroadcastService,
@@ -310,17 +342,19 @@ async def _show_schedule(
         else:
             await call.answer(NO_SCHEDULE_ALERT, show_alert=True)
         return
+    views: list[tuple[list, InlineKeyboardMarkup | None]] = []
     if teacher_lessons and user is not None and user.self_teacher:
         blocks = format_browse_schedule(
             "teacher", user.self_teacher, for_date, teacher_lessons, day, app_config
         )
         if day.updated_label:
             blocks = blocks + note_blocks(day.updated_label)
-        await notifier.send_rich_message(call.from_user.id, blocks)
+        views.append((blocks, None))
     for blocks, markup in messages:
         if day.updated_label:
             blocks = blocks + note_blocks(day.updated_label)
-        await notifier.send_rich_message(call.from_user.id, blocks, markup)
+        views.append((blocks, markup))
+    await _send_view_messages(call, manager, notifier, views)
     await call.answer()
 
 
@@ -335,7 +369,7 @@ async def on_show_today(
     app_config: FromDishka[AppConfig],
 ) -> None:
     await _show_schedule(
-        call, schedule_today(app_config.revisions.update_timezone),
+        call, manager, schedule_today(app_config.revisions.update_timezone),
         user_service, broadcast_service, notifier, app_config,
     )
 
@@ -351,7 +385,8 @@ async def on_show_tomorrow(
     app_config: FromDishka[AppConfig],
 ) -> None:
     await _show_schedule(
-        call, next_study_day(schedule_today(app_config.revisions.update_timezone)),
+        call, manager,
+        next_study_day(schedule_today(app_config.revisions.update_timezone)),
         user_service, broadcast_service, notifier, app_config,
     )
 
@@ -601,15 +636,16 @@ async def get_teachers_data(
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     teachers = sorted(user.teachers, key=str.lower) if user else []
     is_teacher_role = user is not None and user.role == "teacher"
+    if user is not None and user.self_teacher:
+        self_label = f"👤 Я — {user.self_teacher} (сменить)"
+    elif is_teacher_role:
+        self_label = "👤 Указать свою фамилию"
+    else:
+        self_label = "👤 Я — преподаватель"
     return {
         "teachers": [(t, t) for t in teachers],
         "has_teachers": bool(teachers),
-        "is_teacher_role": is_teacher_role,
-        "self_teacher_label": (
-            f"👤 Я — {user.self_teacher} (сменить)"
-            if user is not None and user.self_teacher
-            else "👤 Указать свою фамилию"
-        ),
+        "self_teacher_label": self_label,
     }
 
 
@@ -659,7 +695,10 @@ async def get_teacher_add_data(
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     subscribed = set(user.teachers) if user else set()
-    candidates = [t for t in index if t not in subscribed]
+    candidates = [
+        t for t in index
+        if t not in subscribed and (user is None or t != user.self_teacher)
+    ]
     if query:
         candidates = fuzzy_match(query, candidates)
     elif len(candidates) > 30:
@@ -668,7 +707,9 @@ async def get_teacher_add_data(
         "candidates": [(t, t) for t in candidates],
         "has_candidates": bool(candidates),
         "query": query,
+        "query_safe": html.escape(query),
         "has_index": bool(index),
+        "no_matches": bool(query) and not candidates and bool(index),
     }
 
 
@@ -703,6 +744,7 @@ async def on_feedback_input(
     user_service: FromDishka[UserService],
     notifier: FromDishka[TelegramNotifier],
     config: FromDishka[Config],
+    feedback_dao: FromDishka[FeedbackLinksDAO],
 ) -> None:
     if not isinstance(message, Message):
         return
@@ -735,7 +777,8 @@ async def on_feedback_input(
     )
     try:
         copied = await message.copy_to(config.bot.creator_id)
-        remember_feedback(copied.message_id, sender.id)
+        remember_feedback(copied.message_id, sender.id, message.message_id)
+        await feedback_dao.add(copied.message_id, sender.id, message.message_id)
         await notifier.notify_creator(
             header, reply_markup=markup, reply_to_message_id=copied.message_id
         )
@@ -746,25 +789,33 @@ async def on_feedback_input(
     await manager.switch_to(UserMenuSG.main)
 
 
-_feedback_map: dict[int, int] = {}
+_feedback_map: dict[int, tuple[int, int | None]] = {}
 _FEEDBACK_ID_RE = re.compile(r"\(id (\d+)\)")
 
 
-def remember_feedback(copy_message_id: int, user_id: int) -> None:
+def remember_feedback(
+    copy_message_id: int, user_id: int, original_message_id: int | None = None
+) -> None:
     if len(_feedback_map) > 500:
         _feedback_map.clear()
-    _feedback_map[copy_message_id] = user_id
+    _feedback_map[copy_message_id] = (user_id, original_message_id)
 
 
 def feedback_sender(copy_message_id: int) -> int | None:
-    return _feedback_map.get(copy_message_id)
+    entry = _feedback_map.get(copy_message_id)
+    return entry[0] if entry else None
+
+
+def feedback_original(copy_message_id: int) -> int | None:
+    entry = _feedback_map.get(copy_message_id)
+    return entry[1] if entry else None
 
 
 def resolve_feedback_target(replied: Message) -> int | None:
     """Кому адресован ответ на фидбек: по копии (память) или по id в хедере
     (переживает рестарт бота)."""
-    if (uid := _feedback_map.get(replied.message_id)) is not None:
-        return uid
+    if (entry := _feedback_map.get(replied.message_id)) is not None:
+        return entry[0]
     text = replied.text or ""
     if "Обратная связь" in text and (m := _FEEDBACK_ID_RE.search(text)):
         return int(m.group(1))
@@ -789,10 +840,7 @@ async def get_browse_day_data(
     next_date = next_study_day(today)
     return {
         "kind_label": _BROWSE_KINDS.get(kind, kind),
-        "tomorrow_btn": (
-            "📅 Завтра" if next_date == today + timedelta(days=1)
-            else "📅 Послезавтра"
-        ),
+        "tomorrow_btn": _day_btn_label(next_date, app_config),
     }
 
 
@@ -877,6 +925,7 @@ async def get_browse_pick_data(
     else:
         entities = [str(g) for g in sorted(day.by_group)]
     query = str(dialog_manager.dialog_data.get("browse_query") or "")
+    total = len(entities)
     if query and entities:
         entities = fuzzy_match(query, entities)
     weekday = app_config.weekdays_short[for_date.weekday()]
@@ -888,6 +937,8 @@ async def get_browse_pick_data(
         "entities": [(e, e) for e in entities],
         "has_entities": bool(entities),
         "has_query": bool(query),
+        "query_safe": html.escape(query),
+        "no_matches": bool(query) and not entities and total > 0,
         "is_teacher": kind == "teacher",
         "is_group": kind == "group",
     }
@@ -928,10 +979,14 @@ async def on_browse_entity(
         if not messages:
             await call.answer(NO_SCHEDULE_ALERT, show_alert=True)
             return
-        for blocks, markup in messages:
-            if day.updated_label:
-                blocks = blocks + note_blocks(day.updated_label)
-            await notifier.send_rich_message(call.from_user.id, blocks, markup)
+        views: list[tuple[list, InlineKeyboardMarkup | None]] = [
+            (
+                blocks + note_blocks(day.updated_label) if day.updated_label else blocks,
+                markup,
+            )
+            for blocks, markup in messages
+        ]
+        await _send_view_messages(call, manager, notifier, views)
         await call.answer()
         return
     lessons = (
@@ -947,7 +1002,7 @@ async def on_browse_entity(
     )
     if day.updated_label:
         blocks = blocks + note_blocks(day.updated_label)
-    await notifier.send_rich_message(call.from_user.id, blocks)
+    await _send_view_messages(call, manager, notifier, [(blocks, None)])
     await call.answer()
 
 
@@ -1014,6 +1069,7 @@ async def _apply_self_teacher(
         await manager.switch_to(UserMenuSG.pick_main)
         return
     await user_service.set_self_teacher(call.from_user.id, name)
+    await user_service.set_role(call.from_user.id, "teacher")
     await call.answer(f"👤 Вы — {name}")
     manager.dialog_data.pop("self_query", None)
     await manager.switch_to(UserMenuSG.teachers)
@@ -1101,6 +1157,12 @@ def build_user_menu_dialog() -> Dialog:
                 height=7,
                 hide_on_single_page=True,
                 when=F["has_candidates"],
+            ),
+            SwitchTo(
+                Const("◀️ Назад"),
+                id="self_back_role",
+                state=UserMenuSG.role_pick,
+                when=F["onboarding"],
             ),
             SwitchTo(
                 Const("◀️ Назад"),
@@ -1267,7 +1329,6 @@ def build_user_menu_dialog() -> Dialog:
                 Format("{self_teacher_label}"),
                 id="self_teacher_btn",
                 state=UserMenuSG.teacher_self,
-                when=F["is_teacher_role"],
             ),
             SwitchTo(Const("◀️ Назад"), id="teachers_back", state=UserMenuSG.main),
             state=UserMenuSG.teachers,
@@ -1284,6 +1345,10 @@ def build_user_menu_dialog() -> Dialog:
                 "<b>➕ Подписка на преподавателя</b>\n\n"
                 "Расписание ещё не загружено — преподавателей нет. Попробуйте позже.",
                 when=~F["has_index"],
+            ),
+            Format(
+                "\n\nПо запросу «{query_safe}» никого не нашлось.",
+                when=F["no_matches"],
             ),
             ScrollingGroup(
                 Select(
@@ -1355,10 +1420,14 @@ def build_user_menu_dialog() -> Dialog:
         ),
         Window(
             Format("<b>🔍 {title}</b>\n\n<i>Можно просто напечатать фамилию или номер — отфильтрую кнопки.</i>", when=F["has_entities"]),
+            Format(
+                "<b>🔍 {title}</b>\n\nПо запросу «{query_safe}» никого не нашлось.",
+                when=F["no_matches"],
+            ),
             Const(
                 "<b>🔍 Поиск по расписанию</b>\n\n"
                 "За этот день расписания пока нет.",
-                when=~F["has_entities"],
+                when=~F["no_matches"] & ~F["has_entities"],
             ),
             ScrollingGroup(
                 Select(

@@ -35,6 +35,7 @@ class UserStats:
     active_24h: int
     active_7d: int
     top_groups: list[tuple[str, int]]
+    top_teachers: list[tuple[str, int]] = field(default_factory=list)
 
 
 @dataclass
@@ -193,6 +194,26 @@ class Delivery:
     status: str
     sent_at: datetime | None
     error: str | None = None
+
+
+@dataclass
+class FailedDelivery:
+    kind: str
+    chat_id: int
+    error: str | None
+    sent_at: datetime | None
+    for_date: date | None
+
+
+@dataclass
+class ScheduledBroadcast:
+    id: int
+    label: str
+    src_chat_id: int
+    src_message_id: int
+    run_at: datetime
+    user_ids: list[int]
+    chat_ids: list[int]
 
 
 @dataclass

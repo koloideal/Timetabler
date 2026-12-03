@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from sqlalchemy import desc, func, literal, select, update
+from sqlalchemy import delete, desc, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -293,6 +293,15 @@ class UsersDAO:
         )
         top_rows = (await self.session.execute(top_query)).all()
 
+        tch = func.unnest(OrmUser.teachers).label("tch")
+        top_teachers_query = (
+            select(tch, func.count().label("cnt"))
+            .group_by(tch)
+            .order_by(desc("cnt"), tch)
+            .limit(top_limit)
+        )
+        top_teacher_rows = (await self.session.execute(top_teachers_query)).all()
+
         return UserStats(
             total=row.total,
             banned=row.banned,
@@ -302,7 +311,14 @@ class UsersDAO:
             active_24h=row.active_24h,
             active_7d=row.active_7d,
             top_groups=[(r.grp, r.cnt) for r in top_rows],
+            top_teachers=[(r.tch, r.cnt) for r in top_teacher_rows],
         )
+
+    async def delete(self, user_id: int) -> bool:
+        stmt = delete(OrmUser).where(OrmUser.user_id == user_id)
+        result = await self.session.execute(stmt)
+        await self.session.flush()
+        return bool(result.rowcount)
 
     @staticmethod
     def _map_to_domain(orm_user: OrmUser) -> User:

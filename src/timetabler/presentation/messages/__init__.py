@@ -20,4 +20,6 @@ from .timetable_text import (
     now_status_text as now_status_text,
     subgroup_markup as subgroup_markup,
     subgroup_markup_mode as subgroup_markup_mode,
+    has_home_button as has_home_button,
+    with_home_button as with_home_button,
 )

@@ -2,10 +2,12 @@ from .base import Base as Base
 from .channel import Channel as Channel
 from .chat_message import ChatMessage as ChatMessage
 from .delivery import Delivery as Delivery
+from .feedback_link import FeedbackLink as FeedbackLink
 from .group_chat import GroupChat as GroupChat
 from .known_teacher import KnownTeacher as KnownTeacher
 from .revision import TimetableRevision as TimetableRevision
 from .revision import TimetableRevisionEntry as TimetableRevisionEntry
+from .scheduled_broadcast import ScheduledBroadcast as ScheduledBroadcast
 from .sent_message import SentMessage as SentMessage
 from .setting import Setting as Setting
 from .sheet_source import SheetSource as SheetSource

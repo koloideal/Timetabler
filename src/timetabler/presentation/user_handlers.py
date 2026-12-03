@@ -15,8 +15,10 @@ from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import (
     group_content,
     group_setup_markup,
+    has_home_button,
     note_blocks,
     subgroup_markup_mode,
+    with_home_button,
 )
 from timetabler.presentation.user_dialogs import GroupSetupSG, UserMenuSG
 from timetabler.presentation.user_dialogs.group_setup import is_chat_admin
@@ -94,6 +96,13 @@ def new_user_router() -> Router:
             await call.message.edit_reply_markup(reply_markup=None)
         await call.answer("Хорошо — потом настроите в «💬 Мои чаты»")
 
+    @router.callback_query(F.data == "view:home")
+    async def on_view_home(
+        call: CallbackQuery, dialog_manager: DialogManager
+    ) -> None:
+        await dialog_manager.start(UserMenuSG.main, mode=StartMode.RESET_STACK)
+        await call.answer()
+
     @router.callback_query(F.data.startswith("sg:"))
     async def on_subgroup_mode(
         call: CallbackQuery,
@@ -129,6 +138,10 @@ def new_user_router() -> Router:
         blocks, markup = content
         if day.updated_label:
             blocks = blocks + note_blocks(day.updated_label)
+        if has_home_button(
+            call.message.reply_markup if isinstance(call.message, Message) else None
+        ):
+            markup = with_home_button(markup)
         try:
             await call.message.edit_text(
                 rich_message=InputRichMessage(blocks=blocks),

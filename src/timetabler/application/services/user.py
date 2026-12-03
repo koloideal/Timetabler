@@ -162,5 +162,8 @@ class UserService:
     ) -> User | None:
         return await self.users_dao.set_xlsx_recipient(user_id, enabled)
 
+    async def delete_user(self, user_id: int) -> bool:
+        return await self.users_dao.delete(user_id)
+
     async def xlsx_recipients(self) -> list[User]:
         return await self.users_dao.get_xlsx_recipients()

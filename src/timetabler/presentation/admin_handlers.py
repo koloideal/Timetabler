@@ -2,7 +2,7 @@ from aiogram import F, Router
 from aiogram.filters import BaseFilter
 from aiogram.filters import Command
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, ReplyParameters
 from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
@@ -10,16 +10,17 @@ from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.user import UserService
+from timetabler.infrastructure.database.dao import FeedbackLinksDAO
 from timetabler.presentation.admin_dialogs.admin_panel import AdminPanelSG
-from timetabler.presentation.user_dialogs.menu import resolve_feedback_target
+from timetabler.presentation.user_dialogs.menu import (
+    feedback_original,
+    resolve_feedback_target,
+)
 
 
 class FeedbackReplyFilter(BaseFilter):
     async def __call__(self, message: Message) -> bool:
-        return bool(
-            message.reply_to_message
-            and resolve_feedback_target(message.reply_to_message) is not None
-        )
+        return message.reply_to_message is not None
 
 
 def new_admin_router() -> Router:
@@ -68,14 +69,32 @@ def new_admin_router() -> Router:
     async def on_feedback_reply(
         message: Message,
         user_service: FromDishka[UserService],
+        feedback_dao: FromDishka[FeedbackLinksDAO],
     ) -> None:
         if message.reply_to_message is None or message.from_user is None:
             return
-        target = resolve_feedback_target(message.reply_to_message)
+        replied = message.reply_to_message
+        target: int | None = None
+        original_id: int | None = None
+        link = await feedback_dao.get(replied.message_id)
+        if link is not None:
+            target, original_id = link
+        else:
+            target = resolve_feedback_target(replied)
+            if target is not None:
+                original_id = feedback_original(replied.message_id)
         if target is None:
             return
         try:
-            await message.copy_to(target)
+            await message.copy_to(
+                target,
+                reply_parameters=(
+                    ReplyParameters(chat_id=target, message_id=original_id)
+                    if original_id
+                    else None
+                ),
+                allow_sending_without_reply=True,
+            )
         except TelegramAPIError as e:
             await message.answer(f"❌ Не доставлено: {e}")
             return

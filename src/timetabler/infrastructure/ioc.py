@@ -39,9 +39,11 @@ from timetabler.infrastructure.database.dao import (
     ChannelsDAO,
     ChatMessagesDAO,
     DeliveriesDAO,
+    FeedbackLinksDAO,
     GroupChatsDAO,
     KnownTeachersDAO,
     RevisionsDAO,
+    ScheduledBroadcastsDAO,
     SentMessagesDAO,
     SettingsDAO,
     SheetSourcesDAO,
@@ -115,6 +117,16 @@ class DatabaseProvider(Provider):
     @provide
     def get_known_teachers_dao(self, session: AsyncSession) -> KnownTeachersDAO:
         return KnownTeachersDAO(session)
+
+    @provide
+    def get_feedback_links_dao(self, session: AsyncSession) -> FeedbackLinksDAO:
+        return FeedbackLinksDAO(session)
+
+    @provide
+    def get_scheduled_broadcasts_dao(
+        self, session: AsyncSession
+    ) -> ScheduledBroadcastsDAO:
+        return ScheduledBroadcastsDAO(session)
 
 
 class ServicesProvider(Provider):
@@ -285,8 +297,9 @@ class PresentationProvider(Provider):
         sender: MassSender,
         notifier: CreatorNotifier,
         config: MassBroadcastConfig,
+        session_maker: async_sessionmaker[AsyncSession],
     ) -> MassBroadcastService:
-        return MassBroadcastService(sender, notifier, config)
+        return MassBroadcastService(sender, notifier, config, session_maker)
 
 
 class AppConfigProvider(Provider):
