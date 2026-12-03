@@ -200,11 +200,8 @@ class MassBroadcastService:
             job.id, job.scheduled_for.strftime("%d.%m %H:%M"), job.label,
             len(job.users), len(job.chats),
         )
-        try:
-            if delay > 0:
-                await asyncio.sleep(delay)
-        except asyncio.CancelledError:
-            job.cancelled = True
+        if delay > 0:
+            await asyncio.sleep(delay)
         if job.cancelled:
             job.finished_at = datetime.now(timezone.utc)
             await self._drop_row(job.id)
@@ -230,6 +227,10 @@ class MassBroadcastService:
         if job is None or not job.running:
             return False
         job.cancelled = True
+        if not job.sending:
+            job.finished_at = datetime.now(timezone.utc)
+            if job.task is not None:
+                job.task.cancel()
         if job_id in self._persisted:
             try:
                 asyncio.get_running_loop().create_task(self._drop_row(job_id))

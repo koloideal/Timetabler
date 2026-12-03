@@ -332,3 +332,21 @@ def test_scheduled_job_cancelled_before_fire():
         return job
     job = asyncio.run(run())
     assert job.sent == 0
+
+
+def test_task_cancellation_keeps_job_alive_for_restore():
+    async def run():
+        from datetime import timedelta
+        svc = _service(_Sender())
+        job = svc.schedule(
+            Audience([1], []), 1, [1], "x",
+            datetime.now(timezone.utc) + timedelta(hours=1),
+        )
+        job.task.cancel()
+        try:
+            await job.task
+        except asyncio.CancelledError:
+            pass
+        return job
+    job = asyncio.run(run())
+    assert not job.cancelled and job.finished_at is None
