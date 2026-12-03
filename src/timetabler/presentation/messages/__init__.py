@@ -13,6 +13,12 @@ from .day_schedule import (
 from .day_schedule import (
     preview as preview,
 )
+from .formatting import (
+    fmt_age as fmt_age,
+)
+from .formatting import (
+    section as section,
+)
 from .notifications import (
     channel_approval_markup as channel_approval_markup,
 )

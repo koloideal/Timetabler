@@ -38,6 +38,7 @@ from timetabler.application.services.mass_broadcast import (
 )
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
+from timetabler.presentation.messages import fmt_age, section
 
 _MODE_TITLES = MappingProxyType({
     MODE_ALL: "🌐 Все",
@@ -82,27 +83,47 @@ def _is_creator(manager: DialogManager, config: Config) -> bool:
     return bool(user and user.id == config.bot.creator_id)
 
 
-def _job_text(job: BroadcastJob) -> str:
-    end = job.finished_at or datetime.now(timezone.utc)
+def _job_text(job: BroadcastJob, tz: str) -> str:
+    local_tz = ZoneInfo(tz)
+    now = datetime.now(timezone.utc)
+    end = job.finished_at or now
     seconds = int((end - job.started_at).total_seconds())
+    head = f"<b>📣 Рассылка #{job.id}</b>"
+    if job.running and not job.sending:
+        run_at = job.scheduled_for or now
+        local = run_at.astimezone(local_tz)
+        left = max(int((run_at - now).total_seconds()), 0)
+        return "\n\n".join([
+            f"{head} · 🕐 запланирована на {local.strftime('%d.%m в %H:%M')}",
+            f"<b>Аудитория:</b> {job.label}",
+            section("📊 Очередь", [
+                f"получателей: {job.total}",
+                f"до запуска: {fmt_age(left)}",
+            ]),
+        ])
     pct = int(job.done / job.total * 100) if job.total else 100
     bar = "▓" * (pct // 10) + "░" * (10 - pct // 10)
-    if job.running and not job.sending and job.scheduled_for is not None:
-        state = f"🕐 запланирована на {job.scheduled_for.strftime('%d.%m в %H:%M')}"
-    elif job.running:
+    if job.running:
         state = "🟢 идёт"
     elif job.cancelled:
         state = "⛔ остановлена"
     else:
         state = "✅ завершена"
-    lines = [
-        f"<b>📣 Рассылка #{job.id}</b> · {state}",
-        f"<b>Аудитория:</b> {job.label}",
-        f"{bar} {pct}% ({job.done}/{job.total})",
-        f"✅ {job.sent}  🚫 {job.blocked}  ❌ {job.failed}",
-        f"⏱ {seconds} с",
+    rows = [
+        f"{bar} {pct}% · {job.done}/{job.total}",
+        f"✅ доставлено: {job.sent}",
+        f"🚫 заблокировали: {job.blocked}",
+        f"❌ ошибки: {job.failed}",
     ]
-    return "\n".join(lines)
+    skipped = job.total - job.done
+    if skipped:
+        rows.append(f"⏭ не отправлено: {skipped}")
+    rows.append(f"⏱ время: {fmt_age(seconds)}")
+    return "\n\n".join([
+        f"{head} · {state}",
+        f"<b>Аудитория:</b> {job.label}",
+        section("📊 Прогресс", rows),
+    ])
 
 
 class _BroadcastSG(Protocol):
@@ -332,6 +353,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
     async def get_status_data(
         dialog_manager: DialogManager,
         mass_service: FromDishka[MassBroadcastService],
+        app_config: FromDishka[AppConfig],
         **kwargs: Any,
     ) -> dict[str, Any]:
         job_id = dialog_manager.dialog_data.get("bc_job_id")
@@ -339,7 +361,8 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         job = job or mass_service.latest()
         if job is None:
             return {"status_text": "Рассылок ещё не было", "can_stop": False}
-        return {"status_text": _job_text(job), "can_stop": job.running}
+        tz = app_config.revisions.update_timezone
+        return {"status_text": _job_text(job, tz), "can_stop": job.running}
 
     @inject
     async def on_stop(

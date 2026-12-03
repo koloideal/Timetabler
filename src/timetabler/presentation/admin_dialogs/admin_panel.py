@@ -45,7 +45,9 @@ from timetabler.infrastructure.database.dao import DeliveriesDAO
 from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
 from timetabler.presentation.admin_dialogs.broadcast import build_broadcast_windows
 from timetabler.presentation.messages import (
+    fmt_age,
     note_blocks,
+    section,
     subgroup_markup,
 )
 from timetabler.presentation.messages import (
@@ -114,26 +116,6 @@ def _user_button_label(user: User) -> str:
     return f"{label} · {group}" if group else label
 
 
-def _fmt_age(seconds: float) -> str:
-    minutes = int(seconds // 60)
-    if minutes < 1:
-        return f"{int(seconds)} с"
-    if minutes < 60:
-        return f"{minutes} мин"
-    return f"{minutes // 60} ч {minutes % 60} мин"
-
-
-def _section(title: str, rows: list[str]) -> str:
-    """Секция дашборда: жирный заголовок + строки с древовидными отступами."""
-    if not rows:
-        return ""
-    body = "\n".join(
-        f"{'└' if index == len(rows) - 1 else '├'} {row}"
-        for index, row in enumerate(rows)
-    )
-    return f"<b>{title}</b>\n{body}"
-
-
 def format_admin_stats(
     stats: DashboardStats,
     active_chats: int,
@@ -171,9 +153,9 @@ def format_admin_stats(
     if stats.poller_age_seconds is not None:
         age = stats.poller_age_seconds
         if age < heartbeat_alert_seconds:
-            system_rows.append(f"💓 опрос таблиц: {_fmt_age(age)} назад")
+            system_rows.append(f"💓 опрос таблиц: {fmt_age(age)} назад")
         else:
-            system_rows.append(f"💔 опрос таблиц: ПРОСТОЙ {_fmt_age(age)}!")
+            system_rows.append(f"💔 опрос таблиц: ПРОСТОЙ {fmt_age(age)}!")
     if last_revision is not None:
         moment = (
             last_revision.published_at
@@ -187,20 +169,20 @@ def format_admin_stats(
         )
 
     sections = [
-        _section(f"👥 Пользователи — {users.total}", user_rows),
-        _section("📡 Рассылка", delivery_rows),
-        _section("⚙️ Система", system_rows),
+        section(f"👥 Пользователи — {users.total}", user_rows),
+        section("📡 Рассылка", delivery_rows),
+        section("⚙️ Система", system_rows),
     ]
     if users.top_groups:
         sections.append(
-            _section(
+            section(
                 "🎓 Топ групп",
                 [f"{g} — {n} подписчиков" for g, n in users.top_groups],
             )
         )
     if users.top_active:
         sections.append(
-            _section(
+            section(
                 "🔥 Топ активных",
                 [
                     f"{name} — 🖱 {clicks} · ▶️ {starts}"
@@ -211,7 +193,7 @@ def format_admin_stats(
     stamp = ""
     if now is not None:
         stamp_time = now.astimezone(ZoneInfo(tz))
-        stamp = f"\n\n<i>Обновлено: {stamp_time.strftime('%d.%m.%Y %H:%M')}</i>"
+        stamp = f"\n\n<i>Обновлено: {stamp_time.strftime('%d.%m.%Y %H:%M:%S')}</i>"
     return "\n\n".join(part for part in sections if part) + stamp
 
 
