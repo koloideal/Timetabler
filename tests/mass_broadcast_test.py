@@ -13,6 +13,7 @@ from timetabler.application.services.audience import (
     MODE_ALL,
     MODE_COURSES,
     MODE_GROUPS,
+    MODE_MIN_GROUPS,
     MODE_SPECIALTIES,
     Audience,
     AudienceService,
@@ -41,10 +42,10 @@ GROUPS = [
 ]
 
 
-def _user(uid, groups, banned=False) -> User:
+def _user(uid, groups, banned=False, main=None) -> User:
     return User(
         user_id=uid, username=None, is_banned=banned, notifications_enabled=True,
-        groups=list(groups), created_at=NOW,
+        groups=list(groups), created_at=NOW, main_group=main,
     )
 
 
@@ -123,6 +124,29 @@ def test_options_per_mode():
         ("1 курс", "1"), ("2 курс", "2"), ("3 курс", "3"),
     ]
     assert asyncio.run(svc.options(MODE_SPECIALTIES))[0] == ("БУАиК", "1")
+
+
+def test_min_groups_counts_watched_plus_main():
+    a = _resolve(mode=MODE_MIN_GROUPS, values=["1"])
+    # u5: 2 группы > 1; остальные: 0-1
+    assert a.user_ids == [5]
+    assert a.chat_ids == []
+
+    a = _resolve(mode=MODE_MIN_GROUPS, values=["0"])
+    # все не-баненные с хотя бы одной подпиской
+    assert a.user_ids == [1, 2, 5]
+    assert a.chat_ids == [-1, -2]
+
+
+def test_min_groups_main_group_counts_as_subscription():
+    class UsersDAO(_UsersDAO):
+        async def get_all(self):
+            return [_user(1, [], main=2124), _user(2, ["1124"], main=2126)]
+
+    svc = AudienceService(UsersDAO(), _ChatsDAO(), _GroupsDAO())
+    a = asyncio.run(svc.resolve(AudienceSpec(mode=MODE_MIN_GROUPS, values=["1"])))
+    # u1: 0+main=1 не проходит; u2: 1+main=2 проходит
+    assert a.user_ids == [2]
 
 
 class _Sender:

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 
 from timetabler.domain.groups import course_of, specialty_code, specialty_labels
-from timetabler.domain.schemas import StudyGroup
+from timetabler.domain.schemas import StudyGroup, User
 from timetabler.infrastructure.database.dao import (
     GroupChatsDAO,
     StudyGroupsDAO,
@@ -12,6 +12,7 @@ MODE_ALL = "all"
 MODE_COURSES = "courses"
 MODE_SPECIALTIES = "specialties"
 MODE_GROUPS = "groups"
+MODE_MIN_GROUPS = "min_groups"
 
 
 @dataclass
@@ -63,10 +64,25 @@ class AudienceService:
             return {g.group_id for g in groups if specialty_code(g) in wanted}
         return {g.group_id for g in groups if str(g.group_id) in wanted}
 
+    @staticmethod
+    def _subscription_count(user: User) -> int:
+        return len(user.groups) + (user.main_group is not None)
+
     async def resolve(self, spec: AudienceSpec) -> Audience:
-        targets = self.target_groups(spec, await self.study_groups_dao.get_all())
         users = [u for u in await self.users_dao.get_all() if not u.is_banned]
         audience = Audience()
+        if spec.mode == MODE_MIN_GROUPS:
+            n = int(spec.values[0]) if spec.values else 0
+            audience.user_ids = [
+                u.user_id for u in users if self._subscription_count(u) > n
+            ]
+            if spec.include_chats:
+                audience.chat_ids = [
+                    c.chat_id for c in await self.group_chats_dao.get_active()
+                    if len(c.study_groups) > n
+                ]
+            return audience
+        targets = self.target_groups(spec, await self.study_groups_dao.get_all())
         if targets is None:
             audience.user_ids = [u.user_id for u in users]
         else:

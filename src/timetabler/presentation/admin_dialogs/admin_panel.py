@@ -75,6 +75,7 @@ class AdminPanelSG(StatesGroup):
     channel_detail = State()
     bc_menu = State()
     bc_pick = State()
+    bc_min_input = State()
     bc_compose = State()
     bc_confirm = State()
     bc_schedule = State()

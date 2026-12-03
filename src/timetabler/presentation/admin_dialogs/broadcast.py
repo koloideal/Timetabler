@@ -11,6 +11,7 @@ from aiogram_dialog.widgets.kbd import (
     Button,
     ManagedMultiselect,
     Multiselect,
+    Row,
     ScrollingGroup,
     SwitchTo,
 )
@@ -22,6 +23,7 @@ from timetabler.application.services.audience import (
     MODE_ALL,
     MODE_COURSES,
     MODE_GROUPS,
+    MODE_MIN_GROUPS,
     MODE_SPECIALTIES,
     Audience,
     AudienceService,
@@ -39,6 +41,7 @@ _MODE_TITLES = {
     MODE_COURSES: "📚 По курсам",
     MODE_SPECIALTIES: "🎓 По специальностям",
     MODE_GROUPS: "👥 По группам",
+    MODE_MIN_GROUPS: "🔢 Больше N групп",
 }
 _PICK_HINTS = {
     MODE_COURSES: "Выберите курсы:",
@@ -60,6 +63,9 @@ async def _label(spec: AudienceSpec, audience_service: AudienceService) -> str:
     chats = "с чатами" if spec.include_chats else "без чатов"
     if spec.mode == MODE_ALL:
         return f"все ({chats})"
+    if spec.mode == MODE_MIN_GROUPS:
+        n = spec.values[0] if spec.values else "?"
+        return f"больше {n} групп в подписках ({chats})"
     names = dict((v, n) for n, v in await audience_service.options(spec.mode))
     picked = ", ".join(
         v if spec.mode == MODE_GROUPS else names.get(v, v) for v in spec.values
@@ -105,6 +111,9 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
             manager.dialog_data["bc_values"] = []
             if mode == MODE_ALL:
                 await manager.switch_to(sg.bc_compose)
+                return
+            if mode == MODE_MIN_GROUPS:
+                await manager.switch_to(sg.bc_min_input)
                 return
             await cast(ManagedMultiselect, manager.find("bc_pick_ms")).reset_checked()
             await manager.switch_to(sg.bc_pick)
@@ -156,6 +165,18 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
             await call.answer("❌ Выберите хотя бы один пункт", show_alert=True)
             return
         manager.dialog_data["bc_values"] = checked
+        await manager.switch_to(sg.bc_compose)
+
+    async def on_min_groups_input(
+        message: Message,
+        widget: MessageInput,
+        manager: DialogManager,
+    ) -> None:
+        text = (message.text or "").strip()
+        if not text.isdigit():
+            await message.answer("❌ Введите целое число, например 3")
+            return
+        manager.dialog_data["bc_values"] = [text]
         await manager.switch_to(sg.bc_compose)
 
     @inject
@@ -320,10 +341,15 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
                 "Выберите аудиторию — бот скопирует ваше сообщение "
                 "(любого типа) в личку и групповые чаты. Каналы не затрагиваются."
             ),
-            Button(Const(_MODE_TITLES[MODE_ALL]), id="bc_all", on_click=mode_handler(MODE_ALL)),
-            Button(Const(_MODE_TITLES[MODE_COURSES]), id="bc_courses", on_click=mode_handler(MODE_COURSES)),
-            Button(Const(_MODE_TITLES[MODE_SPECIALTIES]), id="bc_specs", on_click=mode_handler(MODE_SPECIALTIES)),
-            Button(Const(_MODE_TITLES[MODE_GROUPS]), id="bc_groups", on_click=mode_handler(MODE_GROUPS)),
+            Row(
+                Button(Const(_MODE_TITLES[MODE_ALL]), id="bc_all", on_click=mode_handler(MODE_ALL)),
+                Button(Const(_MODE_TITLES[MODE_COURSES]), id="bc_courses", on_click=mode_handler(MODE_COURSES)),
+            ),
+            Row(
+                Button(Const(_MODE_TITLES[MODE_SPECIALTIES]), id="bc_specs", on_click=mode_handler(MODE_SPECIALTIES)),
+                Button(Const(_MODE_TITLES[MODE_GROUPS]), id="bc_groups", on_click=mode_handler(MODE_GROUPS)),
+            ),
+            Button(Const(_MODE_TITLES[MODE_MIN_GROUPS]), id="bc_min", on_click=mode_handler(MODE_MIN_GROUPS)),
             Button(Format("{chats_btn}"), id="bc_chats", on_click=on_toggle_chats),
             Button(Format("{job_btn}"), id="bc_job", on_click=on_status_open, when=F["has_job"]),
             SwitchTo(Const("◀️ Назад"), id="bc_back_main", state=sg.main),
@@ -367,6 +393,18 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
             SwitchTo(Const("◀️ Назад"), id="bc_pick_back", state=sg.bc_menu),
             state=sg.bc_pick,
             getter=get_pick_data,
+        ),
+        Window(
+            Const(
+                "<b>📣 Рассылка · больше N групп</b>\n\n"
+                "💬 <b>Введите число N</b> — сообщение уйдёт юзерам, у которых "
+                "в подписках больше N групп (своя группа тоже считается). "
+                "Групповые чаты — с больше чем N группами в настройках.\n\n"
+                "<i>Например: 2 — всем, у кого 3+ группы в подписках.</i>"
+            ),
+            MessageInput(on_min_groups_input, content_types=["text"]),
+            SwitchTo(Const("◀️ Назад"), id="bc_min_back", state=sg.bc_menu),
+            state=sg.bc_min_input,
         ),
         Window(
             Format(
