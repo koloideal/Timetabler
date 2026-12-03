@@ -9,9 +9,9 @@ from aiogram.types import (
     BotCommandScopeDefault,
     InlineKeyboardMarkup,
     InputRichBlockUnion,
+    InputRichMessage,
     Message,
     ReplyParameters,
-    InputRichMessage,
 )
 
 from timetabler.application.ports import CreatorNotifier

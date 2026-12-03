@@ -1,12 +1,12 @@
-from types import MappingProxyType
 import re
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
+from types import MappingProxyType
+from typing import Any, Protocol, cast
 from zoneinfo import ZoneInfo
-from typing import Protocol, cast
-
-from collections.abc import Callable, Coroutine
 
 from aiogram import F
+from aiogram.fsm.state import State
 from aiogram.types import CallbackQuery, Message
 from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.input import MessageInput
@@ -19,7 +19,6 @@ from aiogram_dialog.widgets.kbd import (
     SwitchTo,
 )
 from aiogram_dialog.widgets.text import Const, Format
-from aiogram.fsm.state import State
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -121,7 +120,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
     def mode_handler(
         mode: str,
     ) -> Callable[
-        [CallbackQuery, Button, DialogManager], Coroutine[object, object, None]
+        [CallbackQuery, Button, DialogManager], Awaitable[None]
     ]:
         async def handler(
             call: CallbackQuery, button: Button, manager: DialogManager
@@ -149,8 +148,8 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
     async def get_menu_data(
         dialog_manager: DialogManager,
         mass_service: FromDishka[MassBroadcastService],
-        **kwargs: object,
-    ) -> dict[str, object]:
+        **kwargs: Any,
+    ) -> dict[str, Any]:
         include = bool(dialog_manager.dialog_data.get("bc_chats", True))
         job = mass_service.latest()
         return {
@@ -165,8 +164,8 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
     async def get_pick_data(
         dialog_manager: DialogManager,
         audience_service: FromDishka[AudienceService],
-        **kwargs: object,
-    ) -> dict[str, object]:
+        **kwargs: Any,
+    ) -> dict[str, Any]:
         mode = dialog_manager.dialog_data.get("bc_mode", MODE_GROUPS)
         options = await audience_service.options(mode)
         return {
@@ -203,8 +202,8 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
     async def get_audience_data(
         dialog_manager: DialogManager,
         audience_service: FromDishka[AudienceService],
-        **kwargs: object,
-    ) -> dict[str, object]:
+        **kwargs: Any,
+    ) -> dict[str, Any]:
         spec = _spec(dialog_manager)
         audience = await audience_service.resolve(spec)
         return {
@@ -321,8 +320,8 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
     async def get_status_data(
         dialog_manager: DialogManager,
         mass_service: FromDishka[MassBroadcastService],
-        **kwargs: object,
-    ) -> dict[str, object]:
+        **kwargs: Any,
+    ) -> dict[str, Any]:
         job_id = dialog_manager.dialog_data.get("bc_job_id")
         job = mass_service.get(job_id) if job_id else None
         job = job or mass_service.latest()

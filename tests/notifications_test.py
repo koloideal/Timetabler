@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from typing import Any
 
 from timetabler.domain.schemas import DiffLine, PublishReport, Revision
 from timetabler.infrastructure.config.app import AppConfig
@@ -13,7 +14,7 @@ def _report(kind="edit", **kw) -> PublishReport:
         parent_revision_id=None, status="approved", stable_polls=0,
         detected_at=datetime.now(timezone.utc), settled_at=None, published_at=None,
     )
-    base = dict(
+    base: dict[str, Any] = dict(
         revision=rev, seconds=1.5, age_seconds=42, channels=(1, 0), chats=(1, 0),
         users=(8, 1),
     )

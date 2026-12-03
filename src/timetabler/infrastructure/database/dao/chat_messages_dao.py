@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import cast
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -45,7 +44,8 @@ class ChatMessagesDAO:
             )
             .on_conflict_do_nothing(constraint="uq_chat_messages_chat_msg")
         )
-        result = cast(CursorResult[object], await self.session.execute(stmt))
+        result = await self.session.execute(stmt)
+        assert isinstance(result, CursorResult)
         return result.rowcount > 0
 
     async def get_page(

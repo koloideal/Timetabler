@@ -3,6 +3,7 @@ import os
 import sys
 from collections.abc import Awaitable, Callable
 from logging import Logger, getLogger
+from typing import Any
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -13,6 +14,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram_dialog import setup_dialogs
 from dishka import make_async_container
 from dishka.integrations.aiogram import setup_dishka
+from sqlalchemy.exc import SQLAlchemyError
 
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.mass_broadcast import MassBroadcastService
@@ -28,6 +30,7 @@ from timetabler.infrastructure.ioc import (
     SheetsProvider,
 )
 from timetabler.infrastructure.logging.logger import setup_logging
+from timetabler.presentation.middlewares.activity_stats import ActivityStatsMiddleware
 from timetabler.presentation.middlewares.chat_log import ChatLogMiddleware
 from timetabler.presentation.middlewares.check_ban import CheckBanMiddleware
 from timetabler.presentation.middlewares.reject_not_creator import RejectNotCreatorMiddleware
@@ -43,7 +46,7 @@ class KeepaliveAiohttpSession(AiohttpSession):
 async def _startup_call(
     logger: Logger,
     label: str,
-    call: Callable[[], Awaitable[object]],
+    call: Callable[[], Awaitable[Any]],
     attempts: int = 6,
     delay: float = 2.0,
 ) -> None:
@@ -134,6 +137,8 @@ async def main() -> None:
     dp.update.middleware(CheckBanMiddleware())
     dp.update.middleware(SerializeUserMiddleware())
     dp.message.outer_middleware(ChatLogMiddleware())
+    dp.message.outer_middleware(ActivityStatsMiddleware())
+    dp.callback_query.outer_middleware(ActivityStatsMiddleware())
 
     setup_dialogs(dp)
     setup_dishka(router=dp, container=container, auto_inject=True)
@@ -144,12 +149,12 @@ async def main() -> None:
         group_chat_service = await nested_container.get(GroupChatService)
         try:
             await _prune_dead_chats(bot, group_chat_service, logger)
-        except Exception:
+        except (TelegramAPIError, SQLAlchemyError):
             logger.exception("Dead chats prune failed — continuing startup")
         mass_service = await nested_container.get(MassBroadcastService)
         try:
             await mass_service.restore()
-        except Exception:
+        except (SQLAlchemyError, OSError):
             logger.exception("Scheduled broadcasts restore failed — continuing startup")
 
     await _startup_call(

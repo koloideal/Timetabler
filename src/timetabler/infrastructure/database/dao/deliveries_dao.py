@@ -1,5 +1,4 @@
 from datetime import date, datetime
-from typing import cast
 
 from sqlalchemy import delete, desc, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -64,7 +63,8 @@ class DeliveriesDAO:
             )
             .values(status="pending", error=None)
         )
-        result = cast(CursorResult[object], await self.session.execute(stmt))
+        result = await self.session.execute(stmt)
+        assert isinstance(result, CursorResult)
         await self.session.flush()
         return result.rowcount or 0
 
@@ -73,7 +73,8 @@ class DeliveriesDAO:
             OrmDelivery.sent_at.isnot(None),
             OrmDelivery.sent_at < cutoff,
         )
-        result = cast(CursorResult[object], await self.session.execute(stmt))
+        result = await self.session.execute(stmt)
+        assert isinstance(result, CursorResult)
         await self.session.flush()
         return result.rowcount or 0
 
@@ -118,12 +119,9 @@ class DeliveriesDAO:
         return self._map_failed(row) if row else None
 
     async def delete(self, delivery_id: int) -> bool:
-        result = cast(
-            CursorResult[object],
-            await self.session.execute(
-                delete(OrmDelivery).where(OrmDelivery.id == delivery_id)
-            ),
-        )
+        stmt = delete(OrmDelivery).where(OrmDelivery.id == delivery_id)
+        result = await self.session.execute(stmt)
+        assert isinstance(result, CursorResult)
         await self.session.flush()
         return bool(result.rowcount)
 

@@ -1,6 +1,6 @@
-from timetabler.domain.schemas import SheetSource
 from datetime import date
 
+from timetabler.domain.schemas import SheetSource
 from timetabler.infrastructure.database.dao import SheetSourcesDAO
 from timetabler.infrastructure.sheets import GoogleSheetsClient
 

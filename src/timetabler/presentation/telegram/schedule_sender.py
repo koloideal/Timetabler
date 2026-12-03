@@ -22,6 +22,7 @@ from aiogram.types import (
 )
 
 from timetabler.application.ports import ChatDelivery, ScheduleSender
+from timetabler.domain.browse import lessons_for_teacher
 from timetabler.domain.schemas import DaySchedule, DiffLine
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.presentation.messages import (
@@ -30,8 +31,6 @@ from timetabler.presentation.messages import (
     group_content,
     note_blocks,
 )
-from timetabler.domain.browse import lessons_for_teacher
-
 
 T = TypeVar("T")
 

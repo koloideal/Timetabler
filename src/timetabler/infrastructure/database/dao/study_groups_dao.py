@@ -1,4 +1,3 @@
-from typing import cast
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -52,7 +51,8 @@ class StudyGroupsDAO:
 
     async def remove(self, group_id: int) -> bool:
         stmt = delete(OrmStudyGroup).where(OrmStudyGroup.group_id == group_id)
-        result = cast(CursorResult[object], await self.session.execute(stmt))
+        result = await self.session.execute(stmt)
+        assert isinstance(result, CursorResult)
         return result.rowcount > 0
 
     @staticmethod

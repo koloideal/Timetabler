@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Hashable, Iterable
 
 from timetabler.domain.schemas import DaySchedule, ResolvedLesson
 
@@ -43,7 +43,7 @@ def day_audiences(day: DaySchedule) -> list[str]:
 
 def _uniq_sorted(lessons: Iterable[ResolvedLesson]) -> list[ResolvedLesson]:
     out: list[ResolvedLesson] = []
-    seen: set[tuple[object, ...]] = set()
+    seen: set[tuple[Hashable, ...]] = set()
     for l in sorted(
         lessons,
         key=lambda l: (l.start is None, l.start or 0, l.ordinal, l.group_id),

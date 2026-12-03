@@ -4,7 +4,9 @@ from datetime import date, datetime, timedelta, timezone
 from time import monotonic
 from zoneinfo import ZoneInfo
 
+from aiogram.exceptions import TelegramAPIError
 from dishka import AsyncContainer
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.exceptions import TimetableParseError
@@ -43,7 +45,7 @@ def is_night(now: datetime, start_hour: int, end_hour: int) -> bool:
 class SheetsPoller:
     def __init__(self, container: AsyncContainer) -> None:
         self.container = container
-        self._errors: dict[object, str] = {}
+        self._errors: dict[date, str] = {}
         self._logger = logging.getLogger(__name__)
         self._events = logging.getLogger("events")
         self._last_lookahead = -float("inf")
@@ -57,8 +59,19 @@ class SheetsPoller:
         while True:
             try:
                 delay = await self.poll_once()
-            except Exception as e:
+            except (
+                SheetAccessError,
+                TimetableParseError,
+                SQLAlchemyError,
+                TelegramAPIError,
+                OSError,
+            ) as e:
                 self._logger.exception("Sheets poll cycle failed")
+                await self._notify(
+                    "Сбой цикла опроса", f"{type(e).__name__}: {e}"
+                )
+            except Exception as e:
+                self._logger.exception("Sheets poll cycle crashed unexpectedly")
                 await self._notify(
                     "Сбой цикла опроса", f"{type(e).__name__}: {e}"
                 )
@@ -125,7 +138,7 @@ class SheetsPoller:
             poller_cfg = app_config.poller
             try:
                 await self._janitor(scope, today, poller_cfg)
-            except Exception:
+            except SQLAlchemyError:
                 self._logger.exception("Janitor cleanup failed")
             await settings_service.set(
                 poller_cfg.heartbeat_key,
@@ -170,7 +183,7 @@ class SheetsPoller:
             async with self.container() as scope:
                 settings_service: SettingsService = await scope.get(SettingsService)
                 raw = await settings_service.get(cfg.heartbeat_key)
-        except Exception:
+        except (SQLAlchemyError, OSError):
             self._logger.exception("Heartbeat read failed")
             return
         if not raw:
@@ -190,7 +203,7 @@ class SheetsPoller:
             f"Последний успешный цикл {int(age // 60)} мин назад — проверь сервис",
         )
 
-    async def _log_error_once(self, key: object, message: str, title: str) -> None:
+    async def _log_error_once(self, key: date, message: str, title: str) -> None:
         if self._errors.get(key) != message:
             self._errors[key] = message
             self._logger.error("Sheets poll failed (%s): %s", key, message)
@@ -201,10 +214,10 @@ class SheetsPoller:
         try:
             notifier = await self.container.get(CreatorNotifier)
             await notifier.notify_error(title, details)
-        except Exception:
+        except TelegramAPIError:
             self._logger.exception("Cannot send error notice to creator")
 
-    def _clear_error(self, key: object) -> None:
+    def _clear_error(self, key: date) -> None:
         if key in self._errors:
             del self._errors[key]
             self._logger.info("Sheets poll recovered (%s)", key)

@@ -1,4 +1,4 @@
-from typing import cast
+from typing import Any
 
 from sqlalchemy import case, delete, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -98,10 +98,11 @@ class GroupChatsDAO:
 
     async def remove(self, chat_id: int) -> bool:
         stmt = delete(OrmGroupChat).where(OrmGroupChat.chat_id == chat_id)
-        result = cast(CursorResult[object], await self.session.execute(stmt))
+        result = await self.session.execute(stmt)
+        assert isinstance(result, CursorResult)
         return result.rowcount > 0
 
-    async def _update(self, chat_id: int, **values: object) -> GroupChat | None:
+    async def _update(self, chat_id: int, **values: Any) -> GroupChat | None:
         stmt = (
             update(OrmGroupChat)
             .where(OrmGroupChat.chat_id == chat_id)

@@ -1,8 +1,10 @@
 import asyncio
 from datetime import datetime, timezone
+from typing import Any
 
 from aiogram.enums import ChatType
-from aiogram.types import Chat, Message, PhotoSize, User as TgUser
+from aiogram.types import Chat, Message, PhotoSize
+from aiogram.types import User as TgUser
 
 from timetabler.application.services.chat_log import ChatLogService
 from timetabler.domain.schemas import ChatMessage
@@ -12,7 +14,7 @@ from timetabler.presentation.middlewares.chat_log import ChatLogMiddleware
 
 def _stored(mid: int, day: int = 28, kind: str = "text", text: str | None = "hi",
             from_name: str = "Иван", **kw) -> ChatMessage:
-    fields = dict(
+    fields: dict[str, Any] = dict(
         id=mid, chat_id=-100, message_id=mid,
         sent_at=datetime(2026, 11, day, 10, mid % 60, tzinfo=timezone.utc),
         from_user_id=42, from_name=from_name, from_username="ivan",
@@ -25,7 +27,8 @@ def _stored(mid: int, day: int = 28, kind: str = "text", text: str | None = "hi"
 class _DAO:
     def __init__(self, n: int):
         self.n = n
-        self.last_offset = self.last_limit = None
+        self.last_offset: int | None = None
+        self.last_limit: int | None = None
 
     async def count(self, chat_id: int) -> int:
         return self.n

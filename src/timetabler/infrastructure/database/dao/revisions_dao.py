@@ -1,6 +1,6 @@
 from dataclasses import asdict
 from datetime import date, datetime
-from typing import cast
+from typing import Any
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
@@ -29,14 +29,12 @@ def _serialize_diff(diff: dict[int, list[DiffLine]]) -> dict[str, list[dict[str,
 
 
 def _deserialize_diff(raw: dict[str, list[dict[str, str | None]]]) -> dict[int, list[DiffLine]]:
-    def to_line(item: object) -> DiffLine:
-        if isinstance(item, dict):
-            return DiffLine(
-                pos=str(item.get("pos", "—")),
-                old=item.get("old"),
-                new=item.get("new"),
-            )
-        return DiffLine("—", None, str(item))
+    def to_line(item: dict[str, str | None]) -> DiffLine:
+        return DiffLine(
+            pos=str(item.get("pos", "—")),
+            old=item.get("old"),
+            new=item.get("new"),
+        )
 
     return {
         int(g): [to_line(item) for item in lines] for g, lines in raw.items()
@@ -44,8 +42,11 @@ def _deserialize_diff(raw: dict[str, list[dict[str, str | None]]]) -> dict[int, 
 
 
 class RevisionsDAO:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self, session: AsyncSession, known_teachers: KnownTeachersDAO
+    ) -> None:
         self.session = session
+        self._known_teachers = known_teachers
 
     async def get_by_id(self, revision_id: int) -> Revision | None:
         query = select(OrmRevision).where(OrmRevision.id == revision_id)
@@ -271,7 +272,7 @@ class RevisionsDAO:
 
         return self._map_to_domain(orm_rev)
 
-    async def update_fields(self, revision_id: int, **values: object) -> Revision | None:
+    async def update_fields(self, revision_id: int, **values: Any) -> Revision | None:
         stmt = (
             update(OrmRevision)
             .where(OrmRevision.id == revision_id)
@@ -337,16 +338,30 @@ class RevisionsDAO:
 
     async def remove(self, revision_id: int) -> bool:
         stmt = delete(OrmRevision).where(OrmRevision.id == revision_id)
-        result = cast(CursorResult[object], await self.session.execute(stmt))
+        result = await self.session.execute(stmt)
+        assert isinstance(result, CursorResult)
         return result.rowcount > 0
 
     async def _touch_teachers(self, entries: list[TimetableEntry] | list[ResolvedLesson]) -> None:
-        await KnownTeachersDAO(self.session).touch(
+        await self._known_teachers.touch(
             e.teacher for e in entries if e.teacher is not None
         )
 
     def _insert_entries(self, revision_id: int, entries: list[TimetableEntry] | list[ResolvedLesson]) -> None:
         for entry in entries:
+            if isinstance(entry, ResolvedLesson):
+                fields = {
+                    "starts_at": entry.source_time, "ordinal": entry.ordinal,
+                    "slot": entry.slot, "half": entry.half,
+                    "start_sec": entry.start, "end_sec": entry.end,
+                    "kind": entry.kind, "flags": sorted(entry.flags),
+                }
+            else:
+                fields = {
+                    "starts_at": entry.starts_at, "ordinal": None,
+                    "slot": None, "half": None, "start_sec": None,
+                    "end_sec": None, "kind": None, "flags": [],
+                }
             self.session.add(
                 OrmEntry(
                     revision_id=revision_id,
@@ -355,15 +370,8 @@ class RevisionsDAO:
                     subject=entry.subject,
                     teacher=entry.teacher,
                     audience=entry.audience,
-                    starts_at=getattr(entry, "source_time", getattr(entry, "starts_at", None)),
                     subgroup=entry.subgroup,
-                    ordinal=getattr(entry, "ordinal", None),
-                    slot=getattr(entry, "slot", None),
-                    half=getattr(entry, "half", None),
-                    start_sec=getattr(entry, "start", None),
-                    end_sec=getattr(entry, "end", None),
-                    kind=getattr(entry, "kind", None),
-                    flags=sorted(getattr(entry, "flags", ()) or ()),
+                    **fields,
                 )
             )
 

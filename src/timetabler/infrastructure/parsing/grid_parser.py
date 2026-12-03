@@ -3,6 +3,7 @@ import re
 from datetime import date, datetime, time
 
 from timetabler.application.exceptions import TimetableParseError
+from timetabler.application.ports.schedule_parser import CellValue
 from timetabler.domain.schemas import ParsedTimetable, TimetableEntry
 from timetabler.infrastructure.config.app import AppConfig
 
@@ -16,7 +17,7 @@ class GridScheduleParser:
         self._cyrillic_re = re.compile(config.grid.subject_cyrillic_pattern)
         self._logger = logging.getLogger(__name__)
 
-    def parse(self, values: list[list[object]], default_date: date) -> ParsedTimetable:
+    def parse(self, values: list[list[CellValue]], default_date: date) -> ParsedTimetable:
         parsed = ParsedTimetable()
         group_id: int | None = None
         seen_group = False
@@ -76,7 +77,7 @@ class GridScheduleParser:
 
         return parsed
 
-    def _text(self, raw: object) -> str | None:
+    def _text(self, raw: CellValue) -> str | None:
         if raw is None:
             return None
         if isinstance(raw, float) and raw.is_integer():
@@ -90,7 +91,7 @@ class GridScheduleParser:
             and teacher.casefold().rstrip(".") in self.config.grid.absent_teacher_values
         )
 
-    def _position(self, raw: object, row_no: int) -> int | None:
+    def _position(self, raw: CellValue, row_no: int) -> int | None:
         text = self._text(raw)
         if text is None:
             return None
@@ -99,7 +100,7 @@ class GridScheduleParser:
         except ValueError:
             raise TimetableParseError(f"Строка {row_no}: номер пары «{text}» не число")
 
-    def _starts_at(self, raw: object, row_no: int) -> time | None:
+    def _starts_at(self, raw: CellValue, row_no: int) -> time | None:
         if isinstance(raw, datetime):
             return raw.time()
         if isinstance(raw, time):
@@ -119,7 +120,7 @@ class GridScheduleParser:
 
     def _entries(
         self,
-        row: list[object],
+        row: list[CellValue],
         row_no: int,
         group_id: int,
         subject: str,

@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta
-from typing import cast
 
 from sqlalchemy import delete, desc, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -272,6 +271,20 @@ class UsersDAO:
         await self.session.execute(stmt)
         await self.session.flush()
 
+    async def bump_activity(
+        self, user_id: int, button_clicks: int = 0, start_count: int = 0
+    ) -> None:
+        stmt = (
+            update(OrmUser)
+            .where(OrmUser.user_id == user_id)
+            .values(
+                button_clicks=OrmUser.button_clicks + button_clicks,
+                start_count=OrmUser.start_count + start_count,
+            )
+        )
+        await self.session.execute(stmt)
+        await self.session.flush()
+
     async def stats(self, now: datetime, top_limit: int = 5) -> UserStats:
         day = now - timedelta(hours=24)
         week = now - timedelta(days=7)
@@ -304,6 +317,18 @@ class UsersDAO:
         )
         top_teacher_rows = (await self.session.execute(top_teachers_query)).all()
 
+        activity = (OrmUser.button_clicks + OrmUser.start_count).label("act")
+        top_active_query = (
+            select(
+                OrmUser.user_id, OrmUser.username,
+                OrmUser.button_clicks, OrmUser.start_count, activity,
+            )
+            .where(OrmUser.button_clicks + OrmUser.start_count > 0)
+            .order_by(desc("act"), OrmUser.user_id)
+            .limit(top_limit)
+        )
+        top_active_rows = (await self.session.execute(top_active_query)).all()
+
         return UserStats(
             total=row.total,
             banned=row.banned,
@@ -314,11 +339,19 @@ class UsersDAO:
             active_7d=row.active_7d,
             top_groups=[(r.grp, r.cnt) for r in top_rows],
             top_teachers=[(r.tch, r.cnt) for r in top_teacher_rows],
+            top_active=[
+                (
+                    f"@{r.username}" if r.username else f"id {r.user_id}",
+                    r.button_clicks, r.start_count,
+                )
+                for r in top_active_rows
+            ],
         )
 
     async def delete(self, user_id: int) -> bool:
         stmt = delete(OrmUser).where(OrmUser.user_id == user_id)
-        result = cast(CursorResult[object], await self.session.execute(stmt))
+        result = await self.session.execute(stmt)
+        assert isinstance(result, CursorResult)
         await self.session.flush()
         return bool(result.rowcount)
 
@@ -341,4 +374,6 @@ class UsersDAO:
             bot_blocked=orm_user.bot_blocked,
             teachers=list(orm_user.teachers),
             xlsx_recipient=orm_user.xlsx_recipient,
+            button_clicks=orm_user.button_clicks,
+            start_count=orm_user.start_count,
         )

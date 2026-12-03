@@ -1,5 +1,4 @@
 from datetime import date
-from typing import cast
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
@@ -84,7 +83,8 @@ class SentMessagesDAO:
 
     async def delete_before(self, cutoff: date) -> int:
         stmt = delete(OrmSentMessage).where(OrmSentMessage.for_date < cutoff)
-        result = cast(CursorResult[object], await self.session.execute(stmt))
+        result = await self.session.execute(stmt)
+        assert isinstance(result, CursorResult)
         await self.session.flush()
         return result.rowcount or 0
 

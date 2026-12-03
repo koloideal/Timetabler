@@ -1,11 +1,12 @@
 import logging
 from datetime import datetime
-from typing import Awaitable, Callable, TypedDict, cast
+from typing import Any, Awaitable, Callable, TypedDict
 
 from aiogram import BaseMiddleware, Bot
 from aiogram.enums.chat_type import ChatType
 from aiogram.types import Message, TelegramObject
 from dishka import AsyncContainer
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from timetabler.application.services.chat_log import ChatLogService
@@ -36,25 +37,27 @@ class ChatLogMiddleware(BaseMiddleware):
 
     async def __call__(
         self,
-        handler: Callable[[TelegramObject, dict[str, object]], Awaitable[object]],
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
         event: TelegramObject,
-        data: dict[str, object],
-    ) -> object | None:
+        data: dict[str, Any],
+    ) -> Any:
         if isinstance(event, Message):
             try:
                 await self._log(event, data)
-            except Exception:
+            except (SQLAlchemyError, OSError):
                 logging.getLogger(__name__).exception("Chat message log failed")
+            except Exception:
+                logging.getLogger(__name__).exception("Chat message log crashed")
         return await handler(event, data)
 
-    async def _log(self, message: Message, data: dict[str, object]) -> None:
+    async def _log(self, message: Message, data: dict[str, Any]) -> None:
         if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
             return
-        bot = cast(Bot | None, data.get("bot")) or message.bot
+        bot: Bot | None = data.get("bot") or message.bot
         if bot is not None and message.from_user and message.from_user.id == bot.id:
             return
 
-        container = cast(AsyncContainer, data["dishka_container"])
+        container: AsyncContainer = data["dishka_container"]
         session_maker = await container.get(async_sessionmaker[AsyncSession])
         async with session_maker() as session:
             async with session.begin():

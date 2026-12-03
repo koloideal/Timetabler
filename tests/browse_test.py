@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Any
 
 from timetabler.domain.browse import (
     day_audiences,
@@ -12,7 +13,7 @@ D = date(2026, 11, 17)
 
 
 def _lesson(**kw) -> ResolvedLesson:
-    base = dict(
+    base: dict[str, Any] = dict(
         group_id=2124, date=D, position=1, subgroup=None, ordinal=0,
         slot=1, half="full", start=32400, end=36000, kind="lesson",
         subject="ОС", teacher=None, audience=None,
@@ -112,6 +113,7 @@ def test_pe_pseudo_teacher_covers_all_pe_lessons():
 
 def test_resolve_feedback_target_from_header_text():
     from types import SimpleNamespace
+
     from timetabler.presentation.user_dialogs.menu import resolve_feedback_target
 
     header = SimpleNamespace(

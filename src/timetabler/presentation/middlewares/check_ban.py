@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from time import monotonic
-from typing import Awaitable, Callable, cast
+from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject, Update
@@ -18,10 +18,10 @@ class CheckBanMiddleware(BaseMiddleware):
 
     async def __call__(
         self,
-        handler: Callable[[TelegramObject, dict[str, object]], Awaitable[object]],
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
         event: TelegramObject,
-        data: dict[str, object],
-    ) -> object | None:
+        data: dict[str, Any],
+    ) -> Any:
         update = event
 
         if not update or not isinstance(update, Update):
@@ -41,7 +41,7 @@ class CheckBanMiddleware(BaseMiddleware):
         if cached is not None and cached[1] > monotonic():
             banned = cached[0]
         else:
-            container = cast(AsyncContainer, data["dishka_container"])
+            container: AsyncContainer = data["dishka_container"]
             session_maker = await container.get(async_sessionmaker[AsyncSession])
             async with session_maker() as session:
                 async with session.begin():

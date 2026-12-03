@@ -1,8 +1,9 @@
 import datetime as dt
 import logging
-from typing import override
+from typing import Any, override
 
 import orjson
+
 
 class MyJSONFormatter(logging.Formatter):
     BUILTIN_ATTRS = frozenset({
@@ -20,7 +21,7 @@ class MyJSONFormatter(logging.Formatter):
         message = self._prepare_log_dict(record)
         return orjson.dumps(message, default=str).decode("utf-8")
 
-    def _prepare_log_dict(self, record: logging.LogRecord) -> dict[str, object]:
+    def _prepare_log_dict(self, record: logging.LogRecord) -> dict[str, Any]:
         always_fields = {
             "message": record.getMessage(),
             "timestamp": dt.datetime.fromtimestamp(record.created, tz=dt.timezone.utc).isoformat(),

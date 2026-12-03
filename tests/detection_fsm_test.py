@@ -1,7 +1,6 @@
-from datetime import date, datetime, timezone
-
 import asyncio
-
+from datetime import date, datetime, timezone
+from typing import Any
 
 from timetabler.application.services.detection import (
     DetectionService,
@@ -52,7 +51,7 @@ def _entry(subject: str, position: int = 1) -> TimetableEntry:
 
 
 def _revision(rev_id: int, status: str, **kw) -> Revision:
-    base = dict(
+    base: dict[str, Any] = dict(
         id=rev_id,
         for_date=FOR_DATE,
         weekday=FOR_DATE.weekday(),

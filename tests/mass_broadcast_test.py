@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime, timezone
+from typing import cast
 
 from aiogram.exceptions import (
     TelegramBadRequest,
@@ -23,6 +24,7 @@ from timetabler.application.services.mass_broadcast import MassBroadcastService
 from timetabler.domain.groups import course_of, specialty_labels
 from timetabler.domain.schemas import GroupChat, StudyGroup, User
 from timetabler.infrastructure.config.app import MassBroadcastConfig
+from timetabler.infrastructure.database.dao import GroupChatsDAO, StudyGroupsDAO, UsersDAO
 from timetabler.presentation.admin_dialogs import build_admin_panel_dialog
 from timetabler.presentation.telegram.mass_sender import TelegramMassSender
 
@@ -76,7 +78,11 @@ class _GroupsDAO:
 
 
 def _audience() -> AudienceService:
-    return AudienceService(_UsersDAO(), _ChatsDAO(), _GroupsDAO())
+    return AudienceService(
+        cast(UsersDAO, _UsersDAO()),
+        cast(GroupChatsDAO, _ChatsDAO()),
+        cast(StudyGroupsDAO, _GroupsDAO()),
+    )
 
 
 def _resolve(**kw) -> Audience:

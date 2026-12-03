@@ -1,23 +1,26 @@
 import asyncio
 import logging
 import traceback
+from collections.abc import Hashable
 from datetime import date, datetime, timezone
 from time import monotonic
 from zoneinfo import ZoneInfo
 
+from aiogram.exceptions import TelegramAPIError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
-from timetabler.domain.browse import lesson_teacher, lessons_for_teacher
 from timetabler.application.services.lesson_timing import LessonTimingResolver
 from timetabler.application.services.sheets import SheetsService
+from timetabler.domain.browse import lesson_teacher, lessons_for_teacher
 from timetabler.domain.schemas import (
     DaySchedule,
     GroupChat,
     ParsedTimetable,
     PublishReport,
-    Revision,
     ResolvedLesson,
+    Revision,
     TimetableEntry,
     User,
 )
@@ -26,6 +29,7 @@ from timetabler.infrastructure.database.dao import (
     ChannelsDAO,
     DeliveriesDAO,
     GroupChatsDAO,
+    KnownTeachersDAO,
     RevisionsDAO,
     SentMessagesDAO,
     SheetSourcesDAO,
@@ -53,6 +57,7 @@ class BroadcastService:
         timing: LessonTimingResolver,
         creator_id: int,
         sheets_client: GoogleSheetsClient | None = None,
+        sheets_service: SheetsService | None = None,
     ) -> None:
         self.sender = sender
         self.session = session
@@ -69,6 +74,7 @@ class BroadcastService:
         self.timing = timing
         self.creator_id = creator_id
         self.sheets_client = sheets_client
+        self.sheets_service = sheets_service
         self._logger = logging.getLogger(__name__)
         self._events = logging.getLogger("events")
 
@@ -181,10 +187,14 @@ class BroadcastService:
         return BroadcastService(
             self.sender, session, self.session_maker,
             UsersDAO(session), GroupChatsDAO(session), ChannelsDAO(session),
-            StudyGroupsDAO(session), RevisionsDAO(session),
+            StudyGroupsDAO(session),
+            RevisionsDAO(session, KnownTeachersDAO(session)),
             SentMessagesDAO(session), DeliveriesDAO(session),
             self.notifier, self.config, self.timing, self.creator_id,
             self.sheets_client,
+            SheetsService(SheetSourcesDAO(session), self.sheets_client)
+            if self.sheets_client
+            else None,
         )
 
     @staticmethod
@@ -195,7 +205,7 @@ class BroadcastService:
         return changed
 
     @staticmethod
-    def _teacher_keys(day: DaySchedule, teacher: str) -> frozenset[tuple[object, ...]]:
+    def _teacher_keys(day: DaySchedule, teacher: str) -> frozenset[tuple[Hashable, ...]]:
         return frozenset(
             (l.group_id, l.position, l.subgroup, l.subject, l.audience, l.start, l.end)
             for l in lessons_for_teacher(day, teacher)
@@ -301,6 +311,12 @@ class BroadcastService:
                     ok, error = await self._publish_dm(
                         delivery.chat_id, revision, day, changed, label, changed_teachers
                     )
+            except TelegramAPIError as e:
+                self._logger.exception(
+                    "Delivery %s (%s to %s) failed on Telegram API",
+                    delivery.id, delivery.kind, delivery.chat_id,
+                )
+                ok, error = False, f"{type(e).__name__}: {e}"
             except Exception as e:
                 self._logger.exception(
                     "Delivery %s (%s to %s) crashed",
@@ -343,25 +359,22 @@ class BroadcastService:
                     users=(stats["dm"][0], stats["dm"][1]),
                 )
             )
-        except Exception:
+        except TelegramAPIError:
             self._logger.exception("Cannot send revision report to creator")
 
         try:
             await self._send_xlsx_recipients(revision)
-        except Exception:
+        except (TelegramAPIError, SQLAlchemyError, OSError):
             self._logger.exception("Cannot send schedule xlsx to recipients")
 
     async def _send_xlsx_recipients(self, revision: Revision) -> None:
-        if self.sheets_client is None:
+        if self.sheets_service is None:
             return
         recipients = await self.users_dao.get_xlsx_recipients()
         if not recipients:
             return
-        service = SheetsService(
-            SheetSourcesDAO(self.session), self.sheets_client
-        )
         try:
-            content = await service.export_xlsx(revision.for_date)
+            content = await self.sheets_service.export_xlsx(revision.for_date)
         except SheetAccessError as e:
             await self.notifier.notify_error(
                 "📊 XLSX-рассылка", f"не удалось экспортировать таблицу: {e}"

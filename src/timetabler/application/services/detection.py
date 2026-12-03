@@ -3,13 +3,15 @@ import html
 import logging
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
 import orjson
+from aiogram.exceptions import TelegramAPIError
 
 from timetabler.application.ports import CreatorNotifier, ScheduleParser
+from timetabler.application.ports.schedule_parser import CellValue
 from timetabler.application.services.lesson_timing import LessonTimingResolver, format_range
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.settings import SettingsService
@@ -28,12 +30,12 @@ _DiffEntry = TimetableEntry | ResolvedLesson
 _SrcKey = tuple[str | None, str | None, str | None, str | None]
 
 
-def _normalize_cell(value: object) -> str:
+def _normalize_cell(value: CellValue) -> str:
     text = re.sub(r"\s+", " ", str(value).strip())
     return re.sub(r"^(-?\d+)\.0+$", r"\1", text)
 
 
-def _normalize_grid(values: list[list[object]]) -> list[list[str]]:
+def _normalize_grid(values: list[list[CellValue]]) -> list[list[str]]:
     rows = []
     for row in values:
         cells = [_normalize_cell(c) for c in row]
@@ -44,16 +46,20 @@ def _normalize_grid(values: list[list[object]]) -> list[list[str]]:
     return rows
 
 
-def _grid_hash(values: list[list[object]]) -> str:
+def _grid_hash(values: list[list[CellValue]]) -> str:
     return hashlib.sha256(orjson.dumps(_normalize_grid(values))).hexdigest()
 
 
-def _group_hash(entries: list[TimetableEntry]) -> str:
+def _group_hash(entries: Sequence[TimetableEntry | ResolvedLesson]) -> str:
+    def cols(e: TimetableEntry | ResolvedLesson) -> list[CellValue]:
+        if isinstance(e, ResolvedLesson):
+            return [e.ordinal, e.position, e.subgroup, e.slot, e.half,
+                    e.start, e.end, e.subject, e.teacher, e.audience]
+        return [None, e.position, e.subgroup, None, None, None, None,
+                e.subject, e.teacher, e.audience]
+
     rows = [
-        [getattr(e, "ordinal", None), e.position, e.subgroup,
-         getattr(e, "slot", None), getattr(e, "half", None),
-         getattr(e, "start", None), getattr(e, "end", None),
-         e.subject, e.teacher, e.audience]
+        cols(e)
         for e in sorted(
             entries, key=lambda e: (e.position is None, e.position or 0, e.subgroup or 0)
         )
@@ -95,8 +101,8 @@ def _widened_range(a1_range: str, cell: str) -> str:
 
 
 def _cell_in_grid(
-    values: list[list[object]], a1_range: str, cell: str
-) -> object | None:
+    values: list[list[CellValue]], a1_range: str, cell: str
+) -> CellValue | None:
     bounds = re.fullmatch(r"([A-Za-z]+\d+):([A-Za-z]+\d+)", a1_range)
     if not bounds:
         return None
@@ -127,15 +133,13 @@ def parse_header_date(marker: str, formats: tuple[str, ...]) -> date | None:
     return None
 
 
-def _clean(value: object) -> str | None:
+def _clean(value: CellValue) -> str | None:
     text = " ".join(str(value).split()) if value is not None else ""
     return text or None
 
 
 def _src(entry: _DiffEntry) -> _SrcKey:
-    raw = getattr(entry, "source_time", None)
-    if raw is None:
-        raw = getattr(entry, "starts_at", None)
+    raw = entry.source_time if isinstance(entry, ResolvedLesson) else entry.starts_at
     return (
         _clean(entry.subject),
         _clean(entry.teacher),
@@ -269,7 +273,7 @@ def _row_lines(old_rows: list[_Row], new_rows: list[_Row]) -> list[DiffLine]:
     return lines
 
 
-def _fmt_change_val(label: str, value: object) -> str:
+def _fmt_change_val(label: str, value: CellValue) -> str:
     if value is None:
         return "—"
     return f"ауд. {value}" if label == "ауд." else str(value)
@@ -287,9 +291,8 @@ def _lesson_desc(e: _DiffEntry) -> str:
         parts.append(e.teacher)
     if e.audience:
         parts.append(f"ауд. {e.audience}")
-    start = getattr(e, "start", None)
-    if start is not None:
-        parts.append(format_range(start, getattr(e, "end", None)))
+    if isinstance(e, ResolvedLesson) and e.start is not None:
+        parts.append(format_range(e.start, e.end))
     return " · ".join(parts)
 
 
@@ -326,10 +329,10 @@ class DetectionService:
         self._logger = logging.getLogger(__name__)
         self._events = logging.getLogger("events")
         self._insane_hashes: set[str] = set()
-        self._reported: set[tuple[object, ...]] = set()
+        self._reported: set[tuple[Hashable, ...]] = set()
 
     async def _report_once(
-        self, key: tuple[object, ...], title: str, details: str = ""
+        self, key: tuple[Hashable, ...], title: str, details: str = ""
     ) -> None:
         if key in self._reported:
             return
@@ -338,7 +341,7 @@ class DetectionService:
         self._reported.add(key)
         try:
             await self.notifier.notify_error(title, details)
-        except Exception:
+        except TelegramAPIError:
             self._logger.exception("Cannot send error notice to creator")
 
     async def poll_day(self, for_date: date) -> Revision | None:
@@ -571,7 +574,7 @@ class DetectionService:
                     marker=html.escape(marker or "пусто"),
                 )
             )
-        except Exception:
+        except TelegramAPIError:
             self._logger.exception("Cannot send hidden notice to creator")
 
     def _settle_elapsed(self, revision: Revision) -> bool:
@@ -649,7 +652,7 @@ class DetectionService:
         return {g: _group_hash(entries) for g, entries in by_group.items()}
 
     async def _read_marker(self, spreadsheet_id: str, date_cell: str) -> str:
-        values: list[list[object]] = await self.sheets_client.read_values(
+        values: list[list[CellValue]] = await self.sheets_client.read_values(
             spreadsheet_id, date_cell
         )
         if not values or not values[0]:

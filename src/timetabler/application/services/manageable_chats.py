@@ -3,6 +3,7 @@ from typing import Final
 
 from aiogram import Bot
 from aiogram.enums import ChatMemberStatus
+from aiogram.exceptions import TelegramAPIError
 
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.domain.schemas import GroupChat
@@ -13,7 +14,7 @@ _CACHE_TTL: Final = 60.0
 async def is_chat_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
     try:
         member = await bot.get_chat_member(chat_id, user_id)
-    except Exception:
+    except TelegramAPIError:
         return False
     return member.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR)
 
@@ -38,7 +39,7 @@ class ManageableChatsService:
         for chat in await group_chat_service.list_chats():
             try:
                 me = await self._bot.get_chat_member(chat.chat_id, self._bot.id)
-            except Exception:
+            except TelegramAPIError:
                 continue
             if me.status in (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED):
                 continue

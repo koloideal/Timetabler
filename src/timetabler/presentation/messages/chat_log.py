@@ -1,7 +1,7 @@
-from types import MappingProxyType
 import base64
 import html
 import logging
+from types import MappingProxyType
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot

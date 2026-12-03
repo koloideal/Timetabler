@@ -11,7 +11,6 @@ from timetabler.application.ports import (
     ScheduleSender,
 )
 from timetabler.application.services.audience import AudienceService
-from timetabler.application.services.mass_broadcast import MassBroadcastService
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.chat_log import ChatLogService
@@ -19,17 +18,18 @@ from timetabler.application.services.detection import DetectionService
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.lesson_timing import LessonTimingResolver
 from timetabler.application.services.manageable_chats import ManageableChatsService
+from timetabler.application.services.mass_broadcast import MassBroadcastService
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.settings import SettingsService
-from timetabler.application.services.stats import StatsService
 from timetabler.application.services.sheets import SheetsService
+from timetabler.application.services.stats import StatsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
 from timetabler.infrastructure.config.app import (
     AppConfig,
     LessonTimingConfig,
-    PollerConfig,
     MassBroadcastConfig,
+    PollerConfig,
     RevisionsConfig,
     SheetsClientConfig,
     SheetsSettingsConfig,
@@ -92,8 +92,10 @@ class DatabaseProvider(Provider):
         return StudyGroupsDAO(session)
 
     @provide
-    def get_revisions_dao(self, session: AsyncSession) -> RevisionsDAO:
-        return RevisionsDAO(session)
+    def get_revisions_dao(
+        self, session: AsyncSession, known_teachers_dao: KnownTeachersDAO
+    ) -> RevisionsDAO:
+        return RevisionsDAO(session, known_teachers_dao)
 
     @provide
     def get_sent_messages_dao(self, session: AsyncSession) -> SentMessagesDAO:
@@ -215,12 +217,13 @@ class ServicesProvider(Provider):
         timing: LessonTimingResolver,
         config: Config,
         sheets_client: GoogleSheetsClient,
+        sheets_service: SheetsService,
     ) -> BroadcastService:
         return BroadcastService(
             sender, session, session_maker, users_dao, group_chats_dao, channels_dao,
             study_groups_dao, revisions_dao, sent_messages_dao, deliveries_dao,
             notifier, revisions_config, timing, config.bot.creator_id,
-            sheets_client,
+            sheets_client, sheets_service,
         )
 
     @provide

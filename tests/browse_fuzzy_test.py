@@ -1,6 +1,5 @@
 from timetabler.domain.browse import fuzzy_match
 
-
 TEACHERS = [
     "Сучкевич Д.А.",
     "Захарич В.Л.",

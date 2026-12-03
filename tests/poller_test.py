@@ -2,10 +2,9 @@ import asyncio
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-import timetabler.application.services.poller as poller_module
-
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import timetabler.application.services.poller as poller_module
 from timetabler.application.exceptions import TimetableParseError
 from timetabler.application.ports import CreatorNotifier
 from timetabler.application.services.broadcast import BroadcastService

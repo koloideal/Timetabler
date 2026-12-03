@@ -1,7 +1,6 @@
 from aiogram import F, Router
-from aiogram.filters import BaseFilter
-from aiogram.filters import Command
 from aiogram.exceptions import TelegramAPIError
+from aiogram.filters import BaseFilter, Command
 from aiogram.types import CallbackQuery, Message, ReplyParameters
 from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka

@@ -1,7 +1,10 @@
 from datetime import date, time
 
 from timetabler.application.services.lesson_timing import (
-    LessonTimingResolver, first_event, format_range, now_status,
+    LessonTimingResolver,
+    first_event,
+    format_range,
+    now_status,
 )
 from timetabler.domain.schemas import ParsedTimetable, TimetableEntry
 from timetabler.infrastructure.config.app import LessonTimingConfig

@@ -1,16 +1,16 @@
-from types import MappingProxyType
 import logging
 import re
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import date, datetime
+from types import MappingProxyType
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from aiogram.fsm.state import State, StatesGroup
 from aiogram.exceptions import TelegramAPIError
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from aiogram_dialog import Dialog, DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
-from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
@@ -22,6 +22,7 @@ from aiogram_dialog.widgets.kbd import (
     SwitchTo,
 )
 from aiogram_dialog.widgets.text import Const, Format
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -31,9 +32,9 @@ from timetabler.application.services.chat_log import ChatLogService
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.poller import next_study_day, schedule_today
 from timetabler.application.services.revision import RevisionService
-from timetabler.application.services.stats import StatsService
 from timetabler.application.services.settings import SettingsService
 from timetabler.application.services.sheets import SheetsService
+from timetabler.application.services.stats import StatsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
 from timetabler.domain.browse import fuzzy_match
@@ -42,12 +43,14 @@ from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.dao import DeliveriesDAO
 from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
+from timetabler.presentation.admin_dialogs.broadcast import build_broadcast_windows
 from timetabler.presentation.messages import (
     note_blocks,
-    preview as schedule_preview,
     subgroup_markup,
 )
-from timetabler.presentation.admin_dialogs.broadcast import build_broadcast_windows
+from timetabler.presentation.messages import (
+    preview as schedule_preview,
+)
 from timetabler.presentation.messages.chat_log import render_chat_html
 from timetabler.presentation.telegram import TelegramNotifier, TelegramScheduleSender
 
@@ -201,6 +204,16 @@ def format_admin_stats(
                 [f"{t} — {n} подписчиков" for t, n in users.top_teachers],
             )
         )
+    if users.top_active:
+        sections.append(
+            _section(
+                "🔥 Топ активных",
+                [
+                    f"{name} — 🖱 {clicks} · ▶️ {starts}"
+                    for name, clicks, starts in users.top_active
+                ],
+            )
+        )
     return "\n\n".join(part for part in sections if part)
 
 
@@ -213,8 +226,8 @@ async def get_admin_main_data(
     revision_service: FromDishka[RevisionService],
     stats_service: FromDishka[StatsService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     users = await user_service.list_users()
     chats = await group_chat_service.list_chats()
     channels = await channel_service.list_channels()
@@ -258,6 +271,7 @@ _USER_SORTS = (
     ("active", "🕐 по активности"),
     ("reg", "📅 по регистрации"),
     ("groups", "🎓 по кол-ву групп"),
+    ("clicks", "🖱 по нажатиям"),
     ("name", "🔤 по имени"),
 )
 
@@ -287,7 +301,7 @@ def _user_filter_match(user: User, flt: str) -> bool:
 
 def _cycle_option(
     key: str, options: Sequence[tuple[str, str]]
-) -> Callable[[CallbackQuery, Button, DialogManager], Coroutine[object, object, None]]:
+) -> Callable[[CallbackQuery, Button, DialogManager], Awaitable[None]]:
     async def handler(
         call: CallbackQuery, button: Button, manager: DialogManager
     ) -> None:
@@ -307,8 +321,8 @@ async def get_users_list_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
     config: FromDishka[Config],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     query = (dialog_manager.dialog_data.get("user_query") or "").lower()
     sort = str(dialog_manager.dialog_data.get("users_sort") or "active")
     flt = str(dialog_manager.dialog_data.get("users_filter") or "all")
@@ -332,6 +346,10 @@ async def get_users_list_data(
         users.sort(
             key=lambda u: len(u.groups) + (1 if u.main_group else 0),
             reverse=True,
+        )
+    elif sort == "clicks":
+        users.sort(
+            key=lambda u: (u.button_clicks, u.start_count), reverse=True
         )
     elif sort == "name":
         users.sort(key=lambda u: (u.username or "я").lower())
@@ -395,8 +413,8 @@ async def get_user_detail_data(
     user_service: FromDishka[UserService],
     config: FromDishka[Config],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     user_id = dialog_manager.dialog_data.get("selected_user_id")
     if not user_id:
         return {}
@@ -434,6 +452,8 @@ async def get_user_detail_data(
         "notify_status": (
             "🔔 включены" if user.notifications_enabled else "🔕 без звука"
         ),
+        "button_clicks": user.button_clicks,
+        "start_count": user.start_count,
         "groups": _format_groups(user.groups),
         "role": role,
         "teachers": _format_groups(user.teachers),
@@ -505,8 +525,8 @@ async def get_xlsx_recipients_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
     config: FromDishka[Config],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     recipients = await user_service.xlsx_recipients()
     return {
         "users": _user_rows(recipients, config.bot.creator_id),
@@ -581,8 +601,8 @@ async def get_delivery_errors_data(
     deliveries_dao: FromDishka[DeliveriesDAO],
     user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     tz = ZoneInfo(app_config.revisions.update_timezone)
     rows = await deliveries_dao.recent_failed(50)
     flt = dialog_manager.dialog_data.get("errors_filter") or "all"
@@ -628,7 +648,7 @@ async def get_delivery_errors_data(
 
 def _errors_filter(
     mode: str,
-) -> Callable[[CallbackQuery, Button, DialogManager], Coroutine[object, object, None]]:
+) -> Callable[[CallbackQuery, Button, DialogManager], Awaitable[None]]:
     async def handler(
         call: CallbackQuery, button: Button, manager: DialogManager
     ) -> None:
@@ -654,8 +674,8 @@ async def get_error_detail_data(
     deliveries_dao: FromDishka[DeliveriesDAO],
     user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     delivery_id = dialog_manager.dialog_data.get("selected_error_id")
     if not delivery_id:
         return {}
@@ -721,8 +741,8 @@ async def on_error_delete(
 async def get_chats_list_data(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     icons = {"not_configured": "⚠️", "active": "🟢", "disabled": "🔴"}
     chats = await group_chat_service.list_chats()
     chats_data = [
@@ -746,8 +766,8 @@ async def on_chat_selected(
 async def get_chat_detail_data(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     labels = {"not_configured": "⚠️ Не настроена", "active": "🟢 Включена", "disabled": "🔴 Выключена"}
     chat_id = dialog_manager.dialog_data.get("selected_chat_id")
     if not chat_id:
@@ -803,8 +823,8 @@ async def get_chat_log_data(
     dialog_manager: DialogManager,
     chat_log_service: FromDishka[ChatLogService],
     group_chat_service: FromDishka[GroupChatService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     chat_id = dialog_manager.dialog_data.get("selected_chat_id")
     page = int(dialog_manager.dialog_data.get("chat_log_page") or 0)
     if not chat_id:
@@ -898,8 +918,8 @@ async def on_chat_delete_confirm(
 async def get_channels_list_data(
     dialog_manager: DialogManager,
     channel_service: FromDishka[ChannelService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     icons = {"pending": "⏳", "approved": "🟢", "disabled": "🔴"}
     channels = await channel_service.list_channels()
     channels_data = [
@@ -923,8 +943,8 @@ async def on_channel_selected(
 async def get_channel_detail_data(
     dialog_manager: DialogManager,
     channel_service: FromDishka[ChannelService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     labels = {"pending": "⏳ Ожидает одобрения", "approved": "🟢 Включён", "disabled": "🔴 Отключён"}
     chat_id = dialog_manager.dialog_data.get("selected_channel_id")
     channel = await channel_service.get_by_id(chat_id) if chat_id else None
@@ -1043,8 +1063,8 @@ async def on_channel_delete(
 async def get_groups_list_data(
     dialog_manager: DialogManager,
     study_group_service: FromDishka[StudyGroupService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     groups = await study_group_service.list_groups()
     return {
         "groups": [(str(g.group_id), str(g.group_id)) for g in groups],
@@ -1068,8 +1088,8 @@ async def get_group_detail_data(
     study_group_service: FromDishka[StudyGroupService],
     config: FromDishka[Config],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     group_id = dialog_manager.dialog_data.get("selected_group_id")
     if not group_id:
         return {}
@@ -1092,8 +1112,8 @@ async def get_group_users_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
     config: FromDishka[Config],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     group_id = dialog_manager.dialog_data.get("selected_group_id")
     if not group_id:
         return {}
@@ -1174,8 +1194,8 @@ async def get_sheets_list_data(
     dialog_manager: DialogManager,
     sheets_service: FromDishka[SheetsService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     sources = {s.weekday: s for s in await sheets_service.list_sources()}
     sheets_data = []
     for weekday in range(6):
@@ -1203,8 +1223,8 @@ async def get_sheet_detail_data(
     dialog_manager: DialogManager,
     sheets_service: FromDishka[SheetsService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     weekday = dialog_manager.dialog_data.get("selected_weekday")
     if weekday is None:
         return {}
@@ -1355,8 +1375,8 @@ async def get_schedule_view_data(
     study_group_service: FromDishka[StudyGroupService],
     revision_service: FromDishka[RevisionService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     target = _picked_schedule_date(dialog_manager, app_config)
     viewer = dialog_manager.middleware_data.get("event_from_user")
     day = await broadcast_service.day_schedule(target, viewer.id if viewer else None)
@@ -1557,8 +1577,8 @@ async def get_sheets_settings_data(
     dialog_manager: DialogManager,
     settings_service: FromDishka[SettingsService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     settings = await settings_service.get_sheets_settings()
     cfg = app_config.sheets_settings
     values = {
@@ -1602,8 +1622,8 @@ async def on_setting_selected(
 async def get_setting_input_data(
     dialog_manager: DialogManager,
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     key = dialog_manager.dialog_data.get("setting_key") or ""
     label = dict(app_config.sheets_settings.fields).get(key, "?")
     return {"setting_label": label[:1].upper() + label[1:]}
@@ -1787,7 +1807,8 @@ def build_admin_panel_dialog() -> Dialog:
                 "<b>Статус:</b> {ban_status}\n"
                 "<b>Уведомления:</b> {notify_status}\n\n"
                 "<b>Регистрация:</b> {registered_at}\n"
-                "<b>Активность:</b> {last_seen}\n\n"
+                "<b>Активность:</b> {last_seen}\n"
+                "<b>🖱 Кнопки:</b> {button_clicks} · <b>▶️ /start:</b> {start_count}\n\n"
                 "<b>Группы:</b> {groups}\n"
                 "<b>Преподаватели:</b> {teachers}"
             ),

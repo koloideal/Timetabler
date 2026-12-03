@@ -1,7 +1,6 @@
-from datetime import date, datetime, timezone
-
 import asyncio
-
+from datetime import date, datetime, timezone
+from typing import Any
 
 from timetabler.application.ports import ChatDelivery
 from timetabler.application.services.broadcast import BroadcastService
@@ -39,7 +38,7 @@ def _lesson(group_id=2124, subject="Математика") -> ResolvedLesson:
 
 
 def _revision(**kw) -> Revision:
-    base = dict(
+    base: dict[str, Any] = dict(
         id=1,
         for_date=FOR_DATE,
         weekday=FOR_DATE.weekday(),
@@ -62,7 +61,7 @@ def _revision(**kw) -> Revision:
 
 
 def _user(groups=("2124",), **kw) -> User:
-    base = dict(
+    base: dict[str, Any] = dict(
         user_id=42,
         username="u",
         is_banned=False,

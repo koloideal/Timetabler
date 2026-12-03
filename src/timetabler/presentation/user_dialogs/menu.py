@@ -1,15 +1,15 @@
-from types import MappingProxyType
 import html
 import re
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, timedelta
-from typing import cast
+from types import MappingProxyType
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from aiogram import F
-from aiogram.fsm.state import State, StatesGroup
 from aiogram.exceptions import TelegramAPIError
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
@@ -18,9 +18,8 @@ from aiogram.types import (
     Message,
 )
 from aiogram_dialog import Dialog, DialogManager, Window
-from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.api.entities import ChatEvent
-from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
+from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
     ManagedMultiselect,
@@ -31,12 +30,14 @@ from aiogram_dialog.widgets.kbd import (
     SwitchTo,
 )
 from aiogram_dialog.widgets.text import Const, Format
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.lesson_timing import first_event, now_status
+from timetabler.application.services.manageable_chats import ManageableChatsService
 from timetabler.application.services.poller import next_study_day, schedule_today
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
@@ -65,9 +66,7 @@ from timetabler.presentation.messages import (
     with_home_button,
 )
 from timetabler.presentation.telegram import TelegramNotifier
-from timetabler.application.services.manageable_chats import ManageableChatsService
 from timetabler.presentation.user_dialogs.group_setup import GroupSetupSG
-
 
 NO_SCHEDULE_ALERT = (
     "Расписания на этот день пока нет. "
@@ -212,8 +211,8 @@ async def get_user_menu_data(
     study_group_service: FromDishka[StudyGroupService],
     broadcast_service: FromDishka[BroadcastService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     main = str(user.main_group) if user and user.main_group is not None else None
@@ -433,8 +432,8 @@ async def get_pick_main_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
     study_group_service: FromDishka[StudyGroupService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     groups = await study_group_service.list_groups()
@@ -511,8 +510,8 @@ async def get_user_groups_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
     study_group_service: FromDishka[StudyGroupService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     onboarding = _onboarding(dialog_manager)
@@ -643,8 +642,8 @@ async def on_groups_done(
 async def get_teachers_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     teachers = sorted(user.teachers, key=str.lower) if user else []
@@ -701,8 +700,8 @@ async def get_teacher_add_data(
     teachers_dao: FromDishka[KnownTeachersDAO],
     user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     query = str(dialog_manager.dialog_data.get("teacher_query") or "")
     index = await _teacher_index(broadcast_service, teachers_dao, app_config)
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
@@ -731,7 +730,7 @@ async def on_teacher_query_input(
     widget: MessageInput,
     manager: DialogManager,
 ) -> None:
-    text = (getattr(message, "text", None) or "").strip()
+    text = (message.text or "").strip() if isinstance(message, Message) else ""
     manager.dialog_data["teacher_query"] = text or None
 
 
@@ -893,8 +892,8 @@ async def get_browse_pick_data(
     dialog_manager: DialogManager,
     broadcast_service: FromDishka[BroadcastService],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     today = schedule_today(app_config.revisions.update_timezone)
     kind, for_date = _browse_context(dialog_manager, today)
     viewer = dialog_manager.middleware_data.get("event_from_user")
@@ -924,11 +923,12 @@ async def get_browse_pick_data(
         "is_teacher": kind == "teacher",
         "is_group": kind == "group",
         "today_btn": (
-            f"{'🟢' if for_date == today else '⚪'} 📅 Сегодня"
+            f"{'🟢' if for_date == today else '⚪'} Сегодня"
         ),
         "next_btn": (
             f"{'🟢' if for_date == next_date else '⚪'} "
-            f"{_day_btn_label(next_date, app_config)}"
+            f"{app_config.weekdays_short[next_date.weekday()]}, "
+            f"{next_date.strftime('%d.%m')}"
         ),
     }
 
@@ -938,7 +938,7 @@ async def on_browse_query_input(
     widget: MessageInput,
     manager: DialogManager,
 ) -> None:
-    text = (getattr(message, "text", None) or "").strip()
+    text = (message.text or "").strip() if isinstance(message, Message) else ""
     manager.dialog_data["browse_query"] = text or None
 
 
@@ -1029,8 +1029,8 @@ async def get_teacher_self_data(
     broadcast_service: FromDishka[BroadcastService],
     teachers_dao: FromDishka[KnownTeachersDAO],
     app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     query = str(dialog_manager.dialog_data.get("self_query") or "")
     index = await _teacher_index(broadcast_service, teachers_dao, app_config)
     matched = fuzzy_match(query, index) if query else index
@@ -1049,7 +1049,7 @@ async def on_self_query_input(
     widget: MessageInput,
     manager: DialogManager,
 ) -> None:
-    text = (getattr(message, "text", None) or "").strip()
+    text = (message.text or "").strip() if isinstance(message, Message) else ""
     manager.dialog_data["self_query"] = text or None
 
 

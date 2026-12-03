@@ -1,4 +1,5 @@
-from datetime import date, time as dtime
+from datetime import date
+from datetime import time as dtime
 
 from timetabler.application.services.lesson_timing import LessonTimingResolver
 from timetabler.domain.schemas import ParsedTimetable, TimetableEntry

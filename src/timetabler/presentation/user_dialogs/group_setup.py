@@ -1,12 +1,11 @@
 import logging
-from typing import cast
+from typing import Any, cast
 
 from aiogram import Bot, F
-from aiogram.enums import ChatMemberStatus
+from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, User
+from aiogram.types import CallbackQuery, ChatMemberAdministrator, ChatMemberOwner, User
 from aiogram_dialog import Dialog, DialogManager, StartMode, Window
-from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from aiogram_dialog.widgets.kbd import (
     Button,
     Column,
@@ -18,6 +17,7 @@ from aiogram_dialog.widgets.kbd import (
     SwitchTo,
 )
 from aiogram_dialog.widgets.text import Const, Format
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -67,8 +67,8 @@ async def get_chats_list_data(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
     chats_service: FromDishka[ManageableChatsService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     user = dialog_manager.middleware_data.get("event_from_user")
     if not isinstance(user, User):
         return {"chats": [], "has_chats": False}
@@ -85,8 +85,8 @@ async def get_pick_groups_data(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
     revision_service: FromDishka[RevisionService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     chat = await _current_chat(dialog_manager, group_chat_service)
     group_ids = await revision_service.latest_group_ids()
     items = [(g, str(g)) for g in group_ids]
@@ -110,8 +110,8 @@ async def get_settings_data(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
     chats_service: FromDishka[ManageableChatsService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     labels = {"not_configured": "⚠️ Не настроена", "active": "🟢 Включена", "disabled": "🔴 Выключена"}
     chat = await _current_chat(dialog_manager, group_chat_service)
     user = dialog_manager.middleware_data.get("event_from_user")
@@ -140,8 +140,8 @@ async def get_settings_data(
 async def get_pin_denied_data(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     chat = await _current_chat(dialog_manager, group_chat_service)
     return {"title": (chat.title or str(chat.chat_id)) if chat else "—"}
 
@@ -206,7 +206,7 @@ async def on_groups_save(
         groups_text = ", ".join(str(g) for g in group_ids)
         try:
             await bot.send_message(chat.chat_id, f"✅ Расписание подключено: {groups_text}")
-        except Exception:
+        except TelegramAPIError:
             logging.getLogger(__name__).warning(
                 "Cannot notify chat %s about setup", chat.chat_id
             )
@@ -239,7 +239,7 @@ async def on_toggle_pin(
         for mid in chat.pinned_message_ids:
             try:
                 await bot.unpin_chat_message(chat.chat_id, message_id=mid)
-            except Exception:
+            except TelegramAPIError:
                 pass
         await group_chat_service.set_pinned_messages(chat.chat_id, [])
         await group_chat_service.set_pin(chat.chat_id, False)
@@ -248,11 +248,11 @@ async def on_toggle_pin(
     can_pin = False
     try:
         me = await bot.get_chat_member(chat.chat_id, bot.id)
-        can_pin = me.status == ChatMemberStatus.CREATOR or (
-            me.status == ChatMemberStatus.ADMINISTRATOR
-            and getattr(me, "can_pin_messages", False)
+        can_pin = isinstance(me, ChatMemberOwner) or (
+            isinstance(me, ChatMemberAdministrator)
+            and bool(me.can_pin_messages)
         )
-    except Exception:
+    except TelegramAPIError:
         pass
     if not can_pin:
         await dialog_manager.switch_to(GroupSetupSG.pin_denied)
@@ -313,8 +313,8 @@ async def on_toggle_active(
 @inject
 async def get_add_chat_data(
     dialog_manager: DialogManager,
-    **kwargs: object,
-) -> dict[str, object]:
+    **kwargs: Any,
+) -> dict[str, Any]:
     bot = dialog_manager.middleware_data.get("bot")
     username = "меня"
     if isinstance(bot, Bot):

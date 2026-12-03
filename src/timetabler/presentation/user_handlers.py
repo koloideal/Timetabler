@@ -9,6 +9,7 @@ from dishka import FromDishka
 
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.group_chat import GroupChatService
+from timetabler.application.services.manageable_chats import is_chat_admin
 from timetabler.application.services.user import UserService
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
@@ -21,7 +22,6 @@ from timetabler.presentation.messages import (
     with_home_button,
 )
 from timetabler.presentation.user_dialogs import GroupSetupSG, UserMenuSG
-from timetabler.application.services.manageable_chats import is_chat_admin
 
 
 def new_user_router() -> Router:

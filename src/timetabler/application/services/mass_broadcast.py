@@ -3,6 +3,8 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from aiogram.exceptions import TelegramAPIError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from timetabler.application.ports import CreatorNotifier, MassSender
@@ -136,7 +138,7 @@ class MassBroadcastService:
                     chat_ids=job.chats,
                 )
             self._persisted[job.id] = row_id
-        except Exception:
+        except SQLAlchemyError:
             self._logger.exception("Cannot persist scheduled broadcast #%s", job.id)
 
     async def _drop_row(self, job_id: int) -> None:
@@ -146,7 +148,7 @@ class MassBroadcastService:
         try:
             async with self._session_maker() as session, session.begin():
                 await ScheduledBroadcastsDAO(session).delete(row_id)
-        except Exception:
+        except SQLAlchemyError:
             self._logger.exception("Cannot delete scheduled broadcast row %s", row_id)
 
     async def restore(self) -> None:
@@ -156,7 +158,7 @@ class MassBroadcastService:
         try:
             async with self._session_maker() as session:
                 rows = await ScheduledBroadcastsDAO(session).list_all()
-        except Exception:
+        except SQLAlchemyError:
             self._logger.exception("Cannot restore scheduled broadcasts")
             return
         for row in rows:
@@ -217,7 +219,7 @@ class MassBroadcastService:
                     f"⛔ Запланированная рассылка #{job.id} отменена — "
                     f"в момент старта шла рассылка #{busy.id}"
                 )
-            except Exception:
+            except TelegramAPIError:
                 self._logger.exception("Cannot notify about cancelled scheduled broadcast")
             return
         await self._drop_row(job.id)
@@ -255,6 +257,8 @@ class MassBroadcastService:
                 else:
                     job.failed += 1
                 await asyncio.sleep(self.config.send_interval_seconds)
+        except TelegramAPIError:
+            self._logger.exception("Mass broadcast #%s failed on Telegram API", job.id)
         except Exception:
             self._logger.exception("Mass broadcast #%s crashed", job.id)
         finally:
@@ -284,5 +288,5 @@ class MassBroadcastService:
         lines.append(f"⏱ Время: {seconds:.0f} с")
         try:
             await self.notifier.notify_creator("\n".join(lines))
-        except Exception:
+        except TelegramAPIError:
             self._logger.exception("Cannot send mass broadcast report")

@@ -24,6 +24,8 @@ class User:
     bot_blocked: bool = False
     teachers: list[str] = field(default_factory=list)
     xlsx_recipient: bool = False
+    button_clicks: int = 0
+    start_count: int = 0
 
 
 @dataclass
@@ -37,6 +39,7 @@ class UserStats:
     active_7d: int
     top_groups: list[tuple[str, int]]
     top_teachers: list[tuple[str, int]] = field(default_factory=list)
+    top_active: list[tuple[str, int, int]] = field(default_factory=list)
 
 
 @dataclass
