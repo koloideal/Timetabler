@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import traceback
 from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import TypeVar
@@ -36,6 +37,11 @@ T = TypeVar("T")
 
 _MAX_RETRIES = 3
 _MAX_RETRY_WAIT = 60
+
+
+def _err_text(e: Exception) -> str:
+    tail = "".join(traceback.format_tb(e.__traceback__)[-2:]).strip()
+    return f"{type(e).__name__}: {e}\n{tail}" if tail else f"{type(e).__name__}: {e}"
 
 
 class TelegramScheduleSender(ScheduleSender):
@@ -114,7 +120,7 @@ class TelegramScheduleSender(ScheduleSender):
         except TelegramBadRequest as e:
             return ChatDelivery(failed=True, error=f"bad request: {e}")
         except TelegramAPIError as e:
-            return ChatDelivery(failed=True, error=f"{type(e).__name__}: {e}")
+            return ChatDelivery(failed=True, error=_err_text(e))
 
     async def send_teacher_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, teacher: str,
@@ -140,7 +146,7 @@ class TelegramScheduleSender(ScheduleSender):
         except TelegramBadRequest as e:
             return ChatDelivery(failed=True, error=f"bad request: {e}")
         except TelegramAPIError as e:
-            return ChatDelivery(failed=True, error=f"{type(e).__name__}: {e}")
+            return ChatDelivery(failed=True, error=_err_text(e))
 
     async def send_channel_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, note: str | None = None
@@ -209,7 +215,7 @@ class TelegramScheduleSender(ScheduleSender):
         except TelegramBadRequest as e:
             return ChatDelivery(failed=True, error=f"bad request: {e}")
         except TelegramAPIError as e:
-            return ChatDelivery(failed=True, error=f"{type(e).__name__}: {e}")
+            return ChatDelivery(failed=True, error=_err_text(e))
 
     async def delete_message(self, chat_id: int, message_id: int) -> None:
         try:
@@ -256,4 +262,4 @@ class TelegramScheduleSender(ScheduleSender):
         except TelegramForbiddenError as e:
             return ChatDelivery(failed=True, forbidden=True, error=f"forbidden: {e}")
         except TelegramAPIError as e:
-            return ChatDelivery(failed=True, error=f"{type(e).__name__}: {e}")
+            return ChatDelivery(failed=True, error=_err_text(e))

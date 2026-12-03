@@ -75,7 +75,6 @@ class UserMenuSG(StatesGroup):
     pick_main = State()
     groups = State()
     browse = State()
-    browse_day = State()
     browse_pick = State()
     teachers = State()
     teacher_add = State()
@@ -837,27 +836,13 @@ _BROWSE_KINDS = {
 }
 
 
-@inject
-async def get_browse_day_data(
-    dialog_manager: DialogManager,
-    app_config: FromDishka[AppConfig],
-    **kwargs: object,
-) -> dict[str, object]:
-    kind = str(dialog_manager.dialog_data.get("browse_kind", "teacher"))
-    today = schedule_today(app_config.revisions.update_timezone)
-    next_date = next_study_day(today)
-    return {
-        "kind_label": _BROWSE_KINDS.get(kind, kind),
-        "tomorrow_btn": _day_btn_label(next_date, app_config),
-    }
-
-
 async def _browse_kind_click(
     manager: DialogManager, kind: str
 ) -> None:
     manager.dialog_data["browse_kind"] = kind
     manager.dialog_data.pop("browse_query", None)
-    await manager.switch_to(UserMenuSG.browse_day)
+    manager.dialog_data.pop("browse_date", None)
+    await manager.switch_to(UserMenuSG.browse_pick)
 
 
 async def on_browse_teacher(
@@ -878,42 +863,47 @@ async def on_browse_group(
     await _browse_kind_click(manager, "group")
 
 
-async def _browse_day_click(
-    manager: DialogManager, for_date: date
+@inject
+async def on_browse_day_today(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    app_config: FromDishka[AppConfig],
 ) -> None:
-    manager.dialog_data["browse_date"] = for_date.isoformat()
+    manager.dialog_data["browse_date"] = schedule_today(
+        app_config.revisions.update_timezone
+    ).isoformat()
     manager.dialog_data.pop("browse_query", None)
-    await manager.switch_to(UserMenuSG.browse_pick)
+    await call.answer()
 
 
 @inject
-async def on_browse_today(
+async def on_browse_day_next(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
+    broadcast_service: FromDishka[BroadcastService],
     app_config: FromDishka[AppConfig],
 ) -> None:
-    await _browse_day_click(
-        manager, schedule_today(app_config.revisions.update_timezone)
+    next_date = next_study_day(
+        schedule_today(app_config.revisions.update_timezone)
     )
+    day = await broadcast_service.day_schedule(next_date, call.from_user.id)
+    if not day.by_group:
+        await call.answer(
+            f"На {next_date.strftime('%d.%m')} расписания пока нет",
+            show_alert=True,
+        )
+        return
+    manager.dialog_data["browse_date"] = next_date.isoformat()
+    manager.dialog_data.pop("browse_query", None)
+    await call.answer()
 
 
-@inject
-async def on_browse_tomorrow(
-    call: CallbackQuery,
-    button: Button,
-    manager: DialogManager,
-    app_config: FromDishka[AppConfig],
-) -> None:
-    await _browse_day_click(
-        manager,
-        next_study_day(schedule_today(app_config.revisions.update_timezone)),
-    )
-
-
-def _browse_context(manager: DialogManager) -> tuple[str, date]:
+def _browse_context(manager: DialogManager, today: date) -> tuple[str, date]:
     kind = str(manager.dialog_data.get("browse_kind", "teacher"))
-    return kind, date.fromisoformat(str(manager.dialog_data["browse_date"]))
+    raw = manager.dialog_data.get("browse_date")
+    return kind, date.fromisoformat(str(raw)) if raw else today
 
 
 @inject
@@ -923,7 +913,8 @@ async def get_browse_pick_data(
     app_config: FromDishka[AppConfig],
     **kwargs: object,
 ) -> dict[str, object]:
-    kind, for_date = _browse_context(dialog_manager)
+    today = schedule_today(app_config.revisions.update_timezone)
+    kind, for_date = _browse_context(dialog_manager, today)
     viewer = dialog_manager.middleware_data.get("event_from_user")
     day = await broadcast_service.day_schedule(for_date, viewer.id if viewer else None)
     if kind == "teacher":
@@ -937,6 +928,7 @@ async def get_browse_pick_data(
     if query and entities:
         entities = fuzzy_match(query, entities)
     weekday = app_config.weekdays_short[for_date.weekday()]
+    next_date = next_study_day(today)
     return {
         "title": (
             f"{_BROWSE_KINDS.get(kind, kind)} · "
@@ -949,6 +941,13 @@ async def get_browse_pick_data(
         "no_matches": bool(query) and not entities and total > 0,
         "is_teacher": kind == "teacher",
         "is_group": kind == "group",
+        "today_btn": (
+            f"{'🟢' if for_date == today else '⚪'} 📅 Сегодня"
+        ),
+        "next_btn": (
+            f"{'🟢' if for_date == next_date else '⚪'} "
+            f"{_day_btn_label(next_date, app_config)}"
+        ),
     }
 
 
@@ -978,7 +977,9 @@ async def on_browse_entity(
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
 ) -> None:
-    kind, for_date = _browse_context(manager)
+    kind, for_date = _browse_context(
+        manager, schedule_today(app_config.revisions.update_timezone)
+    )
     day = await broadcast_service.day_schedule(for_date, call.from_user.id)
     if kind == "group":
         messages = group_messages(
@@ -1419,20 +1420,6 @@ def build_user_menu_dialog() -> Dialog:
             state=UserMenuSG.browse,
         ),
         Window(
-            Format("<b>🔍 {kind_label}</b>\n\nВыберите день:"),
-            Button(
-                Const("📅 Сегодня"), id="br_today", on_click=on_browse_today
-            ),
-            Button(
-                Format("{tomorrow_btn}"),
-                id="br_tomorrow",
-                on_click=on_browse_tomorrow,
-            ),
-            SwitchTo(Const("◀️ Назад"), id="br_day_back", state=UserMenuSG.browse),
-            state=UserMenuSG.browse_day,
-            getter=get_browse_day_data,
-        ),
-        Window(
             Format("<b>🔍 {title}</b>\n\n<i>Можно просто напечатать фамилию или номер — отфильтрую кнопки.</i>", when=F["has_entities"]),
             Format(
                 "<b>🔍 {title}</b>\n\nПо запросу «{query_safe}» никого не нашлось.",
@@ -1485,6 +1472,18 @@ def build_user_menu_dialog() -> Dialog:
                 hide_on_single_page=True,
                 when=F["has_entities"] & F["is_group"],
             ),
+            Row(
+                Button(
+                    Format("{today_btn}"),
+                    id="br_day_today",
+                    on_click=on_browse_day_today,
+                ),
+                Button(
+                    Format("{next_btn}"),
+                    id="br_day_next",
+                    on_click=on_browse_day_next,
+                ),
+            ),
             Button(
                 Const("✖ Сбросить фильтр"),
                 id="br_query_reset",
@@ -1492,7 +1491,7 @@ def build_user_menu_dialog() -> Dialog:
                 when=F["has_query"],
             ),
             SwitchTo(
-                Const("◀️ Назад"), id="br_pick_back", state=UserMenuSG.browse_day
+                Const("◀️ Назад"), id="br_pick_back", state=UserMenuSG.browse
             ),
             MessageInput(on_browse_query_input),
             state=UserMenuSG.browse_pick,

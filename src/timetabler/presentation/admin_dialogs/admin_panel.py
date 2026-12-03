@@ -52,7 +52,6 @@ from timetabler.presentation.telegram import TelegramNotifier, TelegramScheduleS
 class AdminPanelSG(StatesGroup):
     main = State()
     users_list = State()
-    user_search = State()
     user_detail = State()
     user_del_confirm = State()
     delivery_errors = State()
@@ -252,6 +251,52 @@ def _user_rows(users: list[User], creator_id: int) -> list[tuple[str, str]]:
     ]
 
 
+_USER_SORTS = [
+    ("active", "🕐 по активности"),
+    ("reg", "📅 по регистрации"),
+    ("groups", "🎓 по кол-ву групп"),
+    ("name", "🔤 по имени"),
+]
+
+_USER_FILTERS = [
+    ("all", "👥 все"),
+    ("student", "🎓 студенты"),
+    ("teacher", "👨‍🏫 преподаватели"),
+    ("muted", "🔕 без звука"),
+    ("banned", "🔴 забанены"),
+    ("blocked", "🚫 заблокировали бота"),
+]
+
+
+def _user_filter_match(user: User, flt: str) -> bool:
+    if flt == "student":
+        return user.role == "student"
+    if flt == "teacher":
+        return user.role == "teacher"
+    if flt == "muted":
+        return not user.notifications_enabled
+    if flt == "banned":
+        return user.is_banned
+    if flt == "blocked":
+        return user.bot_blocked
+    return True
+
+
+def _cycle_option(key: str, options: list[tuple[str, str]]):
+    async def handler(
+        call: CallbackQuery, button: Button, manager: DialogManager
+    ) -> None:
+        ids = [o[0] for o in options]
+        current = manager.dialog_data.get(key)
+        manager.dialog_data[key] = (
+            ids[(ids.index(current) + 1) % len(ids)]
+            if current in ids
+            else ids[0]
+        )
+        await call.answer()
+    return handler
+
+
 @inject
 async def get_users_list_data(
     dialog_manager: DialogManager,
@@ -260,12 +305,13 @@ async def get_users_list_data(
     **kwargs: object,
 ) -> dict[str, object]:
     query = (dialog_manager.dialog_data.get("user_query") or "").lower()
+    sort = str(dialog_manager.dialog_data.get("users_sort") or "active")
+    flt = str(dialog_manager.dialog_data.get("users_filter") or "all")
     users = await user_service.list_users()
-    epoch = datetime(1970, 1, 1, tzinfo=ZoneInfo("UTC"))
-    users.sort(
-        key=lambda u: u.last_seen_at or u.created_at or epoch,
-        reverse=True,
-    )
+    total = len(users)
+    if flt != "all":
+        users = [u for u in users if _user_filter_match(u, flt)]
+    filtered = len(users)
     if query:
         matched_names = set(
             fuzzy_match(query, [u.username for u in users if u.username])
@@ -274,11 +320,32 @@ async def get_users_list_data(
             u for u in users
             if (u.username in matched_names) or query in str(u.user_id)
         ]
+    epoch = datetime(1970, 1, 1, tzinfo=ZoneInfo("UTC"))
+    if sort == "reg":
+        users.sort(key=lambda u: u.created_at or epoch, reverse=True)
+    elif sort == "groups":
+        users.sort(
+            key=lambda u: len(u.groups) + (1 if u.main_group else 0),
+            reverse=True,
+        )
+    elif sort == "name":
+        users.sort(key=lambda u: (u.username or "я").lower())
+    else:
+        users.sort(
+            key=lambda u: u.last_seen_at or u.created_at or epoch,
+            reverse=True,
+        )
     return {
         "users": _user_rows(users, config.bot.creator_id),
         "total_users": len(users),
+        "all_users": total,
         "has_query": bool(query),
         "query": query,
+        "sort_btn": f"⇅ Сортировка: {dict(_USER_SORTS).get(sort, sort)}",
+        "filter_btn": (
+            f"🗂 Фильтр: {dict(_USER_FILTERS).get(flt, flt)} "
+            f"({filtered} из {total})"
+        ),
     }
 
 
@@ -290,7 +357,6 @@ async def on_user_search_input(
 ) -> None:
     query = (message.text or "").strip().lstrip("@")
     manager.dialog_data["user_query"] = query or None
-    await manager.switch_to(AdminPanelSG.users_list)
 
 
 async def on_user_search_reset(
@@ -508,6 +574,7 @@ def _is_blocked_error(error: str | None) -> bool:
 async def get_delivery_errors_data(
     dialog_manager: DialogManager,
     deliveries_dao: FromDishka[DeliveriesDAO],
+    user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
     **kwargs: object,
 ) -> dict[str, object]:
@@ -517,6 +584,11 @@ async def get_delivery_errors_data(
     blocked = [r for r in rows if _is_blocked_error(r.error)]
     other = [r for r in rows if not _is_blocked_error(r.error)]
     shown = rows if flt == "all" else blocked if flt == "blocked" else other
+    users = {
+        r.chat_id: await user_service.get_by_id(r.chat_id)
+        for r in shown
+        if r.kind == "dm"
+    }
     items = []
     for r in shown:
         when = (
@@ -526,19 +598,25 @@ async def get_delivery_errors_data(
         )
         icon = _ERROR_KIND_ICONS.get(r.kind, "❓")
         day = f"{r.for_date.strftime('%d.%m')} · " if r.for_date else ""
+        user = users.get(r.chat_id)
+        who = (
+            f"@{user.username}"
+            if user is not None and user.username
+            else str(r.chat_id)
+        )
         items.append(
-            (f"{icon} {day}{when} · {r.chat_id}", str(r.id)),
+            (f"{icon} {day}{when} · {who}", str(r.id)),
         )
     return {
         "errors": items,
         "has_errors": bool(items),
         "filter": flt,
-        "all_btn": f"{'🔘' if flt == 'all' else '⚪'} Все ({len(rows)})",
+        "all_btn": f"{'🟢' if flt == 'all' else '⚪'} Все ({len(rows)})",
         "blocked_btn": (
-            f"{'🔘' if flt == 'blocked' else '⚪'} 🚫 Заблокировали бота ({len(blocked)})"
+            f"{'🟢' if flt == 'blocked' else '⚪'} 🚫 Заблокировали бота ({len(blocked)})"
         ),
         "other_btn": (
-            f"{'🔘' if flt == 'other' else '⚪'} ❌ Ошибки ({len(other)})"
+            f"{'🟢' if flt == 'other' else '⚪'} ❌ Ошибки ({len(other)})"
         ),
     }
 
@@ -1622,7 +1700,10 @@ def build_admin_panel_dialog() -> Dialog:
             getter=get_admin_main_data,
         ),
         Window(
-            Format("<b>👥 Пользователи</b>\n\nВсего: {total_users}"),
+            Format(
+                "<b>👥 Пользователи</b>\n\nВсего: {total_users}\n\n"
+                "💬 Напечатайте username или ID — отфильтрую список."
+            ),
             Format("\n\n🔍 Поиск: <i>{query}</i>", when="has_query"),
             ScrollingGroup(
                 Select(
@@ -1637,9 +1718,21 @@ def build_admin_panel_dialog() -> Dialog:
                 height=5,
                 hide_on_single_page=True,
             ),
-            Row(
-                SwitchTo(Const("🔍 Поиск"), id="user_search_open", state=AdminPanelSG.user_search),
-                Button(Const("✖️ Сброс"), id="user_search_reset", on_click=on_user_search_reset, when="has_query"),
+            Button(
+                Format("{sort_btn}"),
+                id="users_sort",
+                on_click=_cycle_option("users_sort", _USER_SORTS),
+            ),
+            Button(
+                Format("{filter_btn}"),
+                id="users_filter",
+                on_click=_cycle_option("users_filter", _USER_FILTERS),
+            ),
+            Button(
+                Const("✖️ Сброс поиска"),
+                id="user_search_reset",
+                on_click=on_user_search_reset,
+                when="has_query",
             ),
             SwitchTo(
                 Const("📊 XLSX-получатели"),
@@ -1647,6 +1740,7 @@ def build_admin_panel_dialog() -> Dialog:
                 state=AdminPanelSG.xlsx_recipients,
             ),
             SwitchTo(Const("◀️ Назад"), id="back_main_users", state=AdminPanelSG.main),
+            MessageInput(on_user_search_input, content_types=["text"]),
             state=AdminPanelSG.users_list,
             getter=get_users_list_data,
         ),
@@ -1680,15 +1774,6 @@ def build_admin_panel_dialog() -> Dialog:
             getter=get_xlsx_recipients_data,
         ),
         Window(
-            Const(
-                "<b>🔍 Поиск пользователя</b>\n\n"
-                "💬 <b>Пришлите username или ID</b> — покажу совпадения в списке."
-            ),
-            MessageInput(on_user_search_input, content_types=["text"]),
-            SwitchTo(Const("◀️ Назад"), id="back_users_search", state=AdminPanelSG.users_list),
-            state=AdminPanelSG.user_search,
-        ),
-        Window(
             Format(
                 "<b>👤 {username}</b>  <code>{user_id}</code>\n\n"
                 "<b>Роль:</b> {role}\n"
@@ -1699,18 +1784,16 @@ def build_admin_panel_dialog() -> Dialog:
                 "<b>Группы:</b> {groups}\n"
                 "<b>Преподаватели:</b> {teachers}"
             ),
-            Row(
-                Button(
-                    Format("{ban_button_text}"),
-                    id="ban_toggle",
-                    on_click=on_ban_toggle,
-                    when="can_ban",
-                ),
-                Button(
-                    Format("{xlsx_button_text}"),
-                    id="xlsx_toggle",
-                    on_click=on_xlsx_toggle,
-                ),
+            Button(
+                Format("{ban_button_text}"),
+                id="ban_toggle",
+                on_click=on_ban_toggle,
+                when="can_ban",
+            ),
+            Button(
+                Format("{xlsx_button_text}"),
+                id="xlsx_toggle",
+                on_click=on_xlsx_toggle,
             ),
             Row(
                 SwitchTo(Const("✉️ Написать"), id="user_write", state=AdminPanelSG.user_message_input),
@@ -1751,8 +1834,8 @@ def build_admin_panel_dialog() -> Dialog:
                 "\n\nОшибок нет — всё доставляется. 🎉",
                 when="not has_errors",
             ),
+            Button(Format("{all_btn}"), id="err_f_all", on_click=_errors_filter("all")),
             Row(
-                Button(Format("{all_btn}"), id="err_f_all", on_click=_errors_filter("all")),
                 Button(Format("{blocked_btn}"), id="err_f_blocked", on_click=_errors_filter("blocked")),
                 Button(Format("{other_btn}"), id="err_f_other", on_click=_errors_filter("other")),
             ),

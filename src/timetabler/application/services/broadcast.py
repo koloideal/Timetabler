@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import traceback
 from datetime import date, datetime, timezone
 from time import monotonic
 from zoneinfo import ZoneInfo
@@ -305,7 +306,10 @@ class BroadcastService:
                     "Delivery %s (%s to %s) crashed",
                     delivery.id, delivery.kind, delivery.chat_id,
                 )
-                ok, error = False, f"{type(e).__name__}: {e}"
+                tail = "".join(
+                    traceback.format_tb(e.__traceback__)[-2:]
+                ).strip()
+                ok, error = False, f"{type(e).__name__}: {e}\n{tail}"
             stats[delivery.kind][0 if ok else 1] += 1
             await self.deliveries_dao.set_status(
                 delivery.id, "sent" if ok else "failed", error if not ok else None

@@ -400,7 +400,7 @@ def subgroup_markup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text=("🔘 " if code == mode else "⚪ ") + label,
+                    text=("🟢 " if code == mode else "⚪ ") + label,
                     callback_data=subgroup_callback(group_id, for_date, code),
                 )
                 for code, label in (("1", "1 п/г"), ("2", "2 п/г"), ("a", "Все"))
@@ -414,7 +414,7 @@ def subgroup_markup_mode(markup: InlineKeyboardMarkup | None) -> str | None:
         return None
     for row in markup.inline_keyboard:
         for button in row:
-            if button.text.startswith("🔘") and button.callback_data:
+            if button.text.startswith("🟢") and button.callback_data:
                 return button.callback_data.rsplit(":", 1)[-1]
     return None
 
