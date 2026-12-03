@@ -1,7 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import cast
 
 from sqlalchemy import delete, desc, func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.engine.row import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.domain.schemas import Delivery, FailedDelivery
@@ -61,7 +64,7 @@ class DeliveriesDAO:
             )
             .values(status="pending", error=None)
         )
-        result = await self.session.execute(stmt)
+        result = cast(CursorResult[object], await self.session.execute(stmt))
         await self.session.flush()
         return result.rowcount or 0
 
@@ -70,7 +73,7 @@ class DeliveriesDAO:
             OrmDelivery.sent_at.isnot(None),
             OrmDelivery.sent_at < cutoff,
         )
-        result = await self.session.execute(stmt)
+        result = cast(CursorResult[object], await self.session.execute(stmt))
         await self.session.flush()
         return result.rowcount or 0
 
@@ -115,14 +118,19 @@ class DeliveriesDAO:
         return self._map_failed(row) if row else None
 
     async def delete(self, delivery_id: int) -> bool:
-        result = await self.session.execute(
-            delete(OrmDelivery).where(OrmDelivery.id == delivery_id)
+        result = cast(
+            CursorResult[object],
+            await self.session.execute(
+                delete(OrmDelivery).where(OrmDelivery.id == delivery_id)
+            ),
         )
         await self.session.flush()
         return bool(result.rowcount)
 
     @staticmethod
-    def _map_failed(row) -> FailedDelivery:
+    def _map_failed(
+        row: Row[int, str, int, str | None, datetime | None, date]
+    ) -> FailedDelivery:
         return FailedDelivery(
             id=row.id,
             kind=row.kind,

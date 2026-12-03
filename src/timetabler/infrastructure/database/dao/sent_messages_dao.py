@@ -1,6 +1,8 @@
 from datetime import date
+from typing import cast
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.domain.schemas import SentMessage
@@ -82,7 +84,7 @@ class SentMessagesDAO:
 
     async def delete_before(self, cutoff: date) -> int:
         stmt = delete(OrmSentMessage).where(OrmSentMessage.for_date < cutoff)
-        result = await self.session.execute(stmt)
+        result = cast(CursorResult[object], await self.session.execute(stmt))
         await self.session.flush()
         return result.rowcount or 0
 

@@ -1,7 +1,10 @@
+from types import MappingProxyType
 import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from typing import Any, cast
+from typing import Protocol, cast
+
+from collections.abc import Callable, Coroutine
 
 from aiogram import F
 from aiogram.types import CallbackQuery, Message
@@ -16,6 +19,7 @@ from aiogram_dialog.widgets.kbd import (
     SwitchTo,
 )
 from aiogram_dialog.widgets.text import Const, Format
+from aiogram.fsm.state import State
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -36,18 +40,18 @@ from timetabler.application.services.mass_broadcast import (
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 
-_MODE_TITLES = {
+_MODE_TITLES = MappingProxyType({
     MODE_ALL: "🌐 Все",
     MODE_COURSES: "📚 По курсам",
     MODE_SPECIALTIES: "🎓 По специальностям",
     MODE_GROUPS: "👥 По группам",
     MODE_MIN_GROUPS: "🔢 Больше N групп",
-}
-_PICK_HINTS = {
+})
+_PICK_HINTS = MappingProxyType({
     MODE_COURSES: "Выберите курсы:",
     MODE_SPECIALTIES: "Выберите специальности:",
     MODE_GROUPS: "Выберите группы:",
-}
+})
 
 
 def _spec(manager: DialogManager) -> AudienceSpec:
@@ -102,8 +106,23 @@ def _job_text(job: BroadcastJob) -> str:
     return "\n".join(lines)
 
 
-def build_broadcast_windows(sg: Any) -> list[Window]:
-    def mode_handler(mode: str):
+class _BroadcastSG(Protocol):
+    main: State
+    bc_menu: State
+    bc_pick: State
+    bc_min_input: State
+    bc_compose: State
+    bc_confirm: State
+    bc_status: State
+    bc_schedule: State
+
+
+def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
+    def mode_handler(
+        mode: str,
+    ) -> Callable[
+        [CallbackQuery, Button, DialogManager], Coroutine[object, object, None]
+    ]:
         async def handler(
             call: CallbackQuery, button: Button, manager: DialogManager
         ) -> None:
@@ -115,7 +134,8 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
             if mode == MODE_MIN_GROUPS:
                 await manager.switch_to(sg.bc_min_input)
                 return
-            await cast(ManagedMultiselect, manager.find("bc_pick_ms")).reset_checked()
+            ms_reset = cast(ManagedMultiselect[str], manager.find("bc_pick_ms"))
+            await ms_reset.widget.reset_checked(manager.event, manager)
             await manager.switch_to(sg.bc_pick)
 
         return handler
@@ -159,7 +179,7 @@ def build_broadcast_windows(sg: Any) -> list[Window]:
     async def on_pick_next(
         call: CallbackQuery, button: Button, manager: DialogManager
     ) -> None:
-        ms = cast(ManagedMultiselect, manager.find("bc_pick_ms"))
+        ms = cast(ManagedMultiselect[str], manager.find("bc_pick_ms"))
         checked = [str(v) for v in ms.get_checked()]
         if not checked:
             await call.answer("❌ Выберите хотя бы один пункт", show_alert=True)

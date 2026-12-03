@@ -11,7 +11,7 @@ lint:
     .venv/bin/ruff check src --select F,E9,PLE
 
 typecheck:
-    .venv/bin/mypy src/timetabler --ignore-missing-imports --check-untyped-defs
+    .venv/bin/mypy src/timetabler --strict --ignore-missing-imports
 
 verify: lint typecheck
 

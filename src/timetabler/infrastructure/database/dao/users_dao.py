@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta
+from typing import cast
 
 from sqlalchemy import delete, desc, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.domain.schemas import User, UserStats
@@ -316,7 +318,7 @@ class UsersDAO:
 
     async def delete(self, user_id: int) -> bool:
         stmt = delete(OrmUser).where(OrmUser.user_id == user_id)
-        result = await self.session.execute(stmt)
+        result = cast(CursorResult[object], await self.session.execute(stmt))
         await self.session.flush()
         return bool(result.rowcount)
 

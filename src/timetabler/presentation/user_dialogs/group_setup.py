@@ -1,5 +1,4 @@
 import logging
-from time import monotonic
 from typing import cast
 
 from aiogram import Bot, F
@@ -7,6 +6,7 @@ from aiogram.enums import ChatMemberStatus
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, User
 from aiogram_dialog import Dialog, DialogManager, StartMode, Window
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from aiogram_dialog.widgets.kbd import (
     Button,
     Column,
@@ -23,6 +23,10 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.group_chat import GroupChatService
+from timetabler.application.services.manageable_chats import (
+    ManageableChatsService,
+    is_chat_admin,
+)
 from timetabler.application.services.poller import next_study_day, schedule_today
 from timetabler.application.services.revision import RevisionService
 from timetabler.domain.schemas import GroupChat
@@ -35,43 +39,6 @@ class GroupSetupSG(StatesGroup):
     settings = State()
     pin_denied = State()
     add_chat = State()
-
-
-async def is_chat_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
-    try:
-        member = await bot.get_chat_member(chat_id, user_id)
-    except Exception:
-        return False
-    return member.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR)
-
-
-_CHATS_CACHE_TTL = 60
-_chats_cache: dict[int, tuple[list[GroupChat], float]] = {}
-
-
-async def manageable_chats(
-    bot: Bot,
-    group_chat_service: GroupChatService,
-    user_id: int,
-    *,
-    force: bool = False,
-) -> list[GroupChat]:
-    if not force:
-        cached = _chats_cache.get(user_id)
-        if cached is not None and cached[1] > monotonic():
-            return cached[0]
-    manageable = []
-    for chat in await group_chat_service.list_chats():
-        try:
-            me = await bot.get_chat_member(chat.chat_id, bot.id)
-        except Exception:
-            continue
-        if me.status in (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED):
-            continue
-        if await is_chat_admin(bot, chat.chat_id, user_id):
-            manageable.append(chat)
-    _chats_cache[user_id] = (manageable, monotonic() + _CHATS_CACHE_TTL)
-    return manageable
 
 
 def _chat_label(chat: GroupChat) -> str:
@@ -99,14 +66,14 @@ async def _current_chat(
 async def get_chats_list_data(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
+    chats_service: FromDishka[ManageableChatsService],
     **kwargs: object,
 ) -> dict[str, object]:
     user = dialog_manager.middleware_data.get("event_from_user")
-    bot = dialog_manager.middleware_data.get("bot")
-    if not isinstance(user, User) or not isinstance(bot, Bot):
+    if not isinstance(user, User):
         return {"chats": [], "has_chats": False}
 
-    chats = await manageable_chats(bot, group_chat_service, user.id)
+    chats = await chats_service.manageable_chats(group_chat_service, user.id)
     return {
         "chats": [(str(c.chat_id), _chat_label(c)) for c in chats],
         "has_chats": bool(chats),
@@ -142,15 +109,15 @@ async def get_pick_groups_data(
 async def get_settings_data(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
+    chats_service: FromDishka[ManageableChatsService],
     **kwargs: object,
 ) -> dict[str, object]:
     labels = {"not_configured": "⚠️ Не настроена", "active": "🟢 Включена", "disabled": "🔴 Выключена"}
     chat = await _current_chat(dialog_manager, group_chat_service)
     user = dialog_manager.middleware_data.get("event_from_user")
-    bot = dialog_manager.middleware_data.get("bot")
     single_chat = False
-    if isinstance(user, User) and isinstance(bot, Bot):
-        single_chat = len(await manageable_chats(bot, group_chat_service, user.id)) == 1
+    if isinstance(user, User):
+        single_chat = len(await chats_service.manageable_chats(group_chat_service, user.id)) == 1
     if chat is None:
         return {
             "title": "—", "groups": "—", "status": "—", "pin": "—",
@@ -182,7 +149,7 @@ async def get_pin_denied_data(
 @inject
 async def on_chat_selected(
     callback: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     dialog_manager: DialogManager,
     item_id: str,
     group_chat_service: FromDishka[GroupChatService],
@@ -373,13 +340,10 @@ async def on_settings_back(
     widget: Button,
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
+    chats_service: FromDishka[ManageableChatsService],
 ) -> None:
-    bot = callback.bot
-    if bot is None:
-        await on_back_to_menu(callback, widget, dialog_manager)
-        return
-    chats = await manageable_chats(
-        bot, group_chat_service, callback.from_user.id, force=True
+    chats = await chats_service.manageable_chats(
+        group_chat_service, callback.from_user.id, force=True
     )
     if len(chats) <= 1:
         await on_back_to_menu(callback, widget, dialog_manager)
@@ -393,14 +357,12 @@ async def on_add_chat(
     widget: Button,
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
+    chats_service: FromDishka[ManageableChatsService],
 ) -> None:
-    if callback.bot is not None:
-        chats = await manageable_chats(
-            callback.bot, group_chat_service, callback.from_user.id, force=True
-        )
-        dialog_manager.dialog_data["add_chat_prev"] = [
-            c.chat_id for c in chats
-        ]
+    chats = await chats_service.manageable_chats(
+        group_chat_service, callback.from_user.id, force=True
+    )
+    dialog_manager.dialog_data["add_chat_prev"] = [c.chat_id for c in chats]
     await dialog_manager.switch_to(GroupSetupSG.add_chat)
 
 
@@ -410,12 +372,10 @@ async def on_add_chat_refresh(
     widget: Button,
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
-) -> None:
-    bot = callback.bot
-    if bot is None:
-        return
-    chats = await manageable_chats(
-        bot, group_chat_service, callback.from_user.id, force=True
+    chats_service: FromDishka[ManageableChatsService],
+    ) -> None:
+    chats = await chats_service.manageable_chats(
+        group_chat_service, callback.from_user.id, force=True
     )
     prev = set(dialog_manager.dialog_data.get("add_chat_prev", ()))
     new = [c for c in chats if c.chat_id not in prev]
@@ -441,19 +401,18 @@ async def on_add_chat_back(
     widget: Button,
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
+    chats_service: FromDishka[ManageableChatsService],
 ) -> None:
-    bot = callback.bot
-    if bot is not None:
-        chats = await manageable_chats(
-            bot, group_chat_service, callback.from_user.id, force=True
+    chats = await chats_service.manageable_chats(
+        group_chat_service, callback.from_user.id, force=True
+    )
+    if len(chats) == 1:
+        chat = chats[0]
+        dialog_manager.dialog_data["chat_id"] = chat.chat_id
+        await dialog_manager.switch_to(
+            GroupSetupSG.settings if chat.study_groups else GroupSetupSG.pick_groups
         )
-        if len(chats) == 1:
-            chat = chats[0]
-            dialog_manager.dialog_data["chat_id"] = chat.chat_id
-            await dialog_manager.switch_to(
-                GroupSetupSG.settings if chat.study_groups else GroupSetupSG.pick_groups
-            )
-            return
+        return
     await dialog_manager.switch_to(GroupSetupSG.chats_list)
 
 
@@ -471,12 +430,12 @@ def build_group_setup_dialog() -> Dialog:
                 when=F["has_chats"],
             ),
             Column(
-                Select(
+                Select[str](
                     Format("{item[1]}"),
                     id="chat_sel",
                     item_id_getter=lambda item: item[0],
                     items="chats",
-                    on_click=on_chat_selected,
+                    on_click=SimpleEventProcessor(on_chat_selected),
                 ),
                 when=F["has_chats"],
             ),

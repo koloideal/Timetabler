@@ -21,7 +21,7 @@ from timetabler.presentation.messages import (
     with_home_button,
 )
 from timetabler.presentation.user_dialogs import GroupSetupSG, UserMenuSG
-from timetabler.presentation.user_dialogs.group_setup import is_chat_admin
+from timetabler.application.services.manageable_chats import is_chat_admin
 
 
 def new_user_router() -> Router:

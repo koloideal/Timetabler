@@ -1,5 +1,8 @@
+from typing import cast
+
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.domain.schemas import Channel
@@ -61,7 +64,7 @@ class ChannelsDAO:
 
     async def remove(self, chat_id: int) -> bool:
         stmt = delete(OrmChannel).where(OrmChannel.chat_id == chat_id)
-        result = await self.session.execute(stmt)
+        result = cast(CursorResult[object], await self.session.execute(stmt))
         return result.rowcount > 0
 
     @staticmethod

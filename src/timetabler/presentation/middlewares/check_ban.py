@@ -42,14 +42,6 @@ class CheckBanMiddleware(BaseMiddleware):
             banned = cached[0]
         else:
             container = cast(AsyncContainer, data["dishka_container"])
-            # Независимая короткая транзакция на отдельном коннекте пула:
-            # бан-чек и last_seen коммитятся за миллисекунды ДО начала
-            # обработки апдейта. Вложенный REQUEST-scope тут не подходит:
-            # он разделяет сессию/транзакцию с основной обработкой, и тогда
-            # row-lock на users живёт всю обработку апдейта (включая
-            # медленные вызовы Telegram) — другие апдейты этого юзера
-            # встают за локом, каждый держа коннект пула, вплоть до
-            # каскадного исчерпания пула (инциденты 28.11).
             session_maker = await container.get(async_sessionmaker[AsyncSession])
             async with session_maker() as session:
                 async with session.begin():

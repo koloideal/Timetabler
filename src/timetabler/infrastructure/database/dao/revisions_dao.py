@@ -1,7 +1,9 @@
 from dataclasses import asdict
 from datetime import date, datetime
+from typing import cast
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.domain.schemas import (
@@ -9,6 +11,7 @@ from timetabler.domain.schemas import (
     ParsedTimetable,
     ResolvedLesson,
     Revision,
+    TimetableEntry,
 )
 from timetabler.infrastructure.database.dao.known_teachers_dao import (
     KnownTeachersDAO,
@@ -21,11 +24,11 @@ from timetabler.infrastructure.database.models import (
 )
 
 
-def _serialize_diff(diff: dict[int, list[DiffLine]]) -> dict:
+def _serialize_diff(diff: dict[int, list[DiffLine]]) -> dict[str, list[dict[str, str | None]]]:
     return {str(g): [asdict(line) for line in lines] for g, lines in diff.items()}
 
 
-def _deserialize_diff(raw: dict) -> dict[int, list[DiffLine]]:
+def _deserialize_diff(raw: dict[str, list[dict[str, str | None]]]) -> dict[int, list[DiffLine]]:
     def to_line(item: object) -> DiffLine:
         if isinstance(item, dict):
             return DiffLine(
@@ -334,15 +337,15 @@ class RevisionsDAO:
 
     async def remove(self, revision_id: int) -> bool:
         stmt = delete(OrmRevision).where(OrmRevision.id == revision_id)
-        result = await self.session.execute(stmt)
+        result = cast(CursorResult[object], await self.session.execute(stmt))
         return result.rowcount > 0
 
-    async def _touch_teachers(self, entries: list) -> None:
+    async def _touch_teachers(self, entries: list[TimetableEntry] | list[ResolvedLesson]) -> None:
         await KnownTeachersDAO(self.session).touch(
-            e.teacher for e in entries
+            e.teacher for e in entries if e.teacher is not None
         )
 
-    def _insert_entries(self, revision_id: int, entries: list) -> None:
+    def _insert_entries(self, revision_id: int, entries: list[TimetableEntry] | list[ResolvedLesson]) -> None:
         for entry in entries:
             self.session.add(
                 OrmEntry(

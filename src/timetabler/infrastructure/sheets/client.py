@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections.abc import Callable
 
 from google.auth.exceptions import DefaultCredentialsError
 from google.oauth2 import service_account
@@ -27,7 +28,10 @@ class GoogleSheetsClient:
         if self._values is not None:
             return
         try:
-            credentials = service_account.Credentials.from_service_account_file(
+            creds_factory: Callable[..., service_account.Credentials] = (
+                service_account.Credentials.from_service_account_file
+            )
+            credentials = creds_factory(
                 self.credentials_path, scopes=self.config.scopes
             )
             self._values = build(

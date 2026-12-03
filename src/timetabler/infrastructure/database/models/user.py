@@ -22,7 +22,7 @@ class User(Base):
     notifications_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     groups: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list, server_default="{}")
     teachers: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list, server_default="{}")
-    subgroup_modes: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    subgroup_modes: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     role: Mapped[str | None] = mapped_column(String, nullable=True)
     self_teacher: Mapped[str | None] = mapped_column(String, nullable=True)
     pin_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")

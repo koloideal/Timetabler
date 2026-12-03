@@ -1,5 +1,8 @@
+from typing import cast
+
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.domain.schemas import StudyGroup
@@ -49,7 +52,7 @@ class StudyGroupsDAO:
 
     async def remove(self, group_id: int) -> bool:
         stmt = delete(OrmStudyGroup).where(OrmStudyGroup.group_id == group_id)
-        result = await self.session.execute(stmt)
+        result = cast(CursorResult[object], await self.session.execute(stmt))
         return result.rowcount > 0
 
     @staticmethod

@@ -18,6 +18,7 @@ from timetabler.application.services.chat_log import ChatLogService
 from timetabler.application.services.detection import DetectionService
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.lesson_timing import LessonTimingResolver
+from timetabler.application.services.manageable_chats import ManageableChatsService
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.settings import SettingsService
 from timetabler.application.services.stats import StatsService
@@ -290,6 +291,10 @@ class PresentationProvider(Provider):
     @provide
     def get_mass_sender(self, bot: Bot, config: MassBroadcastConfig) -> MassSender:
         return TelegramMassSender(bot, config)
+
+    @provide
+    def get_manageable_chats_service(self, bot: Bot) -> ManageableChatsService:
+        return ManageableChatsService(bot)
 
     @provide
     def get_mass_broadcast_service(

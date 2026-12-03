@@ -20,11 +20,11 @@ class TimetableRevision(Base):
     weekday: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     header: Mapped[str | None] = mapped_column(String, nullable=True)
     content_hash: Mapped[str | None] = mapped_column(String, nullable=True)
-    group_hashes: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
-    base_audiences: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    group_hashes: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    base_audiences: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     kind: Mapped[str] = mapped_column(String, nullable=False)
-    changed_groups: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
-    diff: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    changed_groups: Mapped[list[int]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    diff: Mapped[dict[str, list[dict[str, str | None]]]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     parent_revision_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("timetable_revisions.id", ondelete="SET NULL"), nullable=True
     )
@@ -63,7 +63,7 @@ class TimetableRevisionEntry(Base):
     start_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
     end_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kind: Mapped[str | None] = mapped_column(String, nullable=True)
-    flags: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    flags: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
     def __repr__(self) -> str:
         return f"<TimetableRevisionEntry(revision={self.revision_id}, group={self.study_group_id}, pos={self.position})>"

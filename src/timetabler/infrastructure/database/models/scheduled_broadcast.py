@@ -19,10 +19,10 @@ class ScheduledBroadcast(Base):
     src_chat_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     src_message_id: Mapped[int] = mapped_column(Integer, nullable=False)
     run_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
-    user_ids: Mapped[list] = mapped_column(
+    user_ids: Mapped[list[int]] = mapped_column(
         ARRAY(BigInteger), nullable=False, default=list, server_default="{}"
     )
-    chat_ids: Mapped[list] = mapped_column(
+    chat_ids: Mapped[list[int]] = mapped_column(
         ARRAY(BigInteger), nullable=False, default=list, server_default="{}"
     )
     created_at: Mapped[datetime] = mapped_column(

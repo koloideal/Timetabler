@@ -1,5 +1,7 @@
+from types import MappingProxyType
 import logging
 import re
+from collections.abc import Callable, Coroutine, Sequence
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -8,6 +10,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from aiogram_dialog import Dialog, DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
@@ -251,21 +254,21 @@ def _user_rows(users: list[User], creator_id: int) -> list[tuple[str, str]]:
     ]
 
 
-_USER_SORTS = [
+_USER_SORTS = (
     ("active", "🕐 по активности"),
     ("reg", "📅 по регистрации"),
     ("groups", "🎓 по кол-ву групп"),
     ("name", "🔤 по имени"),
-]
+)
 
-_USER_FILTERS = [
+_USER_FILTERS = (
     ("all", "👥 все"),
     ("student", "🎓 студенты"),
     ("teacher", "👨‍🏫 преподаватели"),
     ("muted", "🔕 без звука"),
     ("banned", "🔴 забанены"),
     ("blocked", "🚫 заблокировали бота"),
-]
+)
 
 
 def _user_filter_match(user: User, flt: str) -> bool:
@@ -282,7 +285,9 @@ def _user_filter_match(user: User, flt: str) -> bool:
     return True
 
 
-def _cycle_option(key: str, options: list[tuple[str, str]]):
+def _cycle_option(
+    key: str, options: Sequence[tuple[str, str]]
+) -> Callable[[CallbackQuery, Button, DialogManager], Coroutine[object, object, None]]:
     async def handler(
         call: CallbackQuery, button: Button, manager: DialogManager
     ) -> None:
@@ -368,7 +373,7 @@ async def on_user_search_reset(
 
 async def on_user_selected(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
 ) -> None:
@@ -563,7 +568,7 @@ async def on_user_delete(
     await manager.switch_to(AdminPanelSG.users_list)
 
 
-_ERROR_KIND_ICONS = {"dm": "👤", "chat": "💬", "channel": "📢"}
+_ERROR_KIND_ICONS = MappingProxyType({"dm": "👤", "chat": "💬", "channel": "📢"})
 
 
 def _is_blocked_error(error: str | None) -> bool:
@@ -621,7 +626,9 @@ async def get_delivery_errors_data(
     }
 
 
-def _errors_filter(mode: str):
+def _errors_filter(
+    mode: str,
+) -> Callable[[CallbackQuery, Button, DialogManager], Coroutine[object, object, None]]:
     async def handler(
         call: CallbackQuery, button: Button, manager: DialogManager
     ) -> None:
@@ -633,7 +640,7 @@ def _errors_filter(mode: str):
 @inject
 async def on_error_selected(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
 ) -> None:
@@ -727,7 +734,7 @@ async def get_chats_list_data(
 
 async def on_chat_selected(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
 ) -> None:
@@ -904,7 +911,7 @@ async def get_channels_list_data(
 
 async def on_channel_selected(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
 ) -> None:
@@ -1047,7 +1054,7 @@ async def get_groups_list_data(
 
 async def on_group_selected(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
 ) -> None:
@@ -1183,7 +1190,7 @@ async def get_sheets_list_data(
 
 async def on_weekday_selected(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
 ) -> None:
@@ -1470,7 +1477,7 @@ async def _send_schedule_preview(
 @inject
 async def on_schedule_group_selected(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
     broadcast_service: FromDishka[BroadcastService],
@@ -1571,7 +1578,7 @@ async def get_sheets_settings_data(
 @inject
 async def on_setting_selected(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
     settings_service: FromDishka[SettingsService],
@@ -1706,7 +1713,7 @@ def build_admin_panel_dialog() -> Dialog:
             ),
             Format("\n\n🔍 Поиск: <i>{query}</i>", when="has_query"),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="user_select",
                     item_id_getter=lambda x: x[1],
@@ -1756,7 +1763,7 @@ def build_admin_panel_dialog() -> Dialog:
                 when="not has_recipients",
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="xlsx_recipient_select",
                     item_id_getter=lambda x: x[1],
@@ -1840,12 +1847,12 @@ def build_admin_panel_dialog() -> Dialog:
                 Button(Format("{other_btn}"), id="err_f_other", on_click=_errors_filter("other")),
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="delivery_error_select",
                     item_id_getter=lambda x: x[1],
                     items="errors",
-                    on_click=on_error_selected,
+                    on_click=SimpleEventProcessor(on_error_selected),
                 ),
                 id="delivery_errors_scroll",
                 width=1,
@@ -1898,7 +1905,7 @@ def build_admin_panel_dialog() -> Dialog:
         Window(
             Format("<b>💬 Чаты</b>\n\nВсего: {total_chats}"),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="chat_select",
                     item_id_getter=lambda x: x[1],
@@ -1966,7 +1973,7 @@ def build_admin_panel_dialog() -> Dialog:
         Window(
             Format("<b>📢 Каналы</b>\n\nВсего: {total_channels}"),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="channel_select",
                     item_id_getter=lambda x: x[1],
@@ -2002,7 +2009,7 @@ def build_admin_panel_dialog() -> Dialog:
         Window(
             Format("<b>🎓 Группы</b>\n\nВсего: {total_groups}"),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="group_select",
                     item_id_getter=lambda x: x[1],
@@ -2034,7 +2041,7 @@ def build_admin_panel_dialog() -> Dialog:
         Window(
             Format("<b>🎓 Группа {group_id}</b>\n\nПодписчиков: {total_users}"),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="group_user_select",
                     item_id_getter=lambda x: x[1],
@@ -2080,7 +2087,7 @@ def build_admin_panel_dialog() -> Dialog:
         Window(
             Const("<b>📊 Таблицы</b>\n\nВыберите день недели:"),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="sheet_select",
                     item_id_getter=lambda x: x[1],
@@ -2122,12 +2129,12 @@ def build_admin_panel_dialog() -> Dialog:
         Window(
             Const("<b>⚙️ Настройки</b>\n\nВыберите параметр:"),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="setting_select",
                     item_id_getter=lambda x: x[1],
                     items="settings_items",
-                    on_click=on_setting_selected,
+                    on_click=SimpleEventProcessor(on_setting_selected),
                 ),
                 id="settings_scroll",
                 width=1,
@@ -2171,12 +2178,12 @@ def build_admin_panel_dialog() -> Dialog:
                 "Выберите группу для просмотра:"
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[0]}"),
                     id="schedule_group_select",
                     item_id_getter=lambda x: x[1],
                     items="schedule_groups",
-                    on_click=on_schedule_group_selected,
+                    on_click=SimpleEventProcessor(on_schedule_group_selected),
                 ),
                 id="schedule_groups_scroll",
                 width=3,

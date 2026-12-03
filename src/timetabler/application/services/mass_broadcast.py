@@ -28,7 +28,7 @@ class BroadcastJob:
     blocked: int = 0
     failed: int = 0
     cancelled: bool = False
-    task: asyncio.Task | None = None
+    task: asyncio.Task[None] | None = None
     scheduled_for: datetime | None = None
     sending: bool = False
 

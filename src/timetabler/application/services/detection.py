@@ -3,6 +3,7 @@ import html
 import logging
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
@@ -16,10 +17,16 @@ from timetabler.application.services.sheets import SheetsService
 from timetabler.domain.schemas import (
     DiffLine,
     ParsedTimetable,
+    ResolvedLesson,
     Revision,
+    TimetableEntry,
 )
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.sheets import GoogleSheetsClient
+
+_DiffEntry = TimetableEntry | ResolvedLesson
+_SrcKey = tuple[str | None, str | None, str | None, str | None]
+
 
 def _normalize_cell(value: object) -> str:
     text = re.sub(r"\s+", " ", str(value).strip())
@@ -41,7 +48,7 @@ def _grid_hash(values: list[list[object]]) -> str:
     return hashlib.sha256(orjson.dumps(_normalize_grid(values))).hexdigest()
 
 
-def _group_hash(entries: list) -> str:
+def _group_hash(entries: list[TimetableEntry]) -> str:
     rows = [
         [getattr(e, "ordinal", None), e.position, e.subgroup,
          getattr(e, "slot", None), getattr(e, "half", None),
@@ -125,7 +132,7 @@ def _clean(value: object) -> str | None:
     return text or None
 
 
-def _src(entry) -> tuple[str | None, str | None, str | None, str | None]:
+def _src(entry: _DiffEntry) -> _SrcKey:
     raw = getattr(entry, "source_time", None)
     if raw is None:
         raw = getattr(entry, "starts_at", None)
@@ -141,12 +148,12 @@ def _src(entry) -> tuple[str | None, str | None, str | None, str | None]:
 class _Row:
     position: int | None
     subgroup: int | None
-    src: tuple[str | None, str | None, str | None, str | None]
-    entry: object
+    src: _SrcKey
+    entry: _DiffEntry
 
 
-def _canon_rows(entries: list) -> list[_Row]:
-    by_pos: dict[int | None, list] = {}
+def _canon_rows(entries: Sequence[_DiffEntry]) -> list[_Row]:
+    by_pos: dict[int | None, list[_DiffEntry]] = {}
     for e in entries:
         by_pos.setdefault(e.position, []).append(e)
     rows: list[_Row] = []
@@ -164,12 +171,14 @@ def _canon_rows(entries: list) -> list[_Row]:
     return rows
 
 
-def _signature(rows: list[_Row]) -> Counter:
+def _signature(
+    rows: list[_Row],
+) -> Counter[tuple[int | None, int | None, _SrcKey]]:
     return Counter((r.position, r.subgroup, r.src) for r in rows)
 
 
 def _src_changes(
-    old: tuple, new: tuple
+    old: _SrcKey, new: _SrcKey
 ) -> list[tuple[str, str | None, str | None]]:
     labels = ("предмет", "препод", "ауд.", "время")
     return [
@@ -185,16 +194,16 @@ def _pos_label(position: int | None, subgroup: int | None) -> str:
 
 
 def compute_diff(
-    old_entries: list,
+    old_entries: list[ResolvedLesson],
     old_audiences: dict[int, str],
     parsed: ParsedTimetable,
 ) -> tuple[list[int], dict[int, list[DiffLine]]]:
-    old_by_group: dict[int, list] = {}
+    old_by_group: dict[int, list[ResolvedLesson]] = {}
     for e in old_entries:
         old_by_group.setdefault(e.group_id, []).append(e)
-    new_by_group: dict[int, list] = {}
-    for e in parsed.resolved or parsed.entries:
-        new_by_group.setdefault(e.group_id, []).append(e)
+    new_by_group: dict[int, list[_DiffEntry]] = {}
+    for ne in parsed.resolved or parsed.entries:
+        new_by_group.setdefault(ne.group_id, []).append(ne)
 
     diff: dict[int, list[DiffLine]] = {}
     for group_id in sorted(set(old_by_group) | set(new_by_group)):
@@ -226,14 +235,18 @@ def compute_diff(
 
 
 def _row_lines(old_rows: list[_Row], new_rows: list[_Row]) -> list[DiffLine]:
-    old_map: dict[tuple, list[_Row]] = {}
+    old_map: dict[tuple[int | None, int | None], list[_Row]] = {}
     for r in old_rows:
         old_map.setdefault((r.position, r.subgroup), []).append(r)
-    new_map: dict[tuple, list[_Row]] = {}
+    new_map: dict[tuple[int | None, int | None], list[_Row]] = {}
     for r in new_rows:
         new_map.setdefault((r.position, r.subgroup), []).append(r)
-    key_order = lambda k: (k[0] is None, k[0] or 0, k[1] or 0)
-    by_src = lambda r: tuple(x or "" for x in r.src)
+
+    def key_order(k: tuple[int | None, int | None]) -> tuple[bool, int, int]:
+        return (k[0] is None, k[0] or 0, k[1] or 0)
+
+    def by_src(r: _Row) -> tuple[str, ...]:
+        return tuple(x or "" for x in r.src)
     lines: list[DiffLine] = []
     for key in sorted(set(old_map) | set(new_map), key=key_order):
         olds = sorted(old_map.get(key, []), key=by_src)
@@ -268,14 +281,15 @@ def _changes_side(changes: list[tuple[str, str | None, str | None]], idx: int) -
     )
 
 
-def _lesson_desc(e) -> str:
+def _lesson_desc(e: _DiffEntry) -> str:
     parts = [e.subject or "—"]
     if e.teacher:
         parts.append(e.teacher)
     if e.audience:
         parts.append(f"ауд. {e.audience}")
-    if getattr(e, "start", None) is not None:
-        parts.append(format_range(e.start, e.end))
+    start = getattr(e, "start", None)
+    if start is not None:
+        parts.append(format_range(start, getattr(e, "end", None)))
     return " · ".join(parts)
 
 
@@ -312,10 +326,10 @@ class DetectionService:
         self._logger = logging.getLogger(__name__)
         self._events = logging.getLogger("events")
         self._insane_hashes: set[str] = set()
-        self._reported: set[tuple] = set()
+        self._reported: set[tuple[object, ...]] = set()
 
     async def _report_once(
-        self, key: tuple, title: str, details: str = ""
+        self, key: tuple[object, ...], title: str, details: str = ""
     ) -> None:
         if key in self._reported:
             return
@@ -455,7 +469,7 @@ class DetectionService:
         marker: str,
         content_hash: str,
         published: Revision | None,
-        parent_entries: list,
+        parent_entries: list[ResolvedLesson],
     ) -> Revision | None:
         kind = "new" if published is None else "edit"
         if kind == "edit":
@@ -505,7 +519,7 @@ class DetectionService:
         marker: str,
         content_hash: str,
         published: Revision | None,
-        parent_entries: list,
+        parent_entries: list[ResolvedLesson],
     ) -> Revision | None:
         kind = "new" if published is None else "edit"
         if kind == "edit":
@@ -617,7 +631,7 @@ class DetectionService:
         return await self.revision_service.set_status(revision.id, "approved")
 
     def _is_sane(
-        self, parsed: ParsedTimetable, parent_entries: list
+        self, parsed: ParsedTimetable, parent_entries: list[ResolvedLesson]
     ) -> bool:
         if not parsed.entries:
             return False
@@ -629,7 +643,7 @@ class DetectionService:
 
     @staticmethod
     def _group_hashes(parsed: ParsedTimetable) -> dict[int, str]:
-        by_group: dict[int, list] = {}
+        by_group: dict[int, list[TimetableEntry]] = {}
         for e in parsed.entries:
             by_group.setdefault(e.group_id, []).append(e)
         return {g: _group_hash(entries) for g, entries in by_group.items()}

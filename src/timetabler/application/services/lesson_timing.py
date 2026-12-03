@@ -1,6 +1,7 @@
 import logging
 import re
 from datetime import date
+from typing import Literal
 
 from timetabler.domain.schemas import (
     NowStatus,
@@ -81,7 +82,9 @@ def now_status(lessons: list[ResolvedLesson], now_sec: int) -> NowStatus:
             last_end=last_end,
         )
     if nxt:
-        kind = "before" if now_sec < events[0][0] else "break"
+        kind: Literal["before", "break"] = (
+            "before" if now_sec < events[0][0] else "break"
+        )
         return NowStatus(
             kind=kind,
             next_subjects=nxt[2],

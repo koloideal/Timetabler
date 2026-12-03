@@ -1,5 +1,7 @@
+from types import MappingProxyType
 import html
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import cast
@@ -8,10 +10,17 @@ from zoneinfo import ZoneInfo
 from aiogram import F
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputRichBlockUnion,
+    Message,
+)
 from aiogram_dialog import Dialog, DialogManager, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.api.entities import ChatEvent
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from aiogram_dialog.widgets.kbd import (
     Button,
     ManagedMultiselect,
@@ -56,10 +65,8 @@ from timetabler.presentation.messages import (
     with_home_button,
 )
 from timetabler.presentation.telegram import TelegramNotifier
-from timetabler.presentation.user_dialogs.group_setup import (
-    GroupSetupSG,
-    manageable_chats,
-)
+from timetabler.application.services.manageable_chats import ManageableChatsService
+from timetabler.presentation.user_dialogs.group_setup import GroupSetupSG
 
 
 NO_SCHEDULE_ALERT = (
@@ -135,7 +142,7 @@ def _schedule_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
 
 
 async def _section_status(
-    lessons_fn,
+    lessons_fn: Callable[[DaySchedule], list[ResolvedLesson]],
     broadcast_service: BroadcastService,
     app_config: AppConfig,
     tz: ZoneInfo,
@@ -277,7 +284,7 @@ async def _send_view_messages(
     call: CallbackQuery,
     manager: DialogManager,
     notifier: TelegramNotifier,
-    views: list[tuple[list, InlineKeyboardMarkup | None]],
+    views: list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]],
     key: str,
 ) -> None:
     """Шлёт просмотр расписания отдельными сообщениями с кнопкой «Меню»;
@@ -347,7 +354,7 @@ async def _show_schedule(
         else:
             await call.answer(NO_SCHEDULE_ALERT, show_alert=True)
         return
-    views: list[tuple[list, InlineKeyboardMarkup | None]] = []
+    views: list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]] = []
     if teacher_lessons and user is not None and user.self_teacher:
         blocks = format_browse_schedule(
             "teacher", user.self_teacher, for_date, teacher_lessons, day, app_config
@@ -404,11 +411,10 @@ async def on_my_chats(
     button: Button,
     manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
+    chats_service: FromDishka[ManageableChatsService],
 ) -> None:
-    if call.bot is None:
-        return
-    chats = await manageable_chats(
-        call.bot, group_chat_service, call.from_user.id, force=True
+    chats = await chats_service.manageable_chats(
+        group_chat_service, call.from_user.id, force=True
     )
     if len(chats) == 1:
         chat = chats[0]
@@ -452,7 +458,7 @@ async def get_pick_main_data(
 @inject
 async def on_main_group_picked(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
     user_service: FromDishka[UserService],
@@ -679,7 +685,7 @@ async def _teacher_index(
 @inject
 async def on_teacher_remove(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
     user_service: FromDishka[UserService],
@@ -732,7 +738,7 @@ async def on_teacher_query_input(
 @inject
 async def on_teacher_pick(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
     user_service: FromDishka[UserService],
@@ -784,7 +790,6 @@ async def on_feedback_input(
     )
     try:
         copied = await message.copy_to(config.bot.creator_id)
-        remember_feedback(copied.message_id, sender.id, message.message_id)
         await feedback_dao.add(copied.message_id, sender.id, message.message_id)
         await notifier.notify_creator(
             header, reply_markup=markup, reply_to_message_id=copied.message_id
@@ -796,44 +801,21 @@ async def on_feedback_input(
     await manager.switch_to(UserMenuSG.main)
 
 
-_feedback_map: dict[int, tuple[int, int | None]] = {}
 _FEEDBACK_ID_RE = re.compile(r"\(id (\d+)\)")
 
 
-def remember_feedback(
-    copy_message_id: int, user_id: int, original_message_id: int | None = None
-) -> None:
-    if len(_feedback_map) > 500:
-        _feedback_map.clear()
-    _feedback_map[copy_message_id] = (user_id, original_message_id)
-
-
-def feedback_sender(copy_message_id: int) -> int | None:
-    entry = _feedback_map.get(copy_message_id)
-    return entry[0] if entry else None
-
-
-def feedback_original(copy_message_id: int) -> int | None:
-    entry = _feedback_map.get(copy_message_id)
-    return entry[1] if entry else None
-
-
 def resolve_feedback_target(replied: Message) -> int | None:
-    """Кому адресован ответ на фидбек: по копии (память) или по id в хедере
-    (переживает рестарт бота)."""
-    if (entry := _feedback_map.get(replied.message_id)) is not None:
-        return entry[0]
     text = replied.text or ""
     if "Обратная связь" in text and (m := _FEEDBACK_ID_RE.search(text)):
         return int(m.group(1))
     return None
 
 
-_BROWSE_KINDS = {
+_BROWSE_KINDS = MappingProxyType({
     "teacher": "👤 Преподаватель",
     "audience": "🚪 Аудитория",
     "group": "🎓 Группа",
-}
+})
 
 
 async def _browse_kind_click(
@@ -970,7 +952,7 @@ async def on_browse_query_reset(
 @inject
 async def on_browse_entity(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
     broadcast_service: FromDishka[BroadcastService],
@@ -988,7 +970,7 @@ async def on_browse_entity(
         if not messages:
             await call.answer(NO_SCHEDULE_ALERT, show_alert=True)
             return
-        views: list[tuple[list, InlineKeyboardMarkup | None]] = [
+        views: list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]] = [
             (
                 blocks + note_blocks(day.updated_label) if day.updated_label else blocks,
                 markup,
@@ -1093,7 +1075,7 @@ async def _apply_self_teacher(
 @inject
 async def on_self_teacher_pick(
     call: CallbackQuery,
-    widget: Select,
+    widget: Select[str],
     manager: DialogManager,
     item_id: str,
     user_service: FromDishka[UserService],
@@ -1160,12 +1142,12 @@ def build_user_menu_dialog() -> Dialog:
                 on_click=on_self_pe_pick,
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[1]}"),
                     id="self_teacher_sel",
                     item_id_getter=lambda x: x[0],
                     items="candidates",
-                    on_click=on_self_teacher_pick,
+                    on_click=SimpleEventProcessor(on_self_teacher_pick),
                 ),
                 id="self_teacher_scroll",
                 width=2,
@@ -1233,12 +1215,12 @@ def build_user_menu_dialog() -> Dialog:
                 when=~F["has_groups"],
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[1]}"),
                     id="main_group_sel",
                     item_id_getter=lambda x: str(x[0]),
                     items="groups",
-                    on_click=on_main_group_picked,
+                    on_click=SimpleEventProcessor(on_main_group_picked),
                 ),
                 id="main_group_scroll",
                 width=3,
@@ -1326,12 +1308,12 @@ def build_user_menu_dialog() -> Dialog:
                 when=~F["has_teachers"],
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[1]}"),
                     id="teachers_sel",
                     item_id_getter=lambda x: x[0],
                     items="teachers",
-                    on_click=on_teacher_remove,
+                    on_click=SimpleEventProcessor(on_teacher_remove),
                 ),
                 id="teachers_scroll",
                 width=1,
@@ -1366,12 +1348,12 @@ def build_user_menu_dialog() -> Dialog:
                 when=F["no_matches"],
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[1]}"),
                     id="teacher_candidates",
                     item_id_getter=lambda x: x[0],
                     items="candidates",
-                    on_click=on_teacher_pick,
+                    on_click=SimpleEventProcessor(on_teacher_pick),
                 ),
                 id="teacher_cand_scroll",
                 width=1,
@@ -1431,12 +1413,12 @@ def build_user_menu_dialog() -> Dialog:
                 when=~F["no_matches"] & ~F["has_entities"],
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[1]}"),
                     id="br_entity_t",
                     item_id_getter=lambda x: x[0],
                     items="entities",
-                    on_click=on_browse_entity,
+                    on_click=SimpleEventProcessor(on_browse_entity),
                 ),
                 id="br_scroll_t",
                 width=2,
@@ -1445,12 +1427,12 @@ def build_user_menu_dialog() -> Dialog:
                 when=F["has_entities"] & F["is_teacher"],
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[1]}"),
                     id="br_entity_a",
                     item_id_getter=lambda x: x[0],
                     items="entities",
-                    on_click=on_browse_entity,
+                    on_click=SimpleEventProcessor(on_browse_entity),
                 ),
                 id="br_scroll_a",
                 width=3,
@@ -1459,12 +1441,12 @@ def build_user_menu_dialog() -> Dialog:
                 when=F["has_entities"] & ~F["is_teacher"] & ~F["is_group"],
             ),
             ScrollingGroup(
-                Select(
+                Select[str](
                     Format("{item[1]}"),
                     id="br_entity_g",
                     item_id_getter=lambda x: x[0],
                     items="entities",
-                    on_click=on_browse_entity,
+                    on_click=SimpleEventProcessor(on_browse_entity),
                 ),
                 id="br_scroll_g",
                 width=3,

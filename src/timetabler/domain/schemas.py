@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
+from typing import Literal
 
 
 @dataclass
@@ -236,7 +237,7 @@ class DaySchedule:
 
 @dataclass
 class NowStatus:
-    kind: str  # "empty" | "before" | "lesson" | "break" | "done"
+    kind: Literal["empty", "before", "lesson", "break", "done"]
     current_subjects: list[str] = field(default_factory=list)
     current_audiences: dict[str, str] = field(default_factory=dict)
     current_slot: int | None = None

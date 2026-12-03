@@ -12,10 +12,7 @@ from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.user import UserService
 from timetabler.infrastructure.database.dao import FeedbackLinksDAO
 from timetabler.presentation.admin_dialogs.admin_panel import AdminPanelSG
-from timetabler.presentation.user_dialogs.menu import (
-    feedback_original,
-    resolve_feedback_target,
-)
+from timetabler.presentation.user_dialogs.menu import resolve_feedback_target
 
 
 class FeedbackReplyFilter(BaseFilter):
@@ -74,15 +71,16 @@ def new_admin_router() -> Router:
         if message.reply_to_message is None or message.from_user is None:
             return
         replied = message.reply_to_message
-        target: int | None = None
-        original_id: int | None = None
         link = await feedback_dao.get(replied.message_id)
+        if link is None and replied.reply_to_message is not None:
+            link = await feedback_dao.get(replied.reply_to_message.message_id)
+        target: int | None
+        original_id: int | None
         if link is not None:
             target, original_id = link
         else:
             target = resolve_feedback_target(replied)
-            if target is not None:
-                original_id = feedback_original(replied.message_id)
+            original_id = None
         if target is None:
             return
         try:

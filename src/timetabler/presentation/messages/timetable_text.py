@@ -147,7 +147,7 @@ def _display_rows(
     rows: list[tuple[str, ResolvedLesson, str]] = []
     for block in blocks:
         variants: list[ResolvedLesson] = []
-        seen: set[tuple] = set()
+        seen: set[tuple[object, ...]] = set()
         for l in block:
             key = (l.start, l.end, l.teacher, l.audience)
             if key not in seen:

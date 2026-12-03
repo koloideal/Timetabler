@@ -1,4 +1,4 @@
-import toml  # type: ignore[import-untyped]
+import toml
 from adaptix import Retort
 
 from timetabler.infrastructure.config.models import Config

@@ -195,7 +195,7 @@ class BroadcastService:
         return changed
 
     @staticmethod
-    def _teacher_keys(day: DaySchedule, teacher: str) -> frozenset[tuple]:
+    def _teacher_keys(day: DaySchedule, teacher: str) -> frozenset[tuple[object, ...]]:
         return frozenset(
             (l.group_id, l.position, l.subgroup, l.subject, l.audience, l.start, l.end)
             for l in lessons_for_teacher(day, teacher)

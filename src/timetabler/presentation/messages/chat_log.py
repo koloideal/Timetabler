@@ -1,3 +1,4 @@
+from types import MappingProxyType
 import base64
 import html
 import logging
@@ -12,7 +13,7 @@ _EMBED_MAX_FILE_BYTES = 5 * 1024 * 1024
 _EMBED_MAX_TOTAL_BYTES = 20 * 1024 * 1024
 _EMBED_MAX_IMAGES = 60
 
-_KIND_LABELS = {
+_KIND_LABELS = MappingProxyType({
     "photo": "🖼 Фото",
     "video": "🎥 Видео",
     "document": "📎 Документ",
@@ -34,9 +35,9 @@ _KIND_LABELS = {
     "migrate_to_chat_id": "↗️ Чат мигрирован в супергруппу",
     "migrate_from_chat_id": "↗️ Чат мигрирован из группы",
     "group_chat_created": "🎉 Чат создан",
-}
+})
 
-_EMBEDDABLE_MIME = {"photo": "image/jpeg", "sticker": "image/webp"}
+_EMBEDDABLE_MIME = MappingProxyType({"photo": "image/jpeg", "sticker": "image/webp"})
 
 _logger = logging.getLogger(__name__)
 

@@ -145,7 +145,7 @@ class SheetsPoller:
             poll_interval = max(poll_interval, poller_cfg.night_poll_seconds)
         return poll_interval
 
-    async def _janitor(self, scope, today: date, cfg: PollerConfig) -> None:
+    async def _janitor(self, scope: AsyncContainer, today: date, cfg: PollerConfig) -> None:
         if self._last_janitor == today:
             return
         self._last_janitor = today

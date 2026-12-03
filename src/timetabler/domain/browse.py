@@ -13,8 +13,6 @@ def effective_audience(day: DaySchedule, lesson: ResolvedLesson) -> str | None:
     return lesson.audience or day.audiences.get(lesson.group_id)
 
 
-# Имя укорочено: летит в callback_data = intent_id\x1D<widget_id>:<item_id>,
-# лимит 64 байта суммарно (intent ~7 байт, префикс виджета до ~18)
 PE_TEACHER_NAME = "🏃 Физкультура"
 
 
@@ -45,7 +43,7 @@ def day_audiences(day: DaySchedule) -> list[str]:
 
 def _uniq_sorted(lessons: Iterable[ResolvedLesson]) -> list[ResolvedLesson]:
     out: list[ResolvedLesson] = []
-    seen: set[tuple] = set()
+    seen: set[tuple[object, ...]] = set()
     for l in sorted(
         lessons,
         key=lambda l: (l.start is None, l.start or 0, l.ordinal, l.group_id),
@@ -70,7 +68,6 @@ def lessons_for_audience(day: DaySchedule, audience: str) -> list[ResolvedLesson
     )
 
 
-# Имена длиннее не влезают в callback_data (64 байта) — окно бы упало
 MAX_TEACHER_NAME_BYTES = 39
 
 
