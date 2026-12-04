@@ -14,7 +14,9 @@ from timetabler.application.exceptions import (
 )
 from timetabler.application.ports import CreatorNotifier
 from timetabler.application.ports.repositories import (
+    ChatMessageRepository,
     DeliveryRepository,
+    FeedbackLinkRepository,
     SentMessageRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
@@ -174,12 +176,27 @@ class SheetsPoller:
         )
         sent_dao: SentMessageRepository = await scope.get(SentMessageRepository)
         deliveries_dao: DeliveryRepository = await scope.get(DeliveryRepository)
+        chat_messages_dao: ChatMessageRepository = await scope.get(ChatMessageRepository)
+        feedback_links_dao: FeedbackLinkRepository = await scope.get(FeedbackLinkRepository)
         removed_messages = await sent_dao.delete_before(cutoff_date)
         removed_deliveries = await deliveries_dao.delete_before(cutoff_dt)
-        if removed_messages or removed_deliveries:
+        removed_chat_messages = await chat_messages_dao.delete_before(
+            datetime.now(UTC) - timedelta(days=cfg.chat_log_retention_days)
+        )
+        removed_feedback_links = await feedback_links_dao.delete_before(
+            datetime.now(UTC) - timedelta(days=cfg.feedback_link_retention_days)
+        )
+        if removed_messages or removed_deliveries or removed_chat_messages or removed_feedback_links:
             self._events.info(
-                "🧹 Джанитор: удалено sent_messages %s, deliveries %s (старше %s дней)",
-                removed_messages, removed_deliveries, cfg.janitor_retention_days,
+                "🧹 Джанитор: sent_messages %s, deliveries %s (старше %s дней), "
+                "chat_messages %s (старше %s дней), feedback_links %s (старше %s дней)",
+                removed_messages,
+                removed_deliveries,
+                cfg.janitor_retention_days,
+                removed_chat_messages,
+                cfg.chat_log_retention_days,
+                removed_feedback_links,
+                cfg.feedback_link_retention_days,
             )
 
     async def _alert_if_stale(self, cfg: PollerConfig) -> None:

@@ -91,6 +91,8 @@ class PollerConfig:
     night_end_hour: int = 6
     night_poll_seconds: int = 900
     janitor_retention_days: int = 30
+    chat_log_retention_days: int = 90
+    feedback_link_retention_days: int = 30
 
 
 @dataclass(frozen=True)

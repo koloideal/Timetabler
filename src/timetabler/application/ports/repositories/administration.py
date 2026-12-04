@@ -31,6 +31,8 @@ class ChatMessageRepository(Protocol):
 
     async def count(self, chat_id: int) -> int: ...
 
+    async def delete_before(self, cutoff: datetime) -> int: ...
+
 
 class ScheduledBroadcastRepository(Protocol):
     async def create(
@@ -54,6 +56,8 @@ class FeedbackLinkRepository(Protocol):
     ) -> None: ...
 
     async def get(self, copy_message_id: int) -> tuple[int, int] | None: ...
+
+    async def delete_before(self, cutoff: datetime) -> int: ...
 
 
 class KnownTeacherRepository(Protocol):

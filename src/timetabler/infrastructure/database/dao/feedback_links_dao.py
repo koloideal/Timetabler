@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.ports.repositories import FeedbackLinkRepository
@@ -30,3 +33,11 @@ class FeedbackLinksDAO(FeedbackLinkRepository):
         )
         row = (await self.session.execute(query)).one_or_none()
         return (row.user_id, row.original_message_id) if row else None
+
+    async def delete_before(self, cutoff: datetime) -> int:
+        result = await self.session.execute(
+            delete(FeedbackLink).where(FeedbackLink.created_at < cutoff)
+        )
+        assert isinstance(result, CursorResult)
+        await self.session.flush()
+        return result.rowcount or 0

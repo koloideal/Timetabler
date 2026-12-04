@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -69,6 +69,14 @@ class ChatMessagesDAO(ChatMessageRepository):
             .where(OrmChatMessage.chat_id == chat_id)
         )
         return int((await self.session.execute(query)).scalar_one())
+
+    async def delete_before(self, cutoff: datetime) -> int:
+        result = await self.session.execute(
+            delete(OrmChatMessage).where(OrmChatMessage.sent_at < cutoff)
+        )
+        assert isinstance(result, CursorResult)
+        await self.session.flush()
+        return result.rowcount or 0
 
     def _map_to_domain(self, orm: OrmChatMessage) -> ChatMessage:
         return ChatMessage(
