@@ -8,10 +8,8 @@ from aiogram.enums.chat_type import ChatType
 from aiogram.types import Message, TelegramObject
 from dishka import AsyncContainer
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from timetabler.application.administration.chat_log import ChatLogService
-from timetabler.infrastructure.database.dao import ChatMessagesDAO, GroupChatsDAO
+from timetabler.application.administration.record_chat_message import RecordGroupChatMessage
 
 
 class _MessageFields(TypedDict):
@@ -55,14 +53,9 @@ class ChatLogMiddleware(BaseMiddleware):
             return
 
         container: AsyncContainer = data["dishka_container"]
-        session_maker = await container.get(async_sessionmaker[AsyncSession])
-        async with session_maker() as session:
-            async with session.begin():
-                if await GroupChatsDAO(session).get_by_id(message.chat.id) is None:
-                    return
-                await ChatLogService(ChatMessagesDAO(session)).record(
-                    **message_fields(message)
-                )
+        async with container() as scope:
+            use_case = await scope.get(RecordGroupChatMessage)
+            await use_case.execute(**message_fields(message))
 
 
 def message_fields(message: Message) -> _MessageFields:

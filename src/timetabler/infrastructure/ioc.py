@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from timetabler.application.administration.chat_log import ChatLogService
 from timetabler.application.administration.feedback import FeedbackService
+from timetabler.application.administration.record_chat_message import RecordGroupChatMessage
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
 from timetabler.application.mass_broadcast.audience import AudienceService
@@ -20,10 +21,12 @@ from timetabler.application.ports.repositories import (
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.recipients.channel import ChannelService
+from timetabler.application.recipients.check_user_access import CheckUserAccess
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
 from timetabler.application.recipients.prune_dead_chats import PruneDeadChats
 from timetabler.application.recipients.study_group import StudyGroupService
+from timetabler.application.recipients.track_user_activity import TrackUserActivity
 from timetabler.application.recipients.user import UserService
 from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.scheduling.catalog import ScheduleCatalog
@@ -137,6 +140,8 @@ class ServicesProvider(Provider):
 
     services = provide_all(
         UserService,
+        CheckUserAccess,
+        TrackUserActivity,
         UserDirectory,
         ChannelService,
         GroupChatService,
@@ -144,6 +149,7 @@ class ServicesProvider(Provider):
         PruneDeadChats,
         ChatLogService,
         FeedbackService,
+        RecordGroupChatMessage,
         SheetsService,
         SettingsService,
         StatsService,

@@ -6,9 +6,7 @@ from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, Message, TelegramObject
 from dishka import AsyncContainer
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
-from timetabler.infrastructure.database.dao import UsersDAO
+from timetabler.application.recipients.track_user_activity import TrackUserActivity
 
 
 class ActivityStatsMiddleware(BaseMiddleware):
@@ -46,11 +44,10 @@ class ActivityStatsMiddleware(BaseMiddleware):
             return
 
         container: AsyncContainer = data["dishka_container"]
-        session_maker = await container.get(async_sessionmaker[AsyncSession])
-        async with session_maker() as session:
-            async with session.begin():
-                await UsersDAO(session).bump_activity(
-                    user_id,
-                    button_clicks=button_clicks,
-                    start_count=start_count,
-                )
+        async with container() as scope:
+            use_case = await scope.get(TrackUserActivity)
+            await use_case.execute(
+                user_id,
+                button_clicks=button_clicks,
+                start_count=start_count,
+            )
