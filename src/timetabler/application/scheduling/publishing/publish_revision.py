@@ -3,8 +3,6 @@ from datetime import UTC, datetime
 from time import monotonic
 from zoneinfo import ZoneInfo
 
-from sqlalchemy.exc import SQLAlchemyError
-
 from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import DeliveryKind, PublishReport
 from timetabler.application.ports import CreatorNotifier
@@ -140,5 +138,5 @@ class PublishRevision:
 
         try:
             await self.xlsx_distribution.send_for_revision(revision)
-        except (NotificationError, SQLAlchemyError, OSError):
+        except Exception:
             self._logger.exception("Cannot send schedule xlsx to recipients")

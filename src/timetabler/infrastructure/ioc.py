@@ -21,6 +21,7 @@ from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
+from timetabler.application.recipients.prune_dead_chats import PruneDeadChats
 from timetabler.application.recipients.study_group import StudyGroupService
 from timetabler.application.recipients.user import UserService
 from timetabler.application.recipients.user_directory import UserDirectory
@@ -70,6 +71,7 @@ from timetabler.infrastructure.database.unit_of_work import SqlAlchemyUnitOfWork
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 from timetabler.infrastructure.sheets import GoogleSheetsClient
 from timetabler.presentation.telegram import (
+    TelegramChatInspector,
     TelegramChatMembershipProbe,
     TelegramMassSender,
     TelegramNotifier,
@@ -126,6 +128,7 @@ class ServicesProvider(Provider):
         ChannelService,
         GroupChatService,
         ManageableChatsService,
+        PruneDeadChats,
         ChatLogService,
         SheetsService,
         SettingsService,
@@ -218,6 +221,9 @@ class PresentationProvider(Provider):
     )
     telegram_membership_probe = provide(
         TelegramChatMembershipProbe, provides=WithParents[TelegramChatMembershipProbe]
+    )
+    telegram_chat_inspector = provide(
+        TelegramChatInspector, provides=WithParents[TelegramChatInspector]
     )
 
 

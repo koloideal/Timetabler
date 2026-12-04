@@ -1,3 +1,4 @@
+from .chat_inspection import TelegramChatInspector as TelegramChatInspector
 from .chat_membership import TelegramChatMembershipProbe as TelegramChatMembershipProbe
 from .mass_sender import TelegramMassSender as TelegramMassSender
 from .notifier import TelegramNotifier as TelegramNotifier

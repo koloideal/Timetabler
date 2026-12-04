@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
+from timetabler.application.recipients.prune_dead_chats import PruneDeadChats
 from timetabler.application.recipients.study_group import GroupAliasTooLongError, StudyGroupService
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 
@@ -116,3 +117,37 @@ def test_group_chat_cannot_be_enabled_without_study_groups():
             await service.set_enabled(1, True)
 
     asyncio.run(run())
+
+
+class _Inspector:
+    def __init__(self, inspections):
+        self.inspections = inspections
+
+    async def inspect(self, chat_id):
+        return self.inspections.get(chat_id)
+
+
+class _PruneGroupChats:
+    def __init__(self, chats):
+        self.chats = chats
+        self.removed = []
+
+    async def list_chats(self):
+        return self.chats
+
+    async def remove(self, chat_id):
+        self.removed.append(chat_id)
+        return True
+
+
+def test_prune_dead_chats_removes_unreachable_and_linked_discussions():
+    async def run():
+        from timetabler.application.models import ChatInspection
+
+        chats = [_chat(1), _chat(2), _chat(3)]
+        service = _PruneGroupChats(chats)
+        inspector = _Inspector({2: ChatInspection(None), 3: ChatInspection(-100)})
+        pruned = await PruneDeadChats(service, inspector).execute()
+        return pruned, service.removed
+
+    assert asyncio.run(run()) == (2, [1, 3])

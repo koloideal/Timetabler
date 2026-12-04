@@ -1,3 +1,4 @@
+from .chat_inspection import ChatInspector as ChatInspector
 from .chat_membership import ChatMembershipProbe as ChatMembershipProbe
 from .mass_sender import MassSender as MassSender
 from .notifier import CreatorNotifier as CreatorNotifier

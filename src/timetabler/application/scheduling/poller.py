@@ -5,7 +5,6 @@ from time import monotonic
 from zoneinfo import ZoneInfo
 
 from dishka import AsyncContainer
-from sqlalchemy.exc import SQLAlchemyError
 
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.exceptions import (
@@ -69,7 +68,6 @@ class SheetsPoller:
             except (
                 SheetAccessError,
                 TimetableParseError,
-                SQLAlchemyError,
                 NotificationError,
                 OSError,
             ) as e:
@@ -146,7 +144,7 @@ class SheetsPoller:
             poller_cfg = app_config.poller
             try:
                 await self._janitor(scope, today, poller_cfg)
-            except SQLAlchemyError:
+            except Exception:
                 self._logger.exception("Janitor cleanup failed")
             await settings_service.set(
                 poller_cfg.heartbeat_key,
@@ -191,7 +189,7 @@ class SheetsPoller:
             async with self.container() as scope:
                 settings_service: SettingsService = await scope.get(SettingsService)
                 raw = await settings_service.get(cfg.heartbeat_key)
-        except (SQLAlchemyError, OSError):
+        except Exception:
             self._logger.exception("Heartbeat read failed")
             return
         if not raw:
