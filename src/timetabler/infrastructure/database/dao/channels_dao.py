@@ -1,7 +1,6 @@
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.ports.repositories import ChannelRepository
@@ -66,8 +65,7 @@ class ChannelsDAO(SqlAlchemyDAO, ChannelRepository):
     async def remove(self, chat_id: int) -> bool:
         stmt = delete(OrmChannel).where(OrmChannel.chat_id == chat_id)
         result = await self.execute(stmt)
-        assert isinstance(result, CursorResult)
-        return result.rowcount > 0
+        return self.cursor_rowcount(result) > 0
 
     def _map_to_domain(self, orm_channel: OrmChannel) -> Channel:
         return Channel(

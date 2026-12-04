@@ -1,7 +1,6 @@
 
 from sqlalchemy import Select, delete, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import StudyGroupUsage
@@ -58,8 +57,7 @@ class StudyGroupsDAO(SqlAlchemyDAO, StudyGroupRepository, StudyGroupUsageReposit
     async def remove(self, group_id: int) -> bool:
         stmt = delete(OrmStudyGroup).where(OrmStudyGroup.group_id == group_id)
         result = await self.execute(stmt)
-        assert isinstance(result, CursorResult)
-        return result.rowcount > 0
+        return self.cursor_rowcount(result) > 0
 
     async def get_usage(self, group_id: int) -> StudyGroupUsage:
         revision_entries = await self._count(

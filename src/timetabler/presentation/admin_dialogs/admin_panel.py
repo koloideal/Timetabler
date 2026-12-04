@@ -26,9 +26,10 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.chat_log import ChatLogService
+from timetabler.application.administration.delivery_errors import DeliveryErrorsService
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
-from timetabler.application.config import AppConfig
+from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.models import DashboardStats, UserAccount
 from timetabler.application.recipients.channel import ChannelService
@@ -50,9 +51,6 @@ from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.recipients import ChannelStatus, GroupChatStatus
 from timetabler.domain.revisions import Revision, RevisionStatus
 from timetabler.domain.users import SubgroupMode, User, UserRole
-from timetabler.infrastructure.config.models import Config
-from timetabler.infrastructure.database.dao import DeliveriesDAO
-from timetabler.infrastructure.sheets import GoogleSheetsClient
 from timetabler.presentation.admin_dialogs.broadcast import build_broadcast_windows
 from timetabler.presentation.messages import fmt_age, section, subgroup_markup
 from timetabler.presentation.messages import preview as schedule_preview
@@ -97,9 +95,9 @@ class AdminPanelSG(StatesGroup):
     bc_status = State()
 
 
-def _is_creator(dialog_manager: DialogManager, config: Config) -> bool:
+def _is_creator(dialog_manager: DialogManager, config: CreatorConfig) -> bool:
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
-    return bool(event_from_user and event_from_user.id == config.bot.creator_id)
+    return bool(event_from_user and event_from_user.id == config.creator_id)
 
 
 def _format_groups(groups: list[int]) -> str:
@@ -323,7 +321,7 @@ def _cycle_option(
 async def get_users_list_data(
     dialog_manager: DialogManager,
     user_directory: FromDishka[UserDirectory],
-    config: FromDishka[Config],
+    config: FromDishka[CreatorConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     query = (dialog_manager.dialog_data.get("user_query") or "").lower()
@@ -362,7 +360,7 @@ async def get_users_list_data(
             reverse=True,
         )
     return {
-        "users": _account_rows(accounts, config.bot.creator_id),
+        "users": _account_rows(accounts, config.creator_id),
         "total_users": len(accounts),
         "all_users": total,
         "has_query": bool(query),
@@ -414,7 +412,7 @@ async def on_user_selected(
 async def get_user_detail_data(
     dialog_manager: DialogManager,
     user_directory: FromDishka[UserDirectory],
-    config: FromDishka[Config],
+    config: FromDishka[CreatorConfig],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -429,7 +427,7 @@ async def get_user_detail_data(
     user = account.user
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     is_self = bool(event_from_user and event_from_user.id == user.user_id)
-    target_is_creator = user.user_id == config.bot.creator_id
+    target_is_creator = user.user_id == config.creator_id
 
     can_ban = not is_self and not target_is_creator
 
@@ -478,7 +476,7 @@ async def on_ban_toggle(
     button: Button,
     manager: DialogManager,
     user_service: FromDishka[UserService],
-    config: FromDishka[Config],
+    config: FromDishka[CreatorConfig],
 ) -> None:
     user_id = manager.dialog_data.get("selected_user_id")
     target = await user_service.get_by_id(user_id) if user_id else None
@@ -486,7 +484,7 @@ async def on_ban_toggle(
         await call.answer("❌ Пользователь не найден", show_alert=True)
         return
 
-    if target.user_id == config.bot.creator_id or target.user_id == call.from_user.id:
+    if target.user_id == config.creator_id or target.user_id == call.from_user.id:
         await call.answer("❌ Нельзя заблокировать этого пользователя", show_alert=True)
         return
 
@@ -528,12 +526,12 @@ async def on_xlsx_toggle(
 async def get_xlsx_recipients_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
-    config: FromDishka[Config],
+    config: FromDishka[CreatorConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     recipients = await user_service.xlsx_recipients()
     return {
-        "users": _user_rows(recipients, config.bot.creator_id),
+        "users": _user_rows(recipients, config.creator_id),
         "total": len(recipients),
         "has_recipients": bool(recipients),
     }
@@ -577,10 +575,10 @@ async def on_user_delete(
     button: Button,
     manager: DialogManager,
     user_service: FromDishka[UserService],
-    config: FromDishka[Config],
+    config: FromDishka[CreatorConfig],
 ) -> None:
     user_id = manager.dialog_data.get("selected_user_id")
-    if not user_id or user_id == config.bot.creator_id:
+    if not user_id or user_id == config.creator_id:
         await call.answer("❌ Этого пользователя удалить нельзя", show_alert=True)
         return
     deleted = await user_service.delete_user(user_id)
@@ -603,13 +601,13 @@ def _is_blocked_error(error: str | None) -> bool:
 @inject
 async def get_delivery_errors_data(
     dialog_manager: DialogManager,
-    deliveries_dao: FromDishka[DeliveriesDAO],
+    delivery_errors: FromDishka[DeliveryErrorsService],
     user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     tz = ZoneInfo(app_config.revisions.update_timezone)
-    rows = await deliveries_dao.recent_failed(50)
+    rows = await delivery_errors.recent_failed(50)
     flt = dialog_manager.dialog_data.get("errors_filter") or "all"
     blocked = [r for r in rows if _is_blocked_error(r.error)]
     other = [r for r in rows if not _is_blocked_error(r.error)]
@@ -676,7 +674,7 @@ async def on_error_selected(
 @inject
 async def get_error_detail_data(
     dialog_manager: DialogManager,
-    deliveries_dao: FromDishka[DeliveriesDAO],
+    delivery_errors: FromDishka[DeliveryErrorsService],
     user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
@@ -684,7 +682,7 @@ async def get_error_detail_data(
     delivery_id = dialog_manager.dialog_data.get("selected_error_id")
     if not delivery_id:
         return {}
-    row = await deliveries_dao.get_failed(int(delivery_id))
+    row = await delivery_errors.get_failed(int(delivery_id))
     if row is None:
         return {}
     tz = ZoneInfo(app_config.revisions.update_timezone)
@@ -714,10 +712,10 @@ async def on_error_user(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    deliveries_dao: FromDishka[DeliveriesDAO],
+    delivery_errors: FromDishka[DeliveryErrorsService],
 ) -> None:
     delivery_id = manager.dialog_data.get("selected_error_id")
-    row = await deliveries_dao.get_failed(int(delivery_id)) if delivery_id else None
+    row = await delivery_errors.get_failed(int(delivery_id)) if delivery_id else None
     if row is None or row.kind != "dm":
         await call.answer("❌ Не личная доставка", show_alert=True)
         return
@@ -731,10 +729,10 @@ async def on_error_delete(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    deliveries_dao: FromDishka[DeliveriesDAO],
+    delivery_errors: FromDishka[DeliveryErrorsService],
 ) -> None:
     delivery_id = manager.dialog_data.get("selected_error_id")
-    if delivery_id and await deliveries_dao.delete(int(delivery_id)):
+    if delivery_id and await delivery_errors.delete(int(delivery_id)):
         await call.answer("🗑 Запись об ошибке удалена")
     else:
         await call.answer("⚠️ Уже удалена")
@@ -1093,7 +1091,7 @@ async def on_group_selected(
 async def get_group_detail_data(
     dialog_manager: DialogManager,
     study_group_service: FromDishka[StudyGroupService],
-    config: FromDishka[Config],
+    config: FromDishka[CreatorConfig],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -1118,7 +1116,7 @@ async def get_group_detail_data(
 async def get_group_users_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
-    config: FromDishka[Config],
+    config: FromDishka[CreatorConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     group_id = dialog_manager.dialog_data.get("selected_group_id")
@@ -1128,7 +1126,7 @@ async def get_group_users_data(
     rows = []
     for user in users:
         star = "⭐ " if user.main_group == int(group_id) else ""
-        icons = _user_icons(user, config.bot.creator_id)
+        icons = _user_icons(user, config.creator_id)
         rows.append((f"{star}{icons}{_user_button_label(user)}", str(user.user_id)))
     return {
         "group_id": group_id,
@@ -1279,7 +1277,6 @@ async def on_sheet_id_input(
     manager: DialogManager,
     sheets_service: FromDishka[SheetsService],
     settings_service: FromDishka[SettingsService],
-    sheets_client: FromDishka[GoogleSheetsClient],
     app_config: FromDishka[AppConfig],
 ) -> None:
     weekday = manager.dialog_data.get("selected_weekday")
@@ -1300,21 +1297,24 @@ async def on_sheet_id_input(
 
     settings = await settings_service.get_sheets_settings()
     try:
-        await sheets_client.read_values(spreadsheet_id, settings.date_cell)
+        probe = await sheets_service.probe_spreadsheet(spreadsheet_id, settings.date_cell)
     except SheetAccessError as e:
-        text = f"❌ Таблица недоступна: {e}"
-        if sheets_client.service_account_email:
-            text += (
-                f"\n\n💡 Расшарьте её на сервисный аккаунт:\n"
-                f"<code>{sheets_client.service_account_email}</code>"
-            )
-        await message.answer(text)
+        await message.answer(f"❌ Таблица недоступна: {e}")
         return
     except Exception:
         logging.getLogger(__name__).exception(
             "Unexpected error reading sheet %s", spreadsheet_id
         )
         await message.answer("❌ Не удалось прочитать таблицу (подробности в логах)")
+        return
+    if not probe.ok:
+        text = f"❌ Таблица недоступна: {probe.error}"
+        if probe.service_account_email:
+            text += (
+                f"\n\n💡 Расшарьте её на сервисный аккаунт:\n"
+                f"<code>{probe.service_account_email}</code>"
+            )
+        await message.answer(text)
         return
 
     await sheets_service.set_spreadsheet(weekday, spreadsheet_id)

@@ -55,6 +55,15 @@ def test_layer_boundaries_are_not_imported_inward():
                     or module.startswith("sqlalchemy")
                 ):
                     offenders.append(f"{rel}:{node.lineno} application imports {module}")
+                if rel.parts[0] == "infrastructure" and module.startswith((
+                    "timetabler.presentation",
+                    "timetabler.bootstrap",
+                )):
+                    offenders.append(f"{rel}:{node.lineno} infrastructure imports {module}")
+                if rel.parts[0] == "presentation" and module.startswith(
+                    "timetabler.infrastructure"
+                ):
+                    offenders.append(f"{rel}:{node.lineno} presentation imports {module}")
                 if rel.parts[0] not in {"bootstrap", "__main__.py"} and module.startswith(
                     "timetabler.bootstrap"
                 ):

@@ -25,7 +25,7 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
         self.credentials_path = credentials_path
         self._values: Resource | None = None
         self._files: Resource | None = None
-        self.service_account_email: str | None = None
+        self._service_account_email: str | None = None
         self._logger = logging.getLogger(__name__)
         self._configure_lock = asyncio.Lock()
         self._request_lock = asyncio.Lock()
@@ -53,12 +53,14 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
                     http=httplib2.Http(timeout=self.config.request_timeout_seconds),
                 )
 
-            self._values = build(
+            values = build(
                 "sheets", "v4", http=authorized_http(), cache_discovery=False, num_retries=0
             ).spreadsheets().values()
-            self._files = build(
+            files = build(
                 "drive", "v3", http=authorized_http(), cache_discovery=False, num_retries=0
             ).files()
+            self._values = values
+            self._files = files
         except FileNotFoundError as e:
             raise SheetAccessError(f"файл ключа не найден: {self.credentials_path}") from e
         except (ValueError, OSError, DefaultCredentialsError) as e:
@@ -68,8 +70,12 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
                 "Failed to configure Sheets client from %s", self.credentials_path
             )
             raise SheetAccessError(f"не удалось загрузить ключ сервисного аккаунта: {e}") from e
-        self.service_account_email = credentials.service_account_email
-        self._logger.debug("Sheets client configured: %s", self.service_account_email)
+        self._service_account_email = credentials.service_account_email
+        self._logger.debug("Sheets client configured: %s", self._service_account_email)
+
+    async def service_account_email(self) -> str | None:
+        await self._ensure_configured()
+        return self._service_account_email
 
     async def read_values(self, spreadsheet_id: str, a1_range: str) -> list[list[CellValue]]:
         await self._ensure_configured()

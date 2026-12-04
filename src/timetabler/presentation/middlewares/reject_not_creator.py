@@ -5,7 +5,7 @@ from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, Message, TelegramObject
 from dishka import AsyncContainer
 
-from timetabler.infrastructure.config.models import Config
+from timetabler.application.config import CreatorConfig
 
 
 class RejectNotCreatorMiddleware(BaseMiddleware):
@@ -26,9 +26,9 @@ class RejectNotCreatorMiddleware(BaseMiddleware):
             return await handler(event, data)
 
         container: AsyncContainer = data["dishka_container"]
-        config: Config = await container.get(Config)
+        config: CreatorConfig = await container.get(CreatorConfig)
 
-        if user.id == config.bot.creator_id:
+        if user.id == config.creator_id:
             return await handler(event, data)
 
         if isinstance(event, CallbackQuery):

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from timetabler.application.exceptions import StorageError
@@ -34,7 +34,7 @@ class SqlScheduledBroadcastStore(ScheduledBroadcastStore):
                 )
         except StorageError:
             raise
-        except SQLAlchemyError as exc:
+        except DBAPIError as exc:
             raise StorageError("Cannot persist scheduled broadcast") from exc
 
     async def delete(self, row_id: int) -> None:
@@ -43,7 +43,7 @@ class SqlScheduledBroadcastStore(ScheduledBroadcastStore):
                 await ScheduledBroadcastsDAO(session).delete(row_id)
         except StorageError:
             raise
-        except SQLAlchemyError as exc:
+        except DBAPIError as exc:
             raise StorageError("Cannot delete scheduled broadcast") from exc
 
     async def list_all(self) -> list[ScheduledBroadcast]:
@@ -52,5 +52,5 @@ class SqlScheduledBroadcastStore(ScheduledBroadcastStore):
                 return await ScheduledBroadcastsDAO(session).list_all()
         except StorageError:
             raise
-        except SQLAlchemyError as exc:
+        except DBAPIError as exc:
             raise StorageError("Cannot restore scheduled broadcasts") from exc

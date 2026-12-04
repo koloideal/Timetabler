@@ -6,8 +6,8 @@ from typing import Any
 from aiogram import Bot
 from aiogram.exceptions import TelegramNetworkError
 from dishka import AsyncContainer
-from sqlalchemy.exc import SQLAlchemyError
 
+from timetabler.application.exceptions import StorageError
 from timetabler.application.mass_broadcast.service import MassBroadcastService
 from timetabler.application.recipients.prune_dead_chats import PruneDeadChats
 from timetabler.presentation.telegram import TelegramNotifier
@@ -33,7 +33,7 @@ async def run_startup(container: AsyncContainer, bot: Bot, logger: Logger) -> No
         await startup_call(logger, 'set_my_commands', notifier.process_set_commands)
         try:
             await (await scope.get(PruneDeadChats)).execute()
-        except SQLAlchemyError:
+        except StorageError:
             logger.exception('Dead chats prune failed — continuing startup')
         try:
             await (await scope.get(MassBroadcastService)).restore()

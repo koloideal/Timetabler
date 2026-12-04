@@ -11,6 +11,7 @@ from .recipients import ChatInspection as ChatInspection
 from .recipients import StudyGroupUsage as StudyGroupUsage
 from .sheets import SheetSource as SheetSource
 from .sheets import SheetsSettings as SheetsSettings
+from .sheets import SpreadsheetProbe as SpreadsheetProbe
 from .stats import DashboardStats as DashboardStats
 from .stats import UserStats as UserStats
 from .users import UserAccount as UserAccount

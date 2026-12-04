@@ -1,6 +1,6 @@
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy.engine import Result
+from sqlalchemy.engine import CursorResult, Result
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Executable
@@ -29,3 +29,6 @@ class SqlAlchemyDAO:
             await self.session.flush()
         except DBAPIError as exc:
             raise StorageError("database operation failed") from exc
+
+    def cursor_rowcount(self, result: Result[Any]) -> int:
+        return cast(CursorResult[Any], result).rowcount

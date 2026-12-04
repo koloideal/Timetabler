@@ -3,7 +3,6 @@ from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.ports.repositories import RevisionRepository
@@ -431,8 +430,7 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionRepository):
     async def remove(self, revision_id: int) -> bool:
         stmt = delete(OrmRevision).where(OrmRevision.id == revision_id)
         result = await self.execute(stmt)
-        assert isinstance(result, CursorResult)
-        return result.rowcount > 0
+        return self.cursor_rowcount(result) > 0
 
     async def _touch_teachers(self, entries: list[TimetableEntry] | list[ResolvedLesson]) -> None:
         await self._known_teachers.touch(

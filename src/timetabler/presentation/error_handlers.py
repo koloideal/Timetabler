@@ -5,8 +5,8 @@ from aiogram_dialog import DialogManager, StartMode
 from aiogram_dialog.api.exceptions import NoContextError, OutdatedIntent, UnknownIntent, UnknownState
 from dishka import FromDishka
 
+from timetabler.application.config import CreatorConfig
 from timetabler.application.recipients.user import UserService
-from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.admin_dialogs import AdminPanelSG
 from timetabler.presentation.user_dialogs import UserMenuSG
 
@@ -22,7 +22,7 @@ def _extract_user_id(event: ErrorEvent) -> int | None:
 async def _restart_menu(
     event: ErrorEvent,
     dialog_manager: DialogManager,
-    config: Config,
+    config: CreatorConfig,
     user_service: UserService,
 ) -> None:
     user_id = _extract_user_id(event)
@@ -30,7 +30,7 @@ async def _restart_menu(
         return
 
     await dialog_manager.reset_stack()
-    if user_id == config.bot.creator_id:
+    if user_id == config.creator_id:
         await dialog_manager.start(AdminPanelSG.main, mode=StartMode.RESET_STACK)
         return
 
@@ -50,7 +50,7 @@ def new_error_router() -> Router:
     async def unknown_intent_handler(
         event: ErrorEvent,
         dialog_manager: DialogManager,
-        config: FromDishka[Config],
+        config: FromDishka[CreatorConfig],
         user_service: FromDishka[UserService],
     ) -> None:
         if not isinstance(event.exception, UnknownIntent):
@@ -61,7 +61,7 @@ def new_error_router() -> Router:
     async def outdated_intent_handler(
         event: ErrorEvent,
         dialog_manager: DialogManager,
-        config: FromDishka[Config],
+        config: FromDishka[CreatorConfig],
         user_service: FromDishka[UserService],
     ) -> None:
         if not isinstance(event.exception, OutdatedIntent):
@@ -72,7 +72,7 @@ def new_error_router() -> Router:
     async def unknown_state_handler(
         event: ErrorEvent,
         dialog_manager: DialogManager,
-        config: FromDishka[Config],
+        config: FromDishka[CreatorConfig],
         user_service: FromDishka[UserService],
     ) -> None:
         if not isinstance(event.exception, UnknownState):
@@ -83,7 +83,7 @@ def new_error_router() -> Router:
     async def no_context_handler(
         event: ErrorEvent,
         dialog_manager: DialogManager,
-        config: FromDishka[Config],
+        config: FromDishka[CreatorConfig],
         user_service: FromDishka[UserService],
     ) -> None:
         if not isinstance(event.exception, NoContextError):

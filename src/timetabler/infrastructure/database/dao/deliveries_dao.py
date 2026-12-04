@@ -3,7 +3,6 @@ from typing import Any
 
 from sqlalchemy import delete, desc, func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.engine.row import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -67,9 +66,8 @@ class DeliveriesDAO(SqlAlchemyDAO, DeliveryRepository):
             .values(status=DeliveryStatus.PENDING.value, error=None)
         )
         result = await self.execute(stmt)
-        assert isinstance(result, CursorResult)
         await self.flush()
-        return result.rowcount or 0
+        return self.cursor_rowcount(result) or 0
 
     async def delete_before(self, cutoff: datetime) -> int:
         stmt = delete(OrmDelivery).where(
@@ -77,9 +75,8 @@ class DeliveriesDAO(SqlAlchemyDAO, DeliveryRepository):
             OrmDelivery.sent_at < cutoff,
         )
         result = await self.execute(stmt)
-        assert isinstance(result, CursorResult)
         await self.flush()
-        return result.rowcount or 0
+        return self.cursor_rowcount(result) or 0
 
     async def failed_since(self, cutoff: datetime) -> int:
         query = (
@@ -124,9 +121,8 @@ class DeliveriesDAO(SqlAlchemyDAO, DeliveryRepository):
     async def delete(self, delivery_id: int) -> bool:
         stmt = delete(OrmDelivery).where(OrmDelivery.id == delivery_id)
         result = await self.execute(stmt)
-        assert isinstance(result, CursorResult)
         await self.flush()
-        return bool(result.rowcount)
+        return bool(self.cursor_rowcount(result))
 
     def _map_failed(self, row: Row[Any]) -> FailedDelivery:
         return FailedDelivery(

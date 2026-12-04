@@ -2,7 +2,6 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import delete, desc, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import (
@@ -366,9 +365,8 @@ class UsersDAO(SqlAlchemyDAO, UserRepository, UserDeliveryStateRepository, UserA
     async def delete(self, user_id: int) -> bool:
         stmt = delete(OrmUser).where(OrmUser.user_id == user_id)
         result = await self.execute(stmt)
-        assert isinstance(result, CursorResult)
         await self.flush()
-        return bool(result.rowcount)
+        return bool(self.cursor_rowcount(result))
 
     def _map_to_domain(self, orm_user: OrmUser) -> User:
         return User(

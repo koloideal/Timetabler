@@ -14,7 +14,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.mass_broadcast.audience import (
     Audience,
     AudienceMode,
@@ -22,7 +22,6 @@ from timetabler.application.mass_broadcast.audience import (
     AudienceSpec,
 )
 from timetabler.application.mass_broadcast.service import BroadcastJob, MassBroadcastService
-from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import fmt_age, section
 
 
@@ -68,9 +67,9 @@ async def _label(spec: AudienceSpec, audience_service: AudienceService) -> str:
     return f"{kind}: {picked} ({chats})"
 
 
-def _is_creator(manager: DialogManager, config: Config) -> bool:
+def _is_creator(manager: DialogManager, config: CreatorConfig) -> bool:
     user = manager.middleware_data.get("event_from_user")
-    return bool(user and user.id == config.bot.creator_id)
+    return bool(user and user.id == config.creator_id)
 
 
 def _job_text(job: BroadcastJob, tz: str) -> str:
@@ -238,7 +237,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         message: Message,
         widget: MessageInput,
         manager: DialogManager,
-        config: FromDishka[Config],
+        config: FromDishka[CreatorConfig],
     ) -> None:
         if not _is_creator(manager, config):
             return
@@ -262,7 +261,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         call: CallbackQuery,
         button: Button,
         manager: DialogManager,
-        config: FromDishka[Config],
+        config: FromDishka[CreatorConfig],
         audience_service: FromDishka[AudienceService],
         mass_service: FromDishka[MassBroadcastService],
     ) -> None:
@@ -294,7 +293,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         message: Message,
         widget: MessageInput,
         manager: DialogManager,
-        config: FromDishka[Config],
+        config: FromDishka[CreatorConfig],
         audience_service: FromDishka[AudienceService],
         mass_service: FromDishka[MassBroadcastService],
         app_config: FromDishka[AppConfig],

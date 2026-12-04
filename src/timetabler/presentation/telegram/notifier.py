@@ -14,13 +14,12 @@ from aiogram.types import (
     ReplyParameters,
 )
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import PublishReport
 from timetabler.application.ports import CreatorNotifier
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
-from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import (
     error_text,
     new_user_text,
@@ -31,7 +30,7 @@ from timetabler.presentation.messages import (
 
 
 class TelegramNotifier(CreatorNotifier):
-    def __init__(self, bot: Bot, config: Config, app_config: AppConfig) -> None:
+    def __init__(self, bot: Bot, config: CreatorConfig, app_config: AppConfig) -> None:
         self.bot = bot
         self.config = config
         self.app_config = app_config
@@ -56,7 +55,7 @@ class TelegramNotifier(CreatorNotifier):
 
         await self.bot.set_my_commands(
             commands=creator_commands,
-            scope=BotCommandScopeChat(chat_id=self.config.bot.creator_id),
+            scope=BotCommandScopeChat(chat_id=self.config.creator_id),
         )
 
     async def notify_creator(
@@ -67,7 +66,7 @@ class TelegramNotifier(CreatorNotifier):
     ) -> None:
         try:
             await self.bot.send_message(
-                self.config.bot.creator_id,
+                self.config.creator_id,
                 text,
                 reply_markup=reply_markup,
                 reply_parameters=(
@@ -77,7 +76,7 @@ class TelegramNotifier(CreatorNotifier):
                 ),
             )
         except TelegramForbiddenError:
-            self._logger.warning("Cannot notify creator %s: bot is blocked", self.config.bot.creator_id)
+            self._logger.warning("Cannot notify creator %s: bot is blocked", self.config.creator_id)
         except TelegramAPIError as e:
             raise NotificationError(str(e)) from e
 
@@ -103,7 +102,7 @@ class TelegramNotifier(CreatorNotifier):
         content: str | list[InputRichBlockUnion],
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> None:
-        await self.send_rich_message(self.config.bot.creator_id, content, reply_markup)
+        await self.send_rich_message(self.config.creator_id, content, reply_markup)
 
     async def ask_revision_approval(self, revision: Revision) -> None:
         try:

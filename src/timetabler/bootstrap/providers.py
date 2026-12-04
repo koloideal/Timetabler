@@ -1,22 +1,27 @@
+import logging
 from collections.abc import AsyncIterable
 from zoneinfo import ZoneInfo
 
 from dishka import Provider, Scope, WithParents, provide, provide_all
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from timetabler.application.administration.chat_log import ChatLogService
+from timetabler.application.administration.delivery_errors import DeliveryErrorsService
 from timetabler.application.administration.feedback import FeedbackService
 from timetabler.application.administration.record_chat_message import RecordGroupChatMessage
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
 from timetabler.application.config import (
     AppConfig,
+    CreatorConfig,
     MassBroadcastConfig,
     PollerConfig,
     RevisionsConfig,
     SheetsClientConfig,
     SheetsSettingsConfig,
 )
+from timetabler.application.exceptions import StorageError
 from timetabler.application.mass_broadcast.audience import AudienceService
 from timetabler.application.mass_broadcast.service import MassBroadcastService
 from timetabler.application.ports import (
@@ -127,12 +132,20 @@ class DatabaseProvider(Provider):
     async def get_session(
         self, session_maker: async_sessionmaker[AsyncSession]
     ) -> AsyncIterable[AsyncSession]:
+        logger = logging.getLogger(__name__)
         async with session_maker() as session:
             try:
                 yield session
-                await session.commit()
+                try:
+                    await session.commit()
+                except DBAPIError as exc:
+                    logger.exception("Request database commit failed")
+                    raise StorageError("database commit failed") from exc
             except Exception:
-                await session.rollback()
+                try:
+                    await session.rollback()
+                except DBAPIError:
+                    logger.exception("Request database rollback failed")
                 raise
 
 
@@ -149,6 +162,7 @@ class ServicesProvider(Provider):
         ManageableChatsService,
         PruneDeadChats,
         ChatLogService,
+        DeliveryErrorsService,
         FeedbackService,
         RecordGroupChatMessage,
         SheetsService,
@@ -258,6 +272,10 @@ class AppConfigProvider(Provider):
     @provide
     def get_app_config(self) -> AppConfig:
         return AppConfig()
+
+    @provide
+    def get_creator_config(self, config: Config) -> CreatorConfig:
+        return CreatorConfig(config.bot.creator_id)
 
     @provide
     def get_sheets_client_config(self, app_config: AppConfig) -> SheetsClientConfig:

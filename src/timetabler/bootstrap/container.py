@@ -1,8 +1,7 @@
 from aiogram import Bot
 from dishka import AsyncContainer, make_async_container
 
-from timetabler.infrastructure.config.models import Config
-from timetabler.infrastructure.ioc import (
+from timetabler.bootstrap.providers import (
     AppConfigProvider,
     DatabaseProvider,
     ParsersProvider,
@@ -10,6 +9,7 @@ from timetabler.infrastructure.ioc import (
     ServicesProvider,
     SheetsProvider,
 )
+from timetabler.infrastructure.config.models import Config
 
 
 def build_container(config: Config, bot: Bot) -> AsyncContainer:

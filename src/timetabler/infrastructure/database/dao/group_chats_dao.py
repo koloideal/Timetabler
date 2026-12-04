@@ -2,7 +2,6 @@ from typing import Any
 
 from sqlalchemy import case, delete, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.ports.repositories import GroupChatRepository
@@ -101,8 +100,7 @@ class GroupChatsDAO(SqlAlchemyDAO, GroupChatRepository):
     async def remove(self, chat_id: int) -> bool:
         stmt = delete(OrmGroupChat).where(OrmGroupChat.chat_id == chat_id)
         result = await self.execute(stmt)
-        assert isinstance(result, CursorResult)
-        return result.rowcount > 0
+        return self.cursor_rowcount(result) > 0
 
     async def _update(self, chat_id: int, **values: Any) -> GroupChat | None:
         stmt = (

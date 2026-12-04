@@ -33,7 +33,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.feedback import FeedbackService
-from timetabler.application.config import AppConfig
+from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
 from timetabler.application.recipients.study_group import StudyGroupService
@@ -54,7 +54,6 @@ from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.domain.schedule import DaySchedule, LessonKind, ResolvedLesson
 from timetabler.domain.timing import first_event, now_status
 from timetabler.domain.users import SubgroupMode, User, UserRole
-from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import (
     format_browse_schedule,
     group_messages,
@@ -725,7 +724,7 @@ async def on_feedback_input(
     manager: DialogManager,
     user_service: FromDishka[UserService],
     notifier: FromDishka[TelegramNotifier],
-    config: FromDishka[Config],
+    config: FromDishka[CreatorConfig],
     feedback_service: FromDishka[FeedbackService],
 ) -> None:
     if not isinstance(message, Message):
@@ -758,7 +757,7 @@ async def on_feedback_input(
         ]
     )
     try:
-        copied = await message.copy_to(config.bot.creator_id)
+        copied = await message.copy_to(config.creator_id)
         await feedback_service.record_copy(copied.message_id, sender.id, message.message_id)
         await notifier.notify_creator(
             header, reply_markup=markup, reply_to_message_id=copied.message_id

@@ -2,7 +2,6 @@ from datetime import datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import ChatMessage
@@ -47,8 +46,7 @@ class ChatMessagesDAO(SqlAlchemyDAO, ChatMessageRepository):
             .on_conflict_do_nothing(constraint="uq_chat_messages_chat_msg")
         )
         result = await self.execute(stmt)
-        assert isinstance(result, CursorResult)
-        return result.rowcount > 0
+        return self.cursor_rowcount(result) > 0
 
     async def get_page(
         self, chat_id: int, offset: int, limit: int
@@ -75,9 +73,8 @@ class ChatMessagesDAO(SqlAlchemyDAO, ChatMessageRepository):
         result = await self.execute(
             delete(OrmChatMessage).where(OrmChatMessage.sent_at < cutoff)
         )
-        assert isinstance(result, CursorResult)
         await self.flush()
-        return result.rowcount or 0
+        return self.cursor_rowcount(result) or 0
 
     def _map_to_domain(self, orm: OrmChatMessage) -> ChatMessage:
         return ChatMessage(

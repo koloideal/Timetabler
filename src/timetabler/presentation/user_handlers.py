@@ -7,12 +7,11 @@ from aiogram.types import CallbackQuery, InputRichMessage, Message
 from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.domain.users import SubgroupMode
-from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import (
     group_content,
     group_setup_markup,
@@ -56,7 +55,7 @@ def new_user_router() -> Router:
     @router.message(Command("help"), F.chat.type.in_({"private", "group", "supergroup"}))
     async def help_handler(
         message: Message,
-        config: FromDishka[Config],
+        config: FromDishka[CreatorConfig],
         app_config: FromDishka[AppConfig],
     ) -> None:
         if message.chat.type != "private":
@@ -64,7 +63,7 @@ def new_user_router() -> Router:
             return
         if message.from_user is None:
             return
-        if message.from_user.id == config.bot.creator_id:
+        if message.from_user.id == config.creator_id:
             await message.answer(app_config.creator_help)
         else:
             await message.answer(app_config.user_help)

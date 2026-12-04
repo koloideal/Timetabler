@@ -4,7 +4,6 @@ from datetime import datetime
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.ports.repositories import FeedbackLinkRepository
@@ -39,6 +38,5 @@ class FeedbackLinksDAO(SqlAlchemyDAO, FeedbackLinkRepository):
         result = await self.execute(
             delete(FeedbackLink).where(FeedbackLink.created_at < cutoff)
         )
-        assert isinstance(result, CursorResult)
         await self.flush()
-        return result.rowcount or 0
+        return self.cursor_rowcount(result) or 0

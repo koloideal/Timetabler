@@ -20,6 +20,11 @@ class GridParserConfig:
 
 
 @dataclass(frozen=True)
+class CreatorConfig:
+    creator_id: int
+
+
+@dataclass(frozen=True)
 class SheetsClientConfig:
     scopes: tuple[str, ...] = (
         "https://www.googleapis.com/auth/spreadsheets.readonly",
