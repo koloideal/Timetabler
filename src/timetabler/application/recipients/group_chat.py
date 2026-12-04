@@ -2,6 +2,10 @@ from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.infrastructure.database.dao import GroupChatsDAO
 
 
+class GroupChatNotConfigurableError(ValueError):
+    pass
+
+
 class GroupChatService:
     def __init__(self, group_chats_dao: GroupChatsDAO) -> None:
         self.group_chats_dao = group_chats_dao
@@ -27,10 +31,19 @@ class GroupChatService:
     async def select_groups(
         self, chat_id: int, study_groups: list[int], configured_by_user_id: int
     ) -> GroupChat | None:
+        if not study_groups:
+            raise GroupChatNotConfigurableError("chat needs at least one study group")
         return await self.group_chats_dao.set_study_groups(chat_id, study_groups, configured_by_user_id)
 
     async def set_enabled(self, chat_id: int, enabled: bool) -> GroupChat | None:
-        return await self.group_chats_dao.set_status(chat_id, GroupChatStatus.ACTIVE if enabled else GroupChatStatus.DISABLED)
+        if enabled:
+            chat = await self.group_chats_dao.get_by_id(chat_id)
+            if chat is None:
+                return None
+            if not chat.study_groups:
+                raise GroupChatNotConfigurableError("chat has no study groups")
+        status = GroupChatStatus.ACTIVE if enabled else GroupChatStatus.DISABLED
+        return await self.group_chats_dao.set_status(chat_id, status)
 
     async def set_pin(self, chat_id: int, enabled: bool) -> GroupChat | None:
         return await self.group_chats_dao.set_pin_enabled(chat_id, enabled)

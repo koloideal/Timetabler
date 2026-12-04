@@ -1,6 +1,5 @@
 from datetime import datetime
 
-from timetabler.application.models import UserStats
 from timetabler.domain.users import SubgroupMode, User, UserRole
 from timetabler.infrastructure.database.dao import UsersDAO
 
@@ -29,7 +28,10 @@ class UserService:
     async def get_by_id(self, user_id: int) -> User | None:
         return await self.users_dao.get_by_id(user_id)
 
-    async def update_username(self, user_id: int, username: str | None) -> User | None:
+    async def sync_username(self, user_id: int, username: str | None) -> User | None:
+        user = await self.users_dao.get_by_id(user_id)
+        if user is None or username is None or user.username == username:
+            return user
         return await self.users_dao.update_username(user_id, username)
 
     async def complete_onboarding(
@@ -64,9 +66,6 @@ class UserService:
             if updated is not None:
                 user = updated
         return user
-
-    async def get_by_username(self, username: str) -> User | None:
-        return await self.users_dao.get_by_username(username)
 
     async def list_users(self) -> list[User]:
         return await self.users_dao.get_all()
@@ -145,13 +144,6 @@ class UserService:
 
     async def touch_last_seen(self, user_id: int, now: datetime) -> None:
         await self.users_dao.touch_last_seen(user_id, now)
-
-    async def get_stats(self, now: datetime) -> UserStats:
-        return await self.users_dao.stats(now)
-
-    async def is_banned(self, user_id: int) -> bool:
-        user = await self.users_dao.get_by_id(user_id)
-        return user.is_banned if user else False
 
     async def set_banned(self, user_id: int, is_banned: bool) -> User | None:
         return await self.users_dao.set_banned(user_id, is_banned)

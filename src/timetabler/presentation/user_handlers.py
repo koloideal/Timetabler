@@ -8,7 +8,6 @@ from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
 from timetabler.application.recipients.group_chat import GroupChatService
-from timetabler.application.recipients.manageable_chats import is_chat_admin
 from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.domain.users import SubgroupMode
@@ -22,6 +21,7 @@ from timetabler.presentation.messages import (
     with_home_button,
 )
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
+from timetabler.presentation.telegram.chat_membership import is_chat_admin
 from timetabler.presentation.user_dialogs import GroupSetupSG, UserMenuSG
 
 
@@ -37,15 +37,9 @@ def new_user_router() -> Router:
     ) -> None:
         if message.from_user is None:
             return
-        user = await user_service.get_by_id(message.from_user.id)
-        if (
-            user is not None
-            and message.from_user.username is not None
-            and user.username != message.from_user.username
-        ):
-            user = await user_service.update_username(
-                message.from_user.id, message.from_user.username
-            )
+        user = await user_service.sync_username(
+            message.from_user.id, message.from_user.username
+        )
         await dialog_manager.start(
             UserMenuSG.role_pick if user is None else UserMenuSG.main,
             mode=StartMode.RESET_STACK,

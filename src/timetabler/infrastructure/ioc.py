@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterable
 from zoneinfo import ZoneInfo
 
-from aiogram import Bot
 from dishka import Provider, Scope, alias, provide, provide_all
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -10,7 +9,13 @@ from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
 from timetabler.application.mass_broadcast.audience import AudienceService
 from timetabler.application.mass_broadcast.service import MassBroadcastService
-from timetabler.application.ports import CreatorNotifier, MassSender, ScheduleParser, ScheduleSender
+from timetabler.application.ports import (
+    ChatMembershipProbe,
+    CreatorNotifier,
+    MassSender,
+    ScheduleParser,
+    ScheduleSender,
+)
 from timetabler.application.ports.sheet_reader import SheetValuesReader
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatService
@@ -60,7 +65,12 @@ from timetabler.infrastructure.database.dao import (
 )
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 from timetabler.infrastructure.sheets import GoogleSheetsClient
-from timetabler.presentation.telegram import TelegramMassSender, TelegramNotifier, TelegramScheduleSender
+from timetabler.presentation.telegram import (
+    TelegramChatMembershipProbe,
+    TelegramMassSender,
+    TelegramNotifier,
+    TelegramScheduleSender,
+)
 
 
 class DatabaseProvider(Provider):
@@ -103,7 +113,6 @@ class ServicesProvider(Provider):
         ChannelService,
         GroupChatService,
         ChatLogService,
-        StudyGroupService,
         SheetsService,
         SettingsService,
         StatsService,
@@ -122,6 +131,12 @@ class ServicesProvider(Provider):
         ResendDay,
         DeliverGroupChat,
     )
+
+    @provide
+    def get_study_group_service(
+        self, study_groups_dao: StudyGroupsDAO, app_config: AppConfig
+    ) -> StudyGroupService:
+        return StudyGroupService(study_groups_dao, app_config.max_alias_length)
 
     @provide
     def get_schedule_catalog(
@@ -188,10 +203,16 @@ class PresentationProvider(Provider):
     schedule_sender = alias(source=TelegramScheduleSender, provides=ScheduleSender)
     telegram_mass_sender = provide(TelegramMassSender)
     mass_sender = alias(source=TelegramMassSender, provides=MassSender)
+    telegram_membership_probe = provide(TelegramChatMembershipProbe)
+    membership_probe = alias(
+        source=TelegramChatMembershipProbe, provides=ChatMembershipProbe
+    )
 
     @provide
-    def get_manageable_chats_service(self, bot: Bot) -> ManageableChatsService:
-        return ManageableChatsService(bot)
+    def get_manageable_chats_service(
+        self, membership: ChatMembershipProbe
+    ) -> ManageableChatsService:
+        return ManageableChatsService(membership)
 
     @provide
     def get_mass_broadcast_service(

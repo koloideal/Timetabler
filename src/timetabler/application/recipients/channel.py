@@ -15,9 +15,6 @@ class ChannelService:
     async def list_channels(self) -> list[Channel]:
         return await self.channels_dao.get_all()
 
-    async def get_enabled(self) -> list[Channel]:
-        return await self.channels_dao.get_enabled()
-
     async def approve(self, chat_id: int) -> Channel | None:
         return await self.channels_dao.set_status(chat_id, ChannelStatus.APPROVED)
 

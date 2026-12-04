@@ -22,13 +22,14 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.models import GroupChatDeliveryResult
-from timetabler.application.recipients.group_chat import GroupChatService
-from timetabler.application.recipients.manageable_chats import ManageableChatsService, is_chat_admin
+from timetabler.application.recipients.group_chat import GroupChatNotConfigurableError, GroupChatService
+from timetabler.application.recipients.manageable_chats import ManageableChatsService
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
 from timetabler.application.scheduling.publishing.deliver_group_chat import DeliverGroupChat
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.infrastructure.config.app import AppConfig
+from timetabler.presentation.telegram.chat_membership import is_chat_admin
 
 
 class GroupSetupSG(StatesGroup):
@@ -302,7 +303,11 @@ async def on_toggle_active(
         await callback.answer("❌ Нужны права администратора чата", show_alert=True)
         return
     enabled = chat.status != GroupChatStatus.ACTIVE
-    await group_chat_service.set_enabled(chat.chat_id, enabled)
+    try:
+        await group_chat_service.set_enabled(chat.chat_id, enabled)
+    except GroupChatNotConfigurableError:
+        await callback.answer("❌ Сначала выберите группы", show_alert=True)
+        return
     await callback.answer(
         "🟢 Рассылка включена" if enabled else "🔴 Рассылка выключена"
     )

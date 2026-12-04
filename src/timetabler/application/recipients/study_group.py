@@ -2,9 +2,16 @@ from timetabler.domain.groups import StudyGroup
 from timetabler.infrastructure.database.dao import StudyGroupsDAO
 
 
+class GroupAliasTooLongError(ValueError):
+    def __init__(self, max_length: int) -> None:
+        super().__init__(f"alias is longer than {max_length} characters")
+        self.max_length = max_length
+
+
 class StudyGroupService:
-    def __init__(self, study_groups_dao: StudyGroupsDAO) -> None:
+    def __init__(self, study_groups_dao: StudyGroupsDAO, max_alias_length: int) -> None:
         self.study_groups_dao = study_groups_dao
+        self.max_alias_length = max_alias_length
 
     async def list_groups(self) -> list[StudyGroup]:
         return await self.study_groups_dao.get_all()
@@ -12,11 +19,11 @@ class StudyGroupService:
     async def get_by_id(self, group_id: int) -> StudyGroup | None:
         return await self.study_groups_dao.get_by_id(group_id)
 
-    async def create_group(self, group_id: int, alias: str | None) -> StudyGroup | None:
-        return await self.study_groups_dao.create(group_id, alias)
-
     async def set_alias(self, group_id: int, alias: str | None) -> StudyGroup | None:
-        return await self.study_groups_dao.set_alias(group_id, alias)
+        normalized = alias.strip() if alias is not None else None
+        if normalized and len(normalized) > self.max_alias_length:
+            raise GroupAliasTooLongError(self.max_alias_length)
+        return await self.study_groups_dao.set_alias(group_id, normalized or None)
 
     async def delete_group(self, group_id: int) -> bool:
         return await self.study_groups_dao.remove(group_id)

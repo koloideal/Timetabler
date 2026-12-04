@@ -30,8 +30,8 @@ from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
 from timetabler.application.models import DashboardStats
 from timetabler.application.recipients.channel import ChannelService
-from timetabler.application.recipients.group_chat import GroupChatService
-from timetabler.application.recipients.study_group import StudyGroupService
+from timetabler.application.recipients.group_chat import GroupChatNotConfigurableError, GroupChatService
+from timetabler.application.recipients.study_group import GroupAliasTooLongError, StudyGroupService
 from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.browse import fuzzy_match
 from timetabler.application.scheduling.catalog import ScheduleCatalog
@@ -790,7 +790,11 @@ async def on_chat_toggle(
         await call.answer("❌ Чат не найден", show_alert=True)
         return
     enable = chat.status != GroupChatStatus.ACTIVE
-    await group_chat_service.set_enabled(chat_id, enable)
+    try:
+        await group_chat_service.set_enabled(chat_id, enable)
+    except GroupChatNotConfigurableError:
+        await call.answer("❌ Сначала выберите группы", show_alert=True)
+        return
     await call.answer("🟢 Чат включён" if enable else "🔴 Чат выключен")
     await manager.update({})
 
@@ -1120,7 +1124,6 @@ async def on_edit_group_alias_input(
     widget: MessageInput,
     manager: DialogManager,
     study_group_service: FromDishka[StudyGroupService],
-    app_config: FromDishka[AppConfig],
 ) -> None:
     group_id = manager.dialog_data.get("selected_group_id")
     if not group_id:
@@ -1128,13 +1131,14 @@ async def on_edit_group_alias_input(
         return
 
     alias = (message.text or "").strip()
-    if len(alias) > app_config.max_alias_length:
+    try:
+        await study_group_service.set_alias(group_id, alias or None)
+    except GroupAliasTooLongError as e:
         await message.answer(
-            f"❌ Алиас слишком длинный (максимум {app_config.max_alias_length} символов)"
+            f"❌ Алиас слишком длинный (максимум {e.max_length} символов)"
         )
         return
 
-    await study_group_service.set_alias(group_id, alias or None)
     await message.answer("✅ Алиас сохранён")
     await manager.switch_to(AdminPanelSG.group_detail)
 
