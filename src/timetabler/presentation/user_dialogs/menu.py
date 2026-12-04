@@ -32,6 +32,7 @@ from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
+from timetabler.application.administration.feedback import FeedbackService
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
 from timetabler.application.recipients.study_group import StudyGroupService
@@ -42,19 +43,18 @@ from timetabler.application.scheduling.browse import (
     fuzzy_match,
     lessons_for_audience,
     lessons_for_teacher,
-    merged_teacher_index,
     pe_teacher_name,
     unique_lessons,
 )
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
 from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
+from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.domain.schedule import DaySchedule, LessonKind, ResolvedLesson
 from timetabler.domain.timing import first_event, now_status
 from timetabler.domain.users import SubgroupMode, User, UserRole
 from timetabler.application.config import AppConfig
 from timetabler.infrastructure.config.models import Config
-from timetabler.infrastructure.database.dao import FeedbackLinksDAO, KnownTeachersDAO
 from timetabler.presentation.messages import (
     format_browse_schedule,
     group_messages,
@@ -640,7 +640,7 @@ async def get_teachers_data(
 
 async def _teacher_index(
     schedule_catalog: ScheduleCatalog,
-    teachers_dao: KnownTeachersDAO,
+    teacher_directory: TeacherDirectory,
     app_config: AppConfig,
 ) -> list[str]:
     today = schedule_today(app_config.revisions.update_timezone)
@@ -648,14 +648,7 @@ async def _teacher_index(
     for for_date in (today, next_study_day(today)):
         day = await schedule_catalog.day_schedule(for_date)
         names.update(day_teachers(day))
-    directory = await teachers_dao.list_names()
-    merged = merged_teacher_index(
-        names, directory, app_config.grid.absent_teacher_values
-    )
-    return [
-        pe_teacher_name(),
-        *(t for t in merged if t != pe_teacher_name()),
-    ]
+    return await teacher_directory.merged_index(names)
 
 
 @inject
@@ -674,13 +667,13 @@ async def on_teacher_remove(
 async def get_teacher_add_data(
     dialog_manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    teachers_dao: FromDishka[KnownTeachersDAO],
+    teacher_directory: FromDishka[TeacherDirectory],
     user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     query = str(dialog_manager.dialog_data.get("teacher_query") or "")
-    index = await _teacher_index(schedule_catalog, teachers_dao, app_config)
+    index = await _teacher_index(schedule_catalog, teacher_directory, app_config)
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     subscribed = set(user.teachers) if user else set()
@@ -733,7 +726,7 @@ async def on_feedback_input(
     user_service: FromDishka[UserService],
     notifier: FromDishka[TelegramNotifier],
     config: FromDishka[Config],
-    feedback_dao: FromDishka[FeedbackLinksDAO],
+    feedback_service: FromDishka[FeedbackService],
 ) -> None:
     if not isinstance(message, Message):
         return
@@ -766,7 +759,7 @@ async def on_feedback_input(
     )
     try:
         copied = await message.copy_to(config.bot.creator_id)
-        await feedback_dao.add(copied.message_id, sender.id, message.message_id)
+        await feedback_service.record_copy(copied.message_id, sender.id, message.message_id)
         await notifier.notify_creator(
             header, reply_markup=markup, reply_to_message_id=copied.message_id
         )
@@ -998,12 +991,12 @@ async def on_role_teacher(
 async def get_teacher_self_data(
     dialog_manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    teachers_dao: FromDishka[KnownTeachersDAO],
+    teacher_directory: FromDishka[TeacherDirectory],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     query = str(dialog_manager.dialog_data.get("self_query") or "")
-    index = await _teacher_index(schedule_catalog, teachers_dao, app_config)
+    index = await _teacher_index(schedule_catalog, teacher_directory, app_config)
     matched = fuzzy_match(query, index) if query else index
     candidates = [t for t in matched if t != pe_teacher_name()]
     return {

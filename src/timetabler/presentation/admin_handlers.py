@@ -5,12 +5,12 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
+from timetabler.application.administration.feedback import FeedbackService
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
-from timetabler.infrastructure.database.dao import FeedbackLinksDAO
 from timetabler.presentation.admin_dialogs.admin_panel import AdminPanelSG
 from timetabler.presentation.user_dialogs.menu import resolve_feedback_target
 
@@ -66,14 +66,15 @@ def new_admin_router() -> Router:
     async def on_feedback_reply(
         message: Message,
         user_service: FromDishka[UserService],
-        feedback_dao: FromDishka[FeedbackLinksDAO],
+        feedback_service: FromDishka[FeedbackService],
     ) -> None:
         if message.reply_to_message is None or message.from_user is None:
             return
         replied = message.reply_to_message
-        link = await feedback_dao.get(replied.message_id)
-        if link is None and replied.reply_to_message is not None:
-            link = await feedback_dao.get(replied.reply_to_message.message_id)
+        link = await feedback_service.find_linked_target(
+            replied.message_id,
+            replied.reply_to_message.message_id if replied.reply_to_message is not None else None,
+        )
         target: int | None
         original_id: int | None
         if link is not None:

@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Protocol
 
@@ -45,3 +46,17 @@ class ScheduledBroadcastRepository(Protocol):
     async def list_all(self) -> list[ScheduledBroadcast]: ...
 
     async def delete(self, row_id: int) -> None: ...
+
+
+class FeedbackLinkRepository(Protocol):
+    async def add(
+        self, copy_message_id: int, user_id: int, original_message_id: int
+    ) -> None: ...
+
+    async def get(self, copy_message_id: int) -> tuple[int, int] | None: ...
+
+
+class KnownTeacherRepository(Protocol):
+    async def list_names(self) -> list[str]: ...
+
+    async def touch(self, names: Iterable[str]) -> None: ...

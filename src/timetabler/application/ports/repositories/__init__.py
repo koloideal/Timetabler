@@ -1,4 +1,6 @@
 from .administration import ChatMessageRepository as ChatMessageRepository
+from .administration import FeedbackLinkRepository as FeedbackLinkRepository
+from .administration import KnownTeacherRepository as KnownTeacherRepository
 from .administration import ScheduledBroadcastRepository as ScheduledBroadcastRepository
 from .administration import SettingsRepository as SettingsRepository
 from .recipients import ChannelRepository as ChannelRepository

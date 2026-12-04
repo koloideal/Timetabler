@@ -5,6 +5,7 @@ from dishka import Provider, Scope, WithParents, provide, provide_all
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from timetabler.application.administration.chat_log import ChatLogService
+from timetabler.application.administration.feedback import FeedbackService
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
 from timetabler.application.mass_broadcast.audience import AudienceService
@@ -40,6 +41,7 @@ from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDa
 from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxDistributionService
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.sheets import SheetsService
+from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver
 from timetabler.application.config import (
     AppConfig,
@@ -98,7 +100,8 @@ class DatabaseProvider(Provider):
     unit_of_work = provide(
         SqlAlchemyUnitOfWork, provides=WithParents[SqlAlchemyUnitOfWork]
     )
-    internal_daos = provide_all(KnownTeachersDAO, FeedbackLinksDAO)
+    known_teachers = provide(KnownTeachersDAO, provides=WithParents[KnownTeachersDAO])
+    feedback_links = provide(FeedbackLinksDAO, provides=WithParents[FeedbackLinksDAO])
 
     scheduled_broadcast_store = provide(
         SqlScheduledBroadcastStore,
@@ -140,6 +143,7 @@ class ServicesProvider(Provider):
         ManageableChatsService,
         PruneDeadChats,
         ChatLogService,
+        FeedbackService,
         SheetsService,
         SettingsService,
         StatsService,
@@ -147,6 +151,7 @@ class ServicesProvider(Provider):
         RevisionService,
         LessonTimingResolver,
         SheetSnapshotReader,
+        TeacherDirectory,
         DetectRevision,
         ChannelDeliveryService,
         GroupChatDeliveryService,

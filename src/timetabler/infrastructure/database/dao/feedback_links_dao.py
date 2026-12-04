@@ -4,10 +4,11 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from timetabler.application.ports.repositories import FeedbackLinkRepository
 from timetabler.infrastructure.database.models import FeedbackLink
 
 
-class FeedbackLinksDAO:
+class FeedbackLinksDAO(FeedbackLinkRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

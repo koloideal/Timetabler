@@ -6,10 +6,11 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from timetabler.application.ports.repositories import KnownTeacherRepository
 from timetabler.infrastructure.database.models import KnownTeacher
 
 
-class KnownTeachersDAO:
+class KnownTeachersDAO(KnownTeacherRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
