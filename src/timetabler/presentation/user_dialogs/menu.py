@@ -8,7 +8,6 @@ from zoneinfo import ZoneInfo
 
 from aiogram import F
 from aiogram.exceptions import TelegramAPIError
-from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
@@ -64,7 +63,7 @@ from timetabler.presentation.messages import (
 )
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.telegram import TelegramNotifier
-from timetabler.presentation.user_dialogs.group_setup import GroupSetupSG
+from timetabler.presentation.user_dialogs.states import GroupSetupSG, UserMenuSG
 
 
 def _no_schedule_alert() -> str:
@@ -72,19 +71,6 @@ def _no_schedule_alert() -> str:
         "Расписания на этот день пока нет. "
         "Как только появится — пришлю автоматически, жать ничего не надо."
     )
-
-
-class UserMenuSG(StatesGroup):
-    main = State()
-    role_pick = State()
-    teacher_self = State()
-    pick_main = State()
-    groups = State()
-    browse = State()
-    browse_pick = State()
-    teachers = State()
-    teacher_add = State()
-    feedback = State()
 
 
 def _onboarding(dialog_manager: DialogManager) -> bool:

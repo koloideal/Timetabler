@@ -3,7 +3,6 @@ from typing import Any, cast
 
 from aiogram import Bot, F
 from aiogram.exceptions import TelegramAPIError
-from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ChatMemberAdministrator, ChatMemberOwner, User
 from aiogram_dialog import Dialog, DialogManager, StartMode, Window
 from aiogram_dialog.widgets.kbd import (
@@ -30,14 +29,7 @@ from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.presentation.telegram.chat_membership import is_chat_admin
-
-
-class GroupSetupSG(StatesGroup):
-    chats_list = State()
-    pick_groups = State()
-    settings = State()
-    pin_denied = State()
-    add_chat = State()
+from timetabler.presentation.user_dialogs.states import GroupSetupSG, UserMenuSG
 
 
 def _chat_label(chat: GroupChat) -> str:
@@ -332,8 +324,6 @@ async def on_back_to_menu(
     widget: Button,
     dialog_manager: DialogManager,
 ) -> None:
-    from timetabler.presentation.user_dialogs.menu import UserMenuSG
-
     await dialog_manager.start(UserMenuSG.main, mode=StartMode.RESET_STACK)
 
 

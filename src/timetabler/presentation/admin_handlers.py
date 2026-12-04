@@ -1,7 +1,7 @@
 from aiogram import F, Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import BaseFilter, Command
-from aiogram.types import CallbackQuery, Message, ReplyParameters
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyParameters
 from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
@@ -111,7 +111,6 @@ def new_admin_router() -> Router:
         updated = await user_service.set_banned(user_id, not target.is_banned)
         banned = updated.is_banned if updated else not target.is_banned
         if isinstance(call.message, Message):
-            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
             label = "🟢 Разбанить" if banned else "🔴 Забанить"
             await call.message.edit_reply_markup(
                 reply_markup=InlineKeyboardMarkup(
