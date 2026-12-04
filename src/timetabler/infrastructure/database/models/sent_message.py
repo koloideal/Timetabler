@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, ForeignKey, Index, String, func
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Index, String, func
 from sqlalchemy.dialects.postgresql import ARRAY, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,6 +13,7 @@ class SentMessage(Base):
     __tablename__ = "sent_messages"
     __table_args__ = (
         Index("ix_sent_messages_date_chat", "for_date", "chat_id"),
+        CheckConstraint("kind IN ('channel', 'chat', 'dm')", name="ck_sent_messages_kind"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

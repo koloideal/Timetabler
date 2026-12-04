@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time
 
-from sqlalchemy import BigInteger, Date, ForeignKey, Index, Integer, SmallInteger, String, Time, func
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Index, Integer, SmallInteger, String, Time, func
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,6 +13,9 @@ class TimetableRevision(Base):
     __tablename__ = "timetable_revisions"
     __table_args__ = (
         Index("ix_timetable_revisions_date_status", "for_date", "status"),
+        CheckConstraint("kind IN ('new', 'edit')", name="ck_timetable_revisions_kind"),
+        CheckConstraint("status IN ('settling', 'pending_approval', 'approved', 'published', 'hidden', 'rejected')", name="ck_timetable_revisions_status"),
+        CheckConstraint("weekday BETWEEN 0 AND 6", name="ck_timetable_revisions_weekday"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

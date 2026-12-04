@@ -14,6 +14,7 @@ class ChatMessage(Base):
     __table_args__ = (
         UniqueConstraint("chat_id", "message_id", name="uq_chat_messages_chat_msg"),
         Index("ix_chat_messages_chat_sent", "chat_id", "sent_at"),
+        Index("ix_chat_messages_sent_at", "sent_at"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

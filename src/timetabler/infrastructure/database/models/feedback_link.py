@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, func
+from sqlalchemy import BigInteger, Index, func
 from sqlalchemy.dialects.postgresql import TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,6 +11,10 @@ from .base import Base
 
 class FeedbackLink(Base):
     __tablename__ = "feedback_links"
+
+    __table_args__ = (
+        Index("ix_feedback_links_created_at", "created_at"),
+    )
 
     copy_message_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
