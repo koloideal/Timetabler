@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from typing import TypeVar
 
 import httplib2
 from google.auth.exceptions import DefaultCredentialsError
@@ -14,6 +15,8 @@ from timetabler.application.config import SheetsClientConfig
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.ports.schedule_parser import CellValue
 from timetabler.application.ports.sheet_reader import SheetValuesReader, SheetWorkbookExporter
+
+T = TypeVar("T")
 
 
 class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
@@ -70,69 +73,27 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
 
     async def read_values(self, spreadsheet_id: str, a1_range: str) -> list[list[CellValue]]:
         await self._ensure_configured()
+        label = f"Sheets read {spreadsheet_id}!{a1_range}"
 
-        delay = self.config.retry_base_delay
-        for attempt in range(self.config.max_attempts):
-            self._logger.debug(
-                "Sheets read: %s!%s (attempt %s/%s)",
-                spreadsheet_id, a1_range, attempt + 1, self.config.max_attempts,
+        async def operation() -> list[list[CellValue]]:
+            if self._values is None:
+                raise RuntimeError("Sheets values resource not initialised")
+            request = self._values.get(
+                spreadsheetId=spreadsheet_id, range=a1_range
             )
-            try:
-                if self._values is not None:
-                    request = self._values.get(
-                        spreadsheetId=spreadsheet_id, range=a1_range
-                    )
-                else:
-                    raise RuntimeError("Sheets values resource not initialised")
-                async with self._request_lock:
-                    response = await asyncio.to_thread(request.execute)
-            except HttpError as e:
-                if e.status_code == 404:
-                    raise SheetAccessError("таблица не найдена — проверьте ID") from e
-                if e.status_code == 403:
-                    raise SheetAccessError("нет доступа — расшарьте таблицу на сервисный аккаунт") from e
-                if e.status_code != 429:
-                    self._logger.warning(
-                        "Google API error %s on %s!%s: %s",
-                        e.status_code, spreadsheet_id, a1_range, e,
-                    )
-                    raise SheetAccessError(f"ошибка Google API ({e.status_code})") from e
-                if attempt == self.config.max_attempts - 1:
-                    self._logger.warning(
-                        "Google API rate limit on %s!%s after %s attempts",
-                        spreadsheet_id, a1_range, self.config.max_attempts,
-                    )
-                    raise SheetAccessError("превышен лимит запросов Google API") from e
-            except (HttpLib2Error, ConnectionError, TimeoutError, OSError) as e:
-                if attempt == self.config.max_attempts - 1:
-                    self._logger.warning(
-                        "Sheets request %s!%s failed after %s attempts: %s",
-                        spreadsheet_id, a1_range, self.config.max_attempts, e,
-                    )
-                    raise SheetAccessError(f"сетевая ошибка: {e}") from e
-            except Exception:
-                self._logger.exception(
-                    "Unexpected Sheets error on %s!%s", spreadsheet_id, a1_range
-                )
-                raise
-            else:
-                values: list[list[CellValue]] = response.get("values") or []
-                self._logger.debug(
-                    "Sheets read ok: %s!%s -> %s rows", spreadsheet_id, a1_range, len(values)
-                )
-                return values
-            self._logger.debug(
-                "Sheets read %s!%s attempt %s/%s failed, retrying in %.0fs",
-                spreadsheet_id, a1_range, attempt + 1, self.config.max_attempts, delay,
-            )
-            await asyncio.sleep(delay)
-            delay = min(delay * 2, self.config.retry_max_delay)
-        raise AssertionError("unreachable")
+            async with self._request_lock:
+                response = await asyncio.to_thread(request.execute)
+            values: list[list[CellValue]] = response.get("values") or []
+            self._logger.debug("%s ok -> %s rows", label, len(values))
+            return values
+
+        return await self._with_retries(label, operation)
 
     async def export_xlsx(self, spreadsheet_id: str) -> bytes:
         await self._ensure_configured()
-        self._logger.debug("Sheets export xlsx: %s", spreadsheet_id)
-        try:
+        label = f"Sheets xlsx export {spreadsheet_id}"
+
+        async def operation() -> bytes:
             if self._files is None:
                 raise RuntimeError("Sheets files resource not initialised")
             request = self._files.export_media(
@@ -142,16 +103,49 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
             async with self._request_lock:
                 content: bytes = await asyncio.to_thread(request.execute)
             return content
-        except HttpError as e:
-            if e.status_code == 404:
-                raise SheetAccessError("таблица не найдена — проверьте ID") from e
-            if e.status_code == 403:
-                raise SheetAccessError("нет доступа — расшарьте таблицу на сервисный аккаунт") from e
-            self._logger.warning("Sheets xlsx export failed for %s: HTTP %s", spreadsheet_id, e.status_code)
-            raise SheetAccessError(f"ошибка Google API ({e.status_code})") from e
-        except (HttpLib2Error, ConnectionError, TimeoutError, OSError) as e:
-            self._logger.warning("Sheets xlsx export failed for %s: %s", spreadsheet_id, e)
-            raise SheetAccessError(f"сетевая ошибка: {e}") from e
-        except Exception:
-            self._logger.exception("Unexpected Sheets xlsx export error on %s", spreadsheet_id)
-            raise
+
+        return await self._with_retries(label, operation)
+
+    async def _with_retries(
+        self,
+        label: str,
+        operation: Callable[[], Awaitable[T]],
+    ) -> T:
+        delay = self.config.retry_base_delay
+        for attempt in range(self.config.max_attempts):
+            self._logger.debug(
+                "%s attempt %s/%s", label, attempt + 1, self.config.max_attempts
+            )
+            try:
+                return await operation()
+            except HttpError as e:
+                if e.status_code == 404:
+                    raise SheetAccessError("таблица не найдена — проверьте ID") from e
+                if e.status_code == 403:
+                    raise SheetAccessError("нет доступа — расшарьте таблицу на сервисный аккаунт") from e
+                if e.status_code != 429:
+                    self._logger.warning("%s failed: HTTP %s: %s", label, e.status_code, e)
+                    raise SheetAccessError(f"ошибка Google API ({e.status_code})") from e
+                if attempt == self.config.max_attempts - 1:
+                    self._logger.warning(
+                        "%s hit Google API rate limit after %s attempts",
+                        label, self.config.max_attempts,
+                    )
+                    raise SheetAccessError("превышен лимит запросов Google API") from e
+            except (HttpLib2Error, ConnectionError, TimeoutError, OSError) as e:
+                if attempt == self.config.max_attempts - 1:
+                    self._logger.warning(
+                        "%s failed after %s attempts: %s",
+                        label, self.config.max_attempts, e,
+                    )
+                    raise SheetAccessError(f"сетевая ошибка: {e}") from e
+            except Exception:
+                self._logger.exception("Unexpected error during %s", label)
+                raise
+            self._logger.debug(
+                "%s attempt %s/%s failed, retrying in %.0fs",
+                label, attempt + 1, self.config.max_attempts, delay,
+            )
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, self.config.retry_max_delay)
+        raise AssertionError("unreachable")
