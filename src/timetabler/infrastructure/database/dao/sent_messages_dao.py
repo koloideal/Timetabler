@@ -5,10 +5,11 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import DeliveryKind, SentMessage
+from timetabler.application.ports.repositories import SentMessageRepository
 from timetabler.infrastructure.database.models import SentMessage as OrmSentMessage
 
 
-class SentMessagesDAO:
+class SentMessagesDAO(SentMessageRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

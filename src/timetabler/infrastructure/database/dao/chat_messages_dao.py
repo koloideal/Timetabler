@@ -6,10 +6,11 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import ChatMessage
+from timetabler.application.ports.repositories import ChatMessageRepository
 from timetabler.infrastructure.database.models import ChatMessage as OrmChatMessage
 
 
-class ChatMessagesDAO:
+class ChatMessagesDAO(ChatMessageRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

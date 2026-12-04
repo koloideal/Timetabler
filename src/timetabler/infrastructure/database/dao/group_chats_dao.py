@@ -5,11 +5,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from timetabler.application.ports.repositories import GroupChatRepository
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.infrastructure.database.models import GroupChat as OrmGroupChat
 
 
-class GroupChatsDAO:
+class GroupChatsDAO(GroupChatRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

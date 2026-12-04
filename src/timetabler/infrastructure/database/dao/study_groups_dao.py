@@ -4,11 +4,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from timetabler.application.ports.repositories import StudyGroupRepository
 from timetabler.domain.groups import StudyGroup
 from timetabler.infrastructure.database.models import StudyGroup as OrmStudyGroup
 
 
-class StudyGroupsDAO:
+class StudyGroupsDAO(StudyGroupRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

@@ -48,7 +48,7 @@ class MassBroadcastService:
         sender: MassSender,
         notifier: CreatorNotifier,
         config: MassBroadcastConfig,
-        store: ScheduledBroadcastStore | None = None,
+        store: ScheduledBroadcastStore,
     ) -> None:
         self.sender = sender
         self.notifier = notifier
@@ -120,10 +120,9 @@ class MassBroadcastService:
         return job
 
     async def _persist_row(self, job: BroadcastJob) -> None:
-        if self._store is None or job.scheduled_for is None:
+        if job.scheduled_for is None:
             return
         try:
-            assert self._store is not None
             row_id = await self._store.create(
                 label=job.label,
                 src_chat_id=job.from_chat_id,
@@ -138,19 +137,15 @@ class MassBroadcastService:
 
     async def _drop_row(self, job_id: int) -> None:
         row_id = self._persisted.pop(job_id, None)
-        if row_id is None or self._store is None:
+        if row_id is None:
             return
         try:
-            assert self._store is not None
             await self._store.delete(row_id)
         except StorageError:
             self._logger.exception("Cannot delete scheduled broadcast row %s", row_id)
 
     async def restore(self) -> None:
-        if self._store is None:
-            return
         try:
-            assert self._store is not None
             rows = await self._store.list_all()
         except StorageError:
             self._logger.exception("Cannot restore scheduled broadcasts")

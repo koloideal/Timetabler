@@ -3,10 +3,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import SheetSource
+from timetabler.application.ports.repositories import SheetSourceRepository
 from timetabler.infrastructure.database.models import SheetSource as OrmSheetSource
 
 
-class SheetSourcesDAO:
+class SheetSourcesDAO(SheetSourceRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

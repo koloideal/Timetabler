@@ -165,9 +165,20 @@ class _Notifier:
         self.texts.append(text)
 
 
+class _Store:
+    async def create(self, **kwargs):
+        return 1
+
+    async def delete(self, row_id):
+        pass
+
+    async def list_all(self):
+        return []
+
+
 def _service(sender, notifier=None):
     return MassBroadcastService(
-        sender, notifier or _Notifier(), MassBroadcastConfig(send_interval_seconds=0)
+        sender, notifier or _Notifier(), MassBroadcastConfig(send_interval_seconds=0), _Store()
     )
 
 
@@ -294,7 +305,7 @@ def test_job_dedups_repeated_recipients():
 
 def test_scheduled_job_fires_and_sends():
     async def run():
-        svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0))
+        svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0), _Store())
         run_at = datetime.now(UTC)
         job = svc.schedule(Audience([1, 2], []), 1, [1], "x", run_at)
         assert job.scheduled_for == run_at
@@ -310,7 +321,7 @@ def test_scheduled_job_fires_and_sends():
 def test_scheduled_job_cancelled_before_fire():
     async def run():
         from datetime import timedelta
-        svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0))
+        svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0), _Store())
         run_at = datetime.now(UTC) + timedelta(seconds=5)
         job = svc.schedule(Audience([1], []), 1, [1], "x", run_at)
         svc.cancel(job.id)

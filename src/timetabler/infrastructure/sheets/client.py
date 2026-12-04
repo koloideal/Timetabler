@@ -10,10 +10,11 @@ from httplib2 import HttpLib2Error
 
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.ports.schedule_parser import CellValue
+from timetabler.application.ports.sheet_reader import SheetValuesReader, SheetWorkbookExporter
 from timetabler.infrastructure.config.app import SheetsClientConfig
 
 
-class GoogleSheetsClient:
+class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
     def __init__(self, config: SheetsClientConfig, credentials_path: str) -> None:
         self.config = config
         self.credentials_path = credentials_path

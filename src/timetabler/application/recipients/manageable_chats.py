@@ -6,9 +6,9 @@ from timetabler.domain.recipients import GroupChat
 
 
 class ManageableChatsService:
-    def __init__(self, membership: ChatMembershipProbe, cache_ttl: float = 60.0) -> None:
+    def __init__(self, membership: ChatMembershipProbe) -> None:
         self._membership = membership
-        self._cache_ttl = cache_ttl
+        self._cache_ttl = 60.0
         self._cache: dict[int, tuple[list[GroupChat], float]] = {}
 
     async def manageable_chats(

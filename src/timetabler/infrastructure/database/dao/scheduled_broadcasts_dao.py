@@ -6,10 +6,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import ScheduledBroadcast
+from timetabler.application.ports.repositories import ScheduledBroadcastRepository
 from timetabler.infrastructure.database.models import ScheduledBroadcast as OrmScheduledBroadcast
 
 
-class ScheduledBroadcastsDAO:
+class ScheduledBroadcastsDAO(ScheduledBroadcastRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

@@ -11,11 +11,17 @@ from timetabler.application.models import (
     UserDeliveryState,
     UserStats,
 )
+from timetabler.application.ports.repositories import (
+    UserAccountRepository,
+    UserActivityRepository,
+    UserDeliveryStateRepository,
+    UserRepository,
+)
 from timetabler.domain.users import SubgroupMode, User, UserRole
 from timetabler.infrastructure.database.models import User as OrmUser
 
 
-class UsersDAO:
+class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityRepository, UserAccountRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

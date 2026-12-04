@@ -6,6 +6,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from timetabler.application.ports.repositories import RevisionRepository
 from timetabler.domain.revisions import (
     BaseAudienceDiffLine,
     DiffLine,
@@ -127,7 +128,7 @@ def _deserialize_diff(raw: Any) -> dict[int, list[DiffLine]]:
     return result
 
 
-class RevisionsDAO:
+class RevisionsDAO(RevisionRepository):
     def __init__(
         self, session: AsyncSession, known_teachers: KnownTeachersDAO
     ) -> None:

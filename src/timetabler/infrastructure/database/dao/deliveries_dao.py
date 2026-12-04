@@ -8,11 +8,12 @@ from sqlalchemy.engine.row import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import Delivery, DeliveryKind, DeliveryStatus, FailedDelivery
+from timetabler.application.ports.repositories import DeliveryRepository
 from timetabler.infrastructure.database.models import Delivery as OrmDelivery
 from timetabler.infrastructure.database.models import TimetableRevision as OrmRevision
 
 
-class DeliveriesDAO:
+class DeliveriesDAO(DeliveryRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

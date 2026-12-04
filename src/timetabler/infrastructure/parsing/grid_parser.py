@@ -3,12 +3,12 @@ import re
 from datetime import date, datetime, time
 
 from timetabler.application.exceptions import TimetableParseError
-from timetabler.application.ports.schedule_parser import CellValue
+from timetabler.application.ports.schedule_parser import CellValue, ScheduleParser
 from timetabler.domain.schedule import ParsedTimetable, TimetableEntry
 from timetabler.infrastructure.config.app import AppConfig
 
 
-class GridScheduleParser:
+class GridScheduleParser(ScheduleParser):
     def __init__(self, config: AppConfig) -> None:
         self.config = config
         self._group_re = re.compile(config.grid.group_pattern)
