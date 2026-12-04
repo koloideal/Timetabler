@@ -4,12 +4,15 @@ from datetime import UTC, date, datetime, timedelta
 from time import monotonic
 from zoneinfo import ZoneInfo
 
-from aiogram.exceptions import TelegramAPIError
 from dishka import AsyncContainer
 from sqlalchemy.exc import SQLAlchemyError
 
 from timetabler.application.administration.settings import SettingsService
-from timetabler.application.exceptions import SheetAccessError, TimetableParseError
+from timetabler.application.exceptions import (
+    NotificationError,
+    SheetAccessError,
+    TimetableParseError,
+)
 from timetabler.application.ports import CreatorNotifier
 from timetabler.application.ports.repositories import (
     DeliveryRepository,
@@ -67,7 +70,7 @@ class SheetsPoller:
                 SheetAccessError,
                 TimetableParseError,
                 SQLAlchemyError,
-                TelegramAPIError,
+                NotificationError,
                 OSError,
             ) as e:
                 self._logger.exception("Sheets poll cycle failed")
@@ -219,7 +222,7 @@ class SheetsPoller:
         try:
             notifier = await self.container.get(CreatorNotifier)
             await notifier.notify_error(title, details)
-        except TelegramAPIError:
+        except NotificationError:
             self._logger.exception("Cannot send error notice to creator")
 
     def _clear_error(self, key: date) -> None:

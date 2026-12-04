@@ -2,8 +2,7 @@ import asyncio
 import logging
 import traceback
 
-from aiogram.exceptions import TelegramAPIError
-
+from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import DeliveryKind, DeliveryStatus
 from timetabler.application.ports.repositories import (
     DeliveryRepository,
@@ -74,9 +73,9 @@ class RevisionDeliveryExecutor:
                         changed,
                         changed_teachers,
                     )
-            except TelegramAPIError as e:
+            except NotificationError as e:
                 self._logger.exception(
-                    "Delivery %s (%s to %s) failed on Telegram API",
+                    "Delivery %s (%s to %s) failed on notification API",
                     delivery.id,
                     delivery.kind,
                     delivery.chat_id,

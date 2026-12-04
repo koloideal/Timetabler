@@ -8,3 +8,7 @@ class StorageError(Exception):
 
 class SheetAccessError(Exception):
     pass
+
+
+class NotificationError(Exception):
+    pass

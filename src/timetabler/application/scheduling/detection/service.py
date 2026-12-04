@@ -2,10 +2,9 @@ import html
 import logging
 from datetime import date
 
-from aiogram.exceptions import TelegramAPIError
-
 from timetabler.application.administration.error_reporting import ErrorReporter
 from timetabler.application.administration.settings import SettingsService
+from timetabler.application.exceptions import NotificationError
 from timetabler.application.ports import CreatorNotifier, ScheduleParser
 from timetabler.application.scheduling.detection.candidates import build_revision_candidate
 from timetabler.application.scheduling.detection.lifecycle import RevisionLifecycleService
@@ -252,5 +251,5 @@ class DetectRevision:
                     marker=html.escape(marker or "пусто"),
                 )
             )
-        except TelegramAPIError:
+        except NotificationError:
             self._logger.exception("Cannot send hidden notice to creator")

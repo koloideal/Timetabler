@@ -1,8 +1,7 @@
 import logging
 from collections.abc import Hashable
 
-from aiogram.exceptions import TelegramAPIError
-
+from timetabler.application.exceptions import NotificationError
 from timetabler.application.ports import CreatorNotifier
 
 
@@ -22,5 +21,5 @@ class ErrorReporter:
         self._reported.add(key)
         try:
             await self.notifier.notify_error(title, details)
-        except TelegramAPIError:
+        except NotificationError:
             self._logger.exception("Cannot send error notice to creator")

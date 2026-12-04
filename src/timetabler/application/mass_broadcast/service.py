@@ -3,9 +3,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from aiogram.exceptions import TelegramAPIError
-
-from timetabler.application.exceptions import StorageError
+from timetabler.application.exceptions import NotificationError, StorageError
 from timetabler.application.mass_broadcast.audience import Audience
 from timetabler.application.ports import CreatorNotifier, MassSender
 from timetabler.application.ports.mass_sender import CopyResult
@@ -212,7 +210,7 @@ class MassBroadcastService:
                     f"⛔ Запланированная рассылка #{job.id} отменена — "
                     f"в момент старта шла рассылка #{busy.id}"
                 )
-            except TelegramAPIError:
+            except NotificationError:
                 self._logger.exception("Cannot notify about cancelled scheduled broadcast")
             return
         await self._drop_row(job.id)
@@ -254,7 +252,7 @@ class MassBroadcastService:
                 else:
                     job.failed += 1
                 await asyncio.sleep(self.config.send_interval_seconds)
-        except TelegramAPIError:
+        except NotificationError:
             self._logger.exception("Mass broadcast #%s failed on Telegram API", job.id)
         except Exception:
             self._logger.exception("Mass broadcast #%s crashed", job.id)
@@ -285,5 +283,5 @@ class MassBroadcastService:
         lines.append(f"⏱ Время: {seconds:.0f} с")
         try:
             await self.notifier.notify_creator("\n".join(lines))
-        except TelegramAPIError:
+        except NotificationError:
             self._logger.exception("Cannot send mass broadcast report")

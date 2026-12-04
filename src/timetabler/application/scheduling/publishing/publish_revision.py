@@ -3,9 +3,9 @@ from datetime import UTC, datetime
 from time import monotonic
 from zoneinfo import ZoneInfo
 
-from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.exc import SQLAlchemyError
 
+from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import DeliveryKind, PublishReport
 from timetabler.application.ports import CreatorNotifier
 from timetabler.application.ports.repositories import (
@@ -135,10 +135,10 @@ class PublishRevision:
                     users=(stats[DeliveryKind.DM][0], stats[DeliveryKind.DM][1]),
                 )
             )
-        except TelegramAPIError:
+        except NotificationError:
             self._logger.exception("Cannot send revision report to creator")
 
         try:
             await self.xlsx_distribution.send_for_revision(revision)
-        except (TelegramAPIError, SQLAlchemyError, OSError):
+        except (NotificationError, SQLAlchemyError, OSError):
             self._logger.exception("Cannot send schedule xlsx to recipients")

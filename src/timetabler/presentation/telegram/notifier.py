@@ -14,6 +14,7 @@ from aiogram.types import (
     ReplyParameters,
 )
 
+from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import PublishReport
 from timetabler.application.ports import CreatorNotifier
 from timetabler.domain.revisions import Revision
@@ -77,6 +78,8 @@ class TelegramNotifier(CreatorNotifier):
             )
         except TelegramForbiddenError:
             self._logger.warning("Cannot notify creator %s: bot is blocked", self.config.bot.creator_id)
+        except TelegramAPIError as e:
+            raise NotificationError(str(e)) from e
 
     async def send_rich_message(
         self,
@@ -103,10 +106,13 @@ class TelegramNotifier(CreatorNotifier):
         await self.send_rich_message(self.config.bot.creator_id, content, reply_markup)
 
     async def ask_revision_approval(self, revision: Revision) -> None:
-        await self.send_rich_to_creator(
-            revision_approval_blocks(revision, self.app_config),
-            reply_markup=revision_approval_markup(revision.id),
-        )
+        try:
+            await self.send_rich_to_creator(
+                revision_approval_blocks(revision, self.app_config),
+                reply_markup=revision_approval_markup(revision.id),
+            )
+        except TelegramAPIError as e:
+            raise NotificationError(str(e)) from e
 
     async def notify_revision_report(self, report: PublishReport) -> None:
         try:
@@ -129,7 +135,7 @@ class TelegramNotifier(CreatorNotifier):
         self._recent_errors[text] = now
         try:
             await self.notify_creator(text)
-        except TelegramAPIError:
+        except NotificationError:
             self._logger.warning("Cannot send error notice to creator")
 
     async def notify_new_user(self, user: User) -> None:
