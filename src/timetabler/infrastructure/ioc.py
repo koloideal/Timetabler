@@ -2,7 +2,7 @@ from collections.abc import AsyncIterable
 from zoneinfo import ZoneInfo
 
 from dishka import Provider, Scope, WithParents, provide, provide_all
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from timetabler.application.administration.chat_log import ChatLogService
 from timetabler.application.administration.settings import SettingsService
@@ -50,7 +50,7 @@ from timetabler.infrastructure.config.app import (
     SheetsSettingsConfig,
 )
 from timetabler.infrastructure.config.models import Config
-from timetabler.infrastructure.database.config import new_session_maker
+from timetabler.infrastructure.database.config import new_engine, new_session_maker
 from timetabler.infrastructure.database.dao import (
     ChannelsDAO,
     ChatMessagesDAO,
@@ -107,16 +107,26 @@ class DatabaseProvider(Provider):
     )
 
     @provide(scope=Scope.APP)
-    def get_session_maker(self, config: Config) -> async_sessionmaker[AsyncSession]:
-        return new_session_maker(config.postgres.dsn)
+    async def get_engine(self, config: Config) -> AsyncIterable[AsyncEngine]:
+        engine = new_engine(config.postgres.dsn)
+        yield engine
+        await engine.dispose()
+
+    @provide(scope=Scope.APP)
+    def get_session_maker(self, engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+        return new_session_maker(engine)
 
     @provide
     async def get_session(
         self, session_maker: async_sessionmaker[AsyncSession]
     ) -> AsyncIterable[AsyncSession]:
         async with session_maker() as session:
-            async with session.begin():
+            try:
                 yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
 
 
 class ServicesProvider(Provider):

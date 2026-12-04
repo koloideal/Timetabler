@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from urllib.parse import quote
 
 
 @dataclass
@@ -11,7 +12,10 @@ class PostgresConfig:
 
     @property
     def dsn(self) -> str:
-        return f"postgresql+asyncpg://{self.user}:{self.password}@{self.host}:{self.port}/{self.name}"
+        return (
+            f"postgresql+asyncpg://{quote(self.user, safe='')}:"
+            f"{quote(self.password, safe='')}@{self.host}:{self.port}/{self.name}"
+        )
 
 
 @dataclass

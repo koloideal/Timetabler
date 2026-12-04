@@ -22,8 +22,16 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
         self._files: Resource | None = None
         self.service_account_email: str | None = None
         self._logger = logging.getLogger(__name__)
+        self._configure_lock = asyncio.Lock()
 
-    def _ensure_configured(self) -> None:
+    async def _ensure_configured(self) -> None:
+        if self._values is not None:
+            return
+        async with self._configure_lock:
+            if self._values is None:
+                await asyncio.to_thread(self._configure)
+
+    def _configure(self) -> None:
         if self._values is not None:
             return
         try:
@@ -52,7 +60,7 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
         self._logger.debug("Sheets client configured: %s", self.service_account_email)
 
     async def read_values(self, spreadsheet_id: str, a1_range: str) -> list[list[CellValue]]:
-        self._ensure_configured()
+        await self._ensure_configured()
 
         delay = self.config.retry_base_delay
         for attempt in range(self.config.max_attempts):
@@ -87,9 +95,9 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
                     raise SheetAccessError("превышен лимит запросов Google API") from e
             except (HttpLib2Error, ConnectionError, TimeoutError, OSError) as e:
                 if attempt == self.config.max_attempts - 1:
-                    self._logger.exception(
-                        "Sheets request %s!%s failed after %s attempts",
-                        spreadsheet_id, a1_range, self.config.max_attempts,
+                    self._logger.warning(
+                        "Sheets request %s!%s failed after %s attempts: %s",
+                        spreadsheet_id, a1_range, self.config.max_attempts, e,
                     )
                     raise SheetAccessError(f"сетевая ошибка: {e}") from e
             except Exception:
@@ -103,7 +111,7 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
                     "Sheets read ok: %s!%s -> %s rows", spreadsheet_id, a1_range, len(values)
                 )
                 return values
-            self._logger.warning(
+            self._logger.debug(
                 "Sheets read %s!%s attempt %s/%s failed, retrying in %.0fs",
                 spreadsheet_id, a1_range, attempt + 1, self.config.max_attempts, delay,
             )
@@ -112,7 +120,7 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
         raise AssertionError("unreachable")
 
     async def export_xlsx(self, spreadsheet_id: str) -> bytes:
-        self._ensure_configured()
+        await self._ensure_configured()
         self._logger.debug("Sheets export xlsx: %s", spreadsheet_id)
         try:
             if self._files is None:
@@ -128,4 +136,11 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
                 raise SheetAccessError("таблица не найдена — проверьте ID") from e
             if e.status_code == 403:
                 raise SheetAccessError("нет доступа — расшарьте таблицу на сервисный аккаунт") from e
+            self._logger.warning("Sheets xlsx export failed for %s: HTTP %s", spreadsheet_id, e.status_code)
+            raise SheetAccessError(f"ошибка Google API ({e.status_code})") from e
+        except (HttpLib2Error, ConnectionError, TimeoutError, OSError) as e:
+            self._logger.warning("Sheets xlsx export failed for %s: %s", spreadsheet_id, e)
+            raise SheetAccessError(f"сетевая ошибка: {e}") from e
+        except Exception:
+            self._logger.exception("Unexpected Sheets xlsx export error on %s", spreadsheet_id)
             raise

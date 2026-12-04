@@ -18,3 +18,14 @@ def test_file_logging_is_rotated_and_detailed():
     assert file_handler["maxBytes"] >= 5_000_000
     assert file_handler["backupCount"] >= 3
     assert "%(name)s" in config["formatters"]["detailed"]["format"]
+
+
+def test_postgres_dsn_escapes_credentials():
+    from timetabler.infrastructure.config.models import PostgresConfig
+
+    config = PostgresConfig(
+        host="db", port=5432, user="user@example", password="p@ss/word", name="timetabler"
+    )
+    assert config.dsn == (
+        "postgresql+asyncpg://user%40example:p%40ss%2Fword@db:5432/timetabler"
+    )
