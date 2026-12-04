@@ -9,6 +9,7 @@ def new_engine(db_url: str) -> AsyncEngine:
         pool_pre_ping=True,
         connect_args={
             "timeout": 5,
+            "command_timeout": 30,
         },
     )
 
