@@ -25,6 +25,7 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
         self.service_account_email: str | None = None
         self._logger = logging.getLogger(__name__)
         self._configure_lock = asyncio.Lock()
+        self._request_lock = asyncio.Lock()
 
     async def _ensure_configured(self) -> None:
         if self._values is not None:
@@ -83,7 +84,8 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
                     )
                 else:
                     raise RuntimeError("Sheets values resource not initialised")
-                response = await asyncio.to_thread(request.execute)
+                async with self._request_lock:
+                    response = await asyncio.to_thread(request.execute)
             except HttpError as e:
                 if e.status_code == 404:
                     raise SheetAccessError("таблица не найдена — проверьте ID") from e
@@ -137,7 +139,8 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
                 fileId=spreadsheet_id,
                 mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
-            content: bytes = await asyncio.to_thread(request.execute)
+            async with self._request_lock:
+                content: bytes = await asyncio.to_thread(request.execute)
             return content
         except HttpError as e:
             if e.status_code == 404:
