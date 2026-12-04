@@ -84,10 +84,10 @@ class TelegramScheduleSender(ScheduleSender):
 
     async def send_group_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
-        note: str | None = None, mode: str = "a", silent: bool = False,
+        mode: str = "a", silent: bool = False,
         diff_lines: list[DiffLine] | None = None,
     ) -> ChatDelivery:
-        note = note if note is not None else schedule_notice(day, self.config)
+        note = schedule_notice(day, self.config)
         content = group_content(
             day, for_date, group_id, mode, self.config, is_compact=True
         )
@@ -114,9 +114,9 @@ class TelegramScheduleSender(ScheduleSender):
 
     async def send_teacher_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, teacher: str,
-        note: str | None = None, silent: bool = False,
+        silent: bool = False,
     ) -> ChatDelivery:
-        note = note if note is not None else schedule_notice(day, self.config)
+        note = schedule_notice(day, self.config)
         lessons = lessons_for_teacher(day, teacher)
         if not lessons:
             return ChatDelivery()
@@ -140,9 +140,9 @@ class TelegramScheduleSender(ScheduleSender):
             return ChatDelivery(failed=True, error=_err_text(e))
 
     async def send_channel_schedule(
-        self, chat_id: int, for_date: date, day: DaySchedule, note: str | None = None
+        self, chat_id: int, for_date: date, day: DaySchedule
     ) -> int | None:
-        note = note if note is not None else schedule_notice(day, self.config)
+        note = schedule_notice(day, self.config)
         if not day.by_group:
             return None
         try:
@@ -163,9 +163,8 @@ class TelegramScheduleSender(ScheduleSender):
 
     async def edit_channel_schedule(
         self, chat_id: int, message_id: int, for_date: date, day: DaySchedule,
-        note: str | None = None,
     ) -> bool:
-        note = note if note is not None else schedule_notice(day, self.config)
+        note = schedule_notice(day, self.config)
         if not day.by_group:
             return False
         try:
@@ -185,9 +184,8 @@ class TelegramScheduleSender(ScheduleSender):
 
     async def send_chat_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
-        note: str | None = None,
     ) -> ChatDelivery:
-        note = note if note is not None else schedule_notice(day, self.config)
+        note = schedule_notice(day, self.config)
         content = group_content(
             day, for_date, group_id, "a", self.config, is_compact=True
         )

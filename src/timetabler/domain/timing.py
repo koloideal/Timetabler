@@ -1,6 +1,6 @@
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from timetabler.domain.schedule import (LessonFlag, LessonHalf, LessonKind, NowStatus, NowStatusKind,
@@ -221,6 +221,7 @@ class LessonTimingResolver:
         for l in lessons:
             if l.slot is not None and l.start is not None and l.end is not None:
                 by_slot.setdefault(l.slot, []).append(l)
+        conflicted_ids: set[int] = set()
         for slot, group in by_slot.items():
             conflicted = any(
                 a.start is not None and a.end is not None
@@ -234,11 +235,13 @@ class LessonTimingResolver:
                     "Slot conflict: group %s %s slot %s — %d lessons",
                     group_id, subgroup, slot, len(group),
                 )
-                for l in group:
-                    l.flags = l.flags | {LessonFlag.CONFLICT}
-        for i, l in enumerate(lessons, 1):
-            l.ordinal = i
-        return lessons
+                conflicted_ids.update(id(l) for l in group)
+        lessons = [
+            replace(l, flags=l.flags | {LessonFlag.CONFLICT})
+            if id(l) in conflicted_ids else l
+            for l in lessons
+        ]
+        return [replace(l, ordinal=i) for i, l in enumerate(lessons, 1)]
 
     def _explicit(
         self,

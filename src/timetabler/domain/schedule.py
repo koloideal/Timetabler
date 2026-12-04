@@ -30,7 +30,7 @@ class NowStatusKind(StrEnum):
     DONE = "done"
 
 
-@dataclass
+@dataclass(frozen=True)
 class TimetableEntry:
     group_id: int
     date: date
@@ -42,13 +42,13 @@ class TimetableEntry:
     subgroup: int | None = None
 
 
-@dataclass
+@dataclass(frozen=True)
 class ParsedTimetable:
     entries: list[TimetableEntry] = field(default_factory=list)
     base_audiences: dict[int, str] = field(default_factory=dict)
 
 
-@dataclass
+@dataclass(frozen=True)
 class ResolvedLesson:
     group_id: int
     date: date
@@ -67,14 +67,14 @@ class ResolvedLesson:
     source_time: time | None
 
 
-@dataclass
+@dataclass(frozen=True)
 class ResolvedTimetable:
     source_entries: list[TimetableEntry]
     lessons: list[ResolvedLesson]
     base_audiences: dict[int, str]
 
 
-@dataclass
+@dataclass(frozen=True)
 class DaySchedule:
     by_group: dict[int, list[ResolvedLesson]]
     audiences: dict[int, str]
@@ -84,7 +84,7 @@ class DaySchedule:
     hidden: bool = False
 
 
-@dataclass
+@dataclass(frozen=True)
 class NowStatus:
     kind: NowStatusKind
     current_subjects: list[str] = field(default_factory=list)

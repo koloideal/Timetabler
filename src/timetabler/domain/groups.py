@@ -9,10 +9,6 @@ class StudyGroup:
     alias: str | None
     created_at: datetime
 
-    @property
-    def display_name(self) -> str:
-        return f"{self.group_id} — {self.alias}" if self.alias else str(self.group_id)
-
 _COURSE_RE = re.compile(r"(\d+)\s*курс", re.IGNORECASE)
 _TAIL_RE = re.compile(r",?\s*\d+\s*курс.*$", re.IGNORECASE)
 _AFTER_RE = re.compile(r"\s+после\s+\d+\b", re.IGNORECASE)

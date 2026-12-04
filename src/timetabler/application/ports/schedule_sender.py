@@ -18,27 +18,25 @@ class ChatDelivery:
 class ScheduleSender(Protocol):
     async def send_group_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
-        note: str | None = None, mode: str = "a", silent: bool = False,
+        mode: str = "a", silent: bool = False,
         diff_lines: list[DiffLine] | None = None,
     ) -> ChatDelivery: ...
 
     async def send_teacher_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, teacher: str,
-        note: str | None = None, silent: bool = False,
+        silent: bool = False,
     ) -> ChatDelivery: ...
 
     async def send_channel_schedule(
-        self, chat_id: int, for_date: date, day: DaySchedule, note: str | None = None
+        self, chat_id: int, for_date: date, day: DaySchedule
     ) -> int | None: ...
 
     async def edit_channel_schedule(
         self, chat_id: int, message_id: int, for_date: date, day: DaySchedule,
-        note: str | None = None,
     ) -> bool: ...
 
     async def send_chat_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
-        note: str | None = None,
     ) -> ChatDelivery: ...
 
     async def delete_message(self, chat_id: int, message_id: int) -> None: ...

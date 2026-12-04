@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -85,8 +86,7 @@ class FakeSender:
         self._next_id = 100
 
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
-                                  note=None, mode="a", silent=False,
-                                  diff_lines=None):
+                                  mode="a", silent=False, diff_lines=None):
         self._next_id += 1
         self.group_schedules.append((chat_id, group_id))
         self.group_calls.append({
@@ -96,21 +96,19 @@ class FakeSender:
         return ChatDelivery(message_id=self._next_id)
 
     async def send_teacher_schedule(self, chat_id, for_date, day, teacher,
-                                    note=None, silent=False):
+                                    silent=False):
         self._next_id += 1
         self.teacher_schedules.append((chat_id, teacher))
         self.teacher_calls.append({"chat_id": chat_id, "silent": silent})
         return ChatDelivery(message_id=self._next_id)
 
-    async def send_channel_schedule(self, chat_id, for_date, day, note=None):
+    async def send_channel_schedule(self, chat_id, for_date, day):
         return None
 
-    async def edit_channel_schedule(self, chat_id, message_id, for_date, day,
-                                    note=None):
+    async def edit_channel_schedule(self, chat_id, message_id, for_date, day):
         return False
 
-    async def send_chat_schedule(self, chat_id, for_date, day, group_id,
-                                 note=None):
+    async def send_chat_schedule(self, chat_id, for_date, day, group_id):
         return ChatDelivery()
 
     async def delete_message(self, chat_id, message_id):
@@ -410,8 +408,7 @@ def test_badrequest_failure_does_not_disable_chat():
 
 async def _test_badrequest_failure_does_not_disable_chat():
     class BadRequestSender(FakeSender):
-        async def send_chat_schedule(self, chat_id, for_date, day, group_id,
-                                     note=None):
+        async def send_chat_schedule(self, chat_id, for_date, day, group_id):
             return ChatDelivery(failed=True)
 
     chat = GroupChat(
@@ -435,7 +432,7 @@ async def _test_badrequest_failure_does_not_disable_chat():
     )
     result, _ = await service._deliver_group_chat(
         chat, FOR_DATE, await service.day_schedule(FOR_DATE),
-        _revision(), "note", [2124],
+        _revision(), [2124],
     )
     assert result == "failed"
     assert chats.disabled == []
@@ -447,8 +444,7 @@ def test_forbidden_disables_chat():
 
 async def _test_forbidden_disables_chat():
     class ForbiddenSender(FakeSender):
-        async def send_chat_schedule(self, chat_id, for_date, day, group_id,
-                                     note=None):
+        async def send_chat_schedule(self, chat_id, for_date, day, group_id):
             return ChatDelivery(failed=True, forbidden=True)
 
     chat = GroupChat(
@@ -472,7 +468,7 @@ async def _test_forbidden_disables_chat():
     )
     result, _ = await service._deliver_group_chat(
         chat, FOR_DATE, await service.day_schedule(FOR_DATE),
-        _revision(), "note", [2124],
+        _revision(), [2124],
     )
     assert result == "failed"
     assert chats.disabled == [-100]
@@ -493,12 +489,11 @@ class _ChannelSender(FakeSender):
         super().__init__()
         self.events = []
 
-    async def send_channel_schedule(self, chat_id, for_date, day, note=None):
+    async def send_channel_schedule(self, chat_id, for_date, day):
         self.events.append(("send", chat_id))
         return 900
 
-    async def edit_channel_schedule(self, chat_id, message_id, for_date, day,
-                                    note=None):
+    async def edit_channel_schedule(self, chat_id, message_id, for_date, day):
         self.events.append(("edit", message_id))
         return True
 
@@ -527,11 +522,10 @@ class _OrderSender(FakeSender):
         self.events = []
 
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
-                                  note=None, mode="a", silent=False,
-                                  diff_lines=None):
+                                  mode="a", silent=False, diff_lines=None):
         self.events.append(("send", group_id))
         return await super().send_group_schedule(
-            chat_id, for_date, day, group_id, note, mode, silent, diff_lines
+            chat_id, for_date, day, group_id, mode, silent, diff_lines
         )
 
     async def delete_message(self, chat_id, message_id):
@@ -647,8 +641,7 @@ async def _test_withdraw_skips_day_republished_in_same_cycle():
 
 class ForbiddenDmSender(FakeSender):
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
-                                  note=None, mode="a", silent=False,
-                                  diff_lines=None):
+                                  mode="a", silent=False, diff_lines=None):
         return ChatDelivery(failed=True, forbidden=True, error="forbidden: bot was blocked by the user")
 
 
@@ -698,12 +691,12 @@ async def _test_bot_blocked_user_not_in_recipients():
 
 
 def _teacher_lesson(teacher, group_id=2124, position=1, subject="Математика", **kw):
-    lesson = _lesson(group_id=group_id, subject=subject)
-    lesson.position = position
-    lesson.teacher = teacher
-    for key, value in kw.items():
-        setattr(lesson, key, value)
-    return lesson
+    return replace(
+        _lesson(group_id=group_id, subject=subject),
+        position=position,
+        teacher=teacher,
+        **kw,
+    )
 
 
 def test_teacher_subscriber_gets_schedule_on_new_revision():

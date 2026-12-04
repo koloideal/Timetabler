@@ -2,6 +2,7 @@ import asyncio
 import logging
 import traceback
 from collections.abc import Hashable
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from time import monotonic
 from zoneinfo import ZoneInfo
@@ -105,7 +106,7 @@ class BroadcastService:
             return await self._build_day([], {})
         day = await self.revision_schedule(revision)
         if revision.status == RevisionStatus.HIDDEN:
-            day.hidden = True
+            return replace(day, hidden=True)
         return day
 
     async def revision_schedule(self, revision: Revision) -> DaySchedule:
@@ -228,7 +229,6 @@ class BroadcastService:
     async def _publish(self, revision: Revision, force_all_groups: bool = False) -> None:
         started = monotonic()
         day = await self.revision_schedule(revision)
-        label = self._update_label()
         if force_all_groups:
             changed = set(day.by_group)
         else:
@@ -281,7 +281,7 @@ class BroadcastService:
                 error: str | None = None
                 if delivery.kind == "channel":
                     ok, error = await self._publish_channel(
-                        delivery.chat_id, revision, day, label
+                        delivery.chat_id, revision, day
                     )
                 elif delivery.kind == "chat":
                     chat = chats.get(delivery.chat_id) or await self.group_chats_dao.get_by_id(
@@ -291,11 +291,11 @@ class BroadcastService:
                         ok, error = False, "chat not found"
                     else:
                         ok, error = await self._publish_group_chat(
-                            chat, revision, day, label
+                            chat, revision, day
                         )
                 else:
                     ok, error = await self._publish_dm(
-                        delivery.chat_id, revision, day, changed, label, changed_teachers
+                        delivery.chat_id, revision, day, changed, changed_teachers
                     )
             except TelegramAPIError as e:
                 self._logger.exception(
@@ -403,13 +403,8 @@ class BroadcastService:
             sent, len(recipients), number,
         )
 
-    def _update_label(self, at: datetime | None = None) -> str:
-        tz = ZoneInfo(self.config.update_timezone)
-        moment = at.astimezone(tz) if at is not None else datetime.now(tz)
-        return f"Обновлено {moment.strftime('%d.%m в %H:%M')}"
-
     async def _publish_channel(
-        self, chat_id: int, revision: Revision, day: DaySchedule, label: str
+        self, chat_id: int, revision: Revision, day: DaySchedule
     ) -> tuple[bool, str | None]:
         if await self.sent_messages_dao.get_for_revision(revision.id, chat_id):
             return True, None
@@ -419,7 +414,7 @@ class BroadcastService:
             if m.revision_id != revision.id
         ]
         message_id = await self.sender.send_channel_schedule(
-            chat_id, revision.for_date, day, label
+            chat_id, revision.for_date, day
         )
         if message_id is None:
             await self.channels_dao.set_status(chat_id, "disabled")
@@ -437,7 +432,7 @@ class BroadcastService:
         return True, None
 
     async def _publish_group_chat(
-        self, chat: GroupChat, revision: Revision, day: DaySchedule, label: str
+        self, chat: GroupChat, revision: Revision, day: DaySchedule
     ) -> tuple[bool, str | None]:
         changed = self._changed_groups(revision, day)
         relevant = [g for g in chat.study_groups if g in changed]
@@ -456,7 +451,7 @@ class BroadcastService:
             }
         ]
         result, error = await self._deliver_group_chat(
-            chat, revision.for_date, day, revision, label, to_send,
+            chat, revision.for_date, day, revision, to_send,
             cleanup_groups=relevant,
         )
         return result != "failed", error if result == "failed" else None
@@ -467,7 +462,6 @@ class BroadcastService:
         revision: Revision,
         day: DaySchedule,
         changed: set[int],
-        label: str,
         changed_teachers: set[str] | None = None,
     ) -> tuple[bool, str | None]:
         user = await self.users_dao.get_by_id(user_id)
@@ -492,8 +486,6 @@ class BroadcastService:
             m for m in await self.sent_messages_dao.get_for_day(user_id, revision.for_date)
             if m.revision_id != revision.id
         ]
-        note = label
-
         ok = True
         first_error: str | None = None
         sent_now = []
@@ -514,7 +506,7 @@ class BroadcastService:
             if group_id in already:
                 continue
             delivery = await self.sender.send_group_schedule(
-                user_id, revision.for_date, day, group_id, note,
+                user_id, revision.for_date, day, group_id,
                 mode=user.mode_for(group_id),
                 silent=not user.notifications_enabled,
                 diff_lines=(
@@ -556,7 +548,7 @@ class BroadcastService:
                 await drop_old_key(key)
                 continue
             delivery = await self.sender.send_teacher_schedule(
-                user_id, revision.for_date, day, teacher, note,
+                user_id, revision.for_date, day, teacher,
                 silent=not user.notifications_enabled,
             )
             if delivery.forbidden:
@@ -596,7 +588,7 @@ class BroadcastService:
             return "empty"
         revision = await self.revisions_dao.get_published(for_date)
         result, _ = await self._deliver_group_chat(
-            chat, for_date, day, revision, None, groups
+            chat, for_date, day, revision, groups
         )
         return result
 
@@ -606,14 +598,13 @@ class BroadcastService:
         for_date: date,
         day: DaySchedule,
         revision: Revision | None,
-        note: str | None,
         group_ids: list[int],
         cleanup_groups: list[int] | None = None,
     ) -> tuple[str, str | None]:
         message_ids = []
         for group_id in group_ids:
             delivery = await self.sender.send_chat_schedule(
-                chat.chat_id, for_date, day, group_id, note
+                chat.chat_id, for_date, day, group_id
             )
             if delivery.migrate_to is not None:
                 moved = await self.group_chats_dao.update_chat_id(
@@ -624,7 +615,7 @@ class BroadcastService:
                     return "failed", "chat migrate failed"
                 chat = moved
                 delivery = await self.sender.send_chat_schedule(
-                    chat.chat_id, for_date, day, group_id, note
+                    chat.chat_id, for_date, day, group_id
                 )
             if delivery.forbidden or delivery.migrate_to is not None:
                 await self._disable_chat(chat)

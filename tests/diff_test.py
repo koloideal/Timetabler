@@ -71,3 +71,13 @@ def test_whitespace_noise_is_not_a_change():
     old = [_lesson(subject="История  Беларуси")]
     new = [_lesson(subject="История Беларуси")]
     assert _diff(old, new) == ([], {})
+
+
+def test_structural_diff_survives_db_serialization():
+    from timetabler.infrastructure.database.dao.revisions_dao import _deserialize_diff, _serialize_diff
+
+    old = [_lesson(subject="Математика", audience="204")]
+    new = [_lesson(subject="Физика", audience="305", source_time=time(9, 30))]
+    _, diff = _diff(old, new)
+
+    assert _deserialize_diff(_serialize_diff(diff)) == diff

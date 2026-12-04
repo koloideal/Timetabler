@@ -9,6 +9,7 @@ just verify        # ruff (F,E9,PLE) + mypy --strict — обязательно 
 .venv/bin/python -m pytest tests/ -q   # тесты (синхронные, asyncio.run внутри)
 just run           # локальный запуск
 just migrate       # alembic upgrade head
+just migrate-diffs # одноразовая data-migration структурных diff ревизий
 ```
 
 - Runtime: Python 3.13, `uv`, PostgreSQL (asyncpg), aiogram 3 + aiogram-dialog, Dishka DI.
@@ -18,8 +19,8 @@ just migrate       # alembic upgrade head
 
 `domain → application → infrastructure → presentation`, код в `src/timetabler/`.
 
-- `domain/schemas.py` — датаклассы (`Revision`, `ResolvedLesson`, `DaySchedule`, `User`, `GroupChat`…)
-- `application/services/` — `poller.py` (цикл опроса), `detection.py` (state-машина ревизий), `broadcast.py` (рассылка + идемпотентность), `lesson_timing.py` (резолвинг слотов/полупар)
+- `domain/` — предметные модули: `schedule.py` (entries/resolved timetable/DaySchedule), `revisions.py`, `revision_diff.py`, `timing.py` (резолвинг слотов/полупар), `users.py`, `groups.py`, `recipients.py`
+- `application/models/` — операционные DTO публикации/доставки/статистики/sheets; `application/services/` — `poller.py` (цикл опроса), `detection.py` (state-машина ревизий), `broadcast.py` (рассылка + идемпотентность)
 - `application/ports/` — протоколы (`ScheduleSender`, `CreatorNotifier`, `ChatDelivery`)
 - `infrastructure/` — `sheets/` (Google API через `asyncio.to_thread`), `parsing/grid_parser.py`, `database/` (async SQLAlchemy + DAO), `config/`, `ioc.py` (Dishka: APP-scope бот/клиенты/конфиг, REQUEST-scope сессия/DAO/сервисы)
 - `presentation/` — `user_dialogs/` (aiogram-dialog окна), `admin_dialogs/`, handlers, `messages/` (rich-блоки), `telegram/schedule_sender.py`, `middlewares/`
@@ -27,10 +28,11 @@ just migrate       # alembic upgrade head
 ## Ключевые инварианты
 
 - **Ревизии**: `settling → approved → published` (или `pending_approval` при require_confirmation). `edit` требует `stable_polls` стабильных поллов или `max_settle_seconds`; `new` сеттлится сразу. `replace_snapshot` сбрасывает `stable_polls` — не ломать.
+- **ID групп и режимы подгрупп**: в domain/application `User.groups` и `subgroup_modes` — `int`/`SubgroupMode`; строки остаются только на хранении (Postgres ARRAY/JSONB) и в aiogram-dialog widgets, конверсия на DAO/presentation boundary. `SentMessage.groups` — отдельные delivery keys, там допустимы служебные `t:<teacher>`.
 - **Полупары** (`kind` pe/kur): явное время → половина `a`/`b` слота. Без времени — полная пара, КРОМЕ случая когда в том же nominal-слоте есть ещё полупара (явная или безвременная): тогда делят слот, a/b по порядку строк. Занятость трекается по половинам (`full_slots` + `taken_halves` + `half_partners`).
 - **Нумерация пар**: в таблице № = номер слота (`lesson.slot`), не позиция в листе; строки сортируются по слоту (хронологически). Нет слота (overflow/no_slot) → fallback на позицию, нет позиции → «–».
 - **Парсер**: расписание занимает колонки A..I (`main_columns` = 9, правее — служебный буфер), набор подгруппы = `(subgroup, time, teacher, audience)`. Набор подгруппы = «живой» только при преподе или времени; одинокая аудитория в чужом наборе (стр. «35» в кол. I) — общая аудитория строки, сливается в оставшуюся entry (`aud or other_aud`), фантомную подгруппу не создаёт. «нет» в ячейке препода (`absent_teacher_values`) = у этой подгруппы пары нет: соседняя подгруппа остаётся отдельной entry со своим номером (не схлопывается в «всю группу»), аудитория из «нет»-набора не заимствуется. Повторный заголовок документа (`boundary_pattern`: «расписание…»/«номер группы» в кол. A ПОСЛЕ первой группы) обрезает грид — в листе может лежать второй, мусорный блок расписания. `gap_reset_rows` (6) подряд пустых строк сбрасывает контекст группы — оторванный хвост заметок не липнет к последней группе. Латиница без кириллицы в колонке предмета (после первой группы) = конец документа — под листом лежат чужие заметки.
-- **Дифф ревизий** (`compute_diff`): группа считается изменённой только если изменились ИСХОДНЫЕ данные (позиция, подгруппа, предмет, препод, ауд., явное время) — резолвнутые тайминги не сравниваются, а одинаковые sg1+sg2 схлопываются в целую группу. Иначе любая правка резолвера/парсера рассылает «обновление» всем. `kind="new"` только когда нет published на эту дату.
+- **Дифф ревизий** (`domain/revision_diff.py::compute_diff`): группа считается изменённой только если изменились ИСХОДНЫЕ данные (позиция, подгруппа, предмет, препод, ауд., явное время) — резолвнутые тайминги не сравниваются, а одинаковые sg1+sg2 схлопываются в целую группу. Иначе любая правка резолвера/парсера рассылает «обновление» всем. Diff хранится структурно (`LessonDiffLine`/`GroupDiffLine`/`BaseAudienceDiffLine`), человекочитаемый текст собирается только в presentation (`messages/diff.py`); старые текстовые JSON-диффы перед деплоем приводятся `just migrate-diffs`. `kind="new"` только когда нет published на эту дату.
 - **Латентность**: пока есть `settling`-ревизия, поллер идёт с интервалом `settle_poll_seconds` (15с) и опрашивает её дату даже вне окна дней — иначе 2 стабильных полла × 3 мин = 6+ мин задержки.
 - **Доставка**: канал — всегда новое сообщение + удаление старого (не edit, иначе нет уведомлений). ЛС/чаты — старое сообщение группы удаляется сразу после отправки нового по этой группе. Flood-wait ретраится в `TelegramScheduleSender._retry`.
 - **Логи**: root = WARNING, но логгер `events` (INFO) пишет ключевые события (детект ревизии, рассылка: каналы/чаты/юзеры/ошибки/латентность) — их смотреть `journalctl -u timetabler | grep -E '🔎|📬|📤'`.
@@ -56,7 +58,7 @@ just migrate       # alembic upgrade head
 - **Роль юзера**: кнопка «👤» в `teachers` показана любой роли (у студента — «👤 Я — преподаватель»); `_apply_self_teacher` вне онбординга ставит и `self_teacher`, и `role=teacher` через `set_role`. В онбординге `teacher_self` имеет «Назад» к `role_pick`. Кнопка след. дня — честная дата `_day_btn_label` («📅 Пн, 08.12»), в меню и `browse_day`.
 - **Админка юзеров**: `users_list` сортируется по `last_seen_at` desc; карточка показывает last_seen/notifications/bot_blocked; «🗑 Удалить» с confirm (`user_del_confirm`, `users_dao.delete`) — чистая перерегистрация, креатора удалить нельзя; в `group_users` ⭐ помечает основную группу. Экран «⚠️ Ошибки» (`delivery_errors`) — последние 50 failed `deliveries` кнопками с пагинацией и фильтрами «Все» / «🚫 Заблокировали + ❌ Ошибки» (forbidden в тексте ошибки; dm-кнопки показывают @username); деталка `delivery_error_detail` — переход в карточку юзера (kind=dm) и удаление записи (`deliveries_dao.delete`). Кнопки юзеров помечаются `_user_icons`: 🔴 бан, 🚫 заблокировал бота, 🔕 без звука. В `schedule_day` — статус ревизии даты + кнопки аппрув/реджект для `pending_approval`. Дашборд: топ-5 групп + топ активных, кнопка «🔄 Обновить» перезапускает геттер, внизу курсивом время обновления. `UserStats.top_teachers` считается, но не показывается.
 - **Админ-поиск юзеров**: `user_query` в `dialog_data` фильтрует `users_list` (`fuzzy_match` по username + substring по user_id); сброс кнопкой. Из `group_users` (подписчики группы) «Назад» юзера возвращает туда — цель в `dialog_data["user_detail_back"]`.
-- **Время**: вся бизнес-логика — `Europe/Minsk` через `app_config.revisions.update_timezone` (`schedule_today`, `_update_label`, `_now_info`). `detected_at`/`settled_at`/`sent_at` — tz-aware UTC в БД, это норма.
+- **Время**: вся бизнес-логика — `Europe/Minsk` через `app_config.revisions.update_timezone` (`schedule_today`, `schedule_notice`, `_now_info`). `detected_at`/`settled_at`/`sent_at` — tz-aware UTC в БД, это норма.
 
 ## aiogram-dialog грабли
 
@@ -73,6 +75,7 @@ just migrate       # alembic upgrade head
 ```bash
 git push origin main
 ssh home 'cd ~/bots/Timetabler && git pull && .venv/bin/alembic upgrade head \
+  && .venv/bin/python scripts/migrate_revision_diffs.py \
   && sudo -n systemctl restart timetabler && systemctl is-active timetabler'
 ```
 
