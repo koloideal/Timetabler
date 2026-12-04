@@ -25,6 +25,7 @@ def _sender(msg: ChatMessage) -> str:
 
 
 async def _embed_image(bot: Bot, msg: ChatMessage) -> str | None:
+    logger = logging.getLogger(__name__)
     embeddable_mime = {"photo": "image/jpeg", "sticker": "image/webp"}
     if msg.file_id is None or msg.kind not in embeddable_mime:
         return None
@@ -36,7 +37,7 @@ async def _embed_image(bot: Bot, msg: ChatMessage) -> str | None:
             return None
         buf = await bot.download_file(tg_file.file_path)
     except TelegramAPIError:
-        logging.getLogger(__name__).warning("Cannot download %s for chat log export", msg.file_id)
+        logger.warning("Cannot download %s for chat log export", msg.file_id)
         return None
     if buf is None:
         return None

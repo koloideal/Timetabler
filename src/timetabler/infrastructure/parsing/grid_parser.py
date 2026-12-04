@@ -39,7 +39,7 @@ class GridScheduleParser(ScheduleParser):
             if label is not None:
                 if self._boundary_re.match(label):
                     if seen_group:
-                        self._logger.info(
+                        self._logger.debug(
                             "Grid truncated at row %s: repeated document header %r",
                             row_no, label,
                         )
@@ -63,7 +63,7 @@ class GridScheduleParser(ScheduleParser):
                 and self._latin_re.search(subject) is not None
                 and self._cyrillic_re.search(subject) is None
             ):
-                self._logger.info(
+                self._logger.debug(
                     "Grid truncated at row %s: latin-only subject %r — "
                     "schedule content is over",
                     row_no, subject,

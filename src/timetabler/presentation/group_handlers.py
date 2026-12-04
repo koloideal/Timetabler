@@ -18,7 +18,7 @@ from timetabler.presentation.telegram import TelegramNotifier
 def new_group_router() -> Router:
     router = Router()
     router.message.filter(F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP}))
-    logger = logging.getLogger(__name__)
+    events = logging.getLogger("events")
 
     @router.my_chat_member()
     async def on_bot_membership_change(
@@ -33,7 +33,6 @@ def new_group_router() -> Router:
         if event.chat.type == ChatType.CHANNEL:
             if status == ChatMemberStatus.ADMINISTRATOR:
                 await channel_service.register_pending(event.chat.id, event.chat.title)
-                logger.info("Bot added to channel %s (%s)", event.chat.id, event.chat.title)
                 title = event.chat.title or str(event.chat.id)
                 byline = (
                     f"\n<b>Добавил:</b> @{event.from_user.username}"
@@ -49,7 +48,6 @@ def new_group_router() -> Router:
                 )
             elif status in (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED):
                 await channel_service.remove(event.chat.id)
-                logger.info("Bot removed from channel %s", event.chat.id)
             return
 
         if event.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
@@ -63,7 +61,7 @@ def new_group_router() -> Router:
                     full = None
                 if full is not None and full.linked_chat_id is not None:
                     await group_chat_service.remove(event.chat.id)
-                    logger.info(
+                    events.info(
                         "Skipped linked discussion group %s (%s)",
                         event.chat.id, event.chat.title,
                     )
@@ -71,7 +69,6 @@ def new_group_router() -> Router:
 
             added_by = event.from_user.id if event.from_user else None
             chat = await group_chat_service.register(event.chat.id, event.chat.title, added_by)
-            logger.info("Bot added to chat %s (%s)", event.chat.id, event.chat.title)
 
             if chat is not None and chat.status == GroupChatStatus.NOT_CONFIGURED and event.bot is not None:
                 title = event.chat.title or str(event.chat.id)
@@ -101,6 +98,5 @@ def new_group_router() -> Router:
                         pass
         elif status in (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED):
             await group_chat_service.mark_removed(event.chat.id)
-            logger.info("Bot removed from chat %s", event.chat.id)
 
     return router

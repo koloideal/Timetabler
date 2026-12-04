@@ -49,14 +49,14 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
             )
             raise SheetAccessError(f"не удалось загрузить ключ сервисного аккаунта: {e}") from e
         self.service_account_email = credentials.service_account_email
-        self._logger.info("Sheets client configured: %s", self.service_account_email)
+        self._logger.debug("Sheets client configured: %s", self.service_account_email)
 
     async def read_values(self, spreadsheet_id: str, a1_range: str) -> list[list[CellValue]]:
         self._ensure_configured()
 
         delay = self.config.retry_base_delay
         for attempt in range(self.config.max_attempts):
-            self._logger.info(
+            self._logger.debug(
                 "Sheets read: %s!%s (attempt %s/%s)",
                 spreadsheet_id, a1_range, attempt + 1, self.config.max_attempts,
             )
@@ -99,7 +99,7 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
                 raise
             else:
                 values: list[list[CellValue]] = response.get("values") or []
-                self._logger.info(
+                self._logger.debug(
                     "Sheets read ok: %s!%s -> %s rows", spreadsheet_id, a1_range, len(values)
                 )
                 return values
@@ -113,7 +113,7 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
 
     async def export_xlsx(self, spreadsheet_id: str) -> bytes:
         self._ensure_configured()
-        self._logger.info("Sheets export xlsx: %s", spreadsheet_id)
+        self._logger.debug("Sheets export xlsx: %s", spreadsheet_id)
         try:
             if self._files is None:
                 raise RuntimeError("Sheets files resource not initialised")

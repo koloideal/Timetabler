@@ -1,3 +1,4 @@
+import logging
 
 from timetabler.application.ports.repositories import (
     UserDeliveryStateRepository,
@@ -14,6 +15,7 @@ class UserService:
     ) -> None:
         self.users_dao = users_dao
         self.delivery_states = delivery_states
+        self._events = logging.getLogger("events")
 
     async def get_or_create(self, user_id: int, username: str | None) -> tuple[User, bool]:
         user = await self.users_dao.get_by_id(user_id)
@@ -30,6 +32,7 @@ class UserService:
         user = await self.users_dao.create(user_id, username)
         if user is None:
             raise RuntimeError(f"create returned None for {user_id}")
+        self._events.info("👤 Новый пользователь %s (@%s)", user_id, username or "—")
         return user, True
 
     async def get_by_id(self, user_id: int) -> User | None:
@@ -142,7 +145,12 @@ class UserService:
         return await self.users_dao.set_self_teacher(user_id, teacher)
 
     async def set_banned(self, user_id: int, is_banned: bool) -> User | None:
-        return await self.users_dao.set_banned(user_id, is_banned)
+        user = await self.users_dao.set_banned(user_id, is_banned)
+        if user is not None:
+            marker = "🔴" if is_banned else "🟢"
+            state = "заблокирован" if is_banned else "разблокирован"
+            self._events.info("%s Пользователь %s %s", marker, user_id, state)
+        return user
 
     async def set_xlsx_recipient(
         self, user_id: int, enabled: bool
@@ -150,7 +158,10 @@ class UserService:
         return await self.users_dao.set_xlsx_recipient(user_id, enabled)
 
     async def delete_user(self, user_id: int) -> bool:
-        return await self.users_dao.delete(user_id)
+        deleted = await self.users_dao.delete(user_id)
+        if deleted:
+            self._events.info("🗑 Пользователь %s удалён", user_id)
+        return deleted
 
     async def xlsx_recipients(self) -> list[User]:
         return await self.users_dao.get_xlsx_recipients()

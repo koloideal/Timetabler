@@ -1,5 +1,4 @@
 import asyncio
-import os
 from logging import getLogger
 
 from dishka.integrations.aiogram import setup_dishka
@@ -14,9 +13,9 @@ from timetabler.presentation.registry import build_dispatcher
 
 
 async def run_application() -> None:
-    os.makedirs('logs', exist_ok=True)
     setup_logging('secret_data/logger-config.json')
     logger = getLogger('main')
+    events = getLogger('events')
     config = load_config('secret_data/config.toml')
     bot = build_bot(config)
     container = build_container(config, bot)
@@ -25,7 +24,7 @@ async def run_application() -> None:
     await run_startup(container, bot, logger)
     poller = SheetsPoller(container)
     poll_task = asyncio.create_task(poller.run())
-    logger.critical('Starting Timetabler...')
+    events.info('🚀 Timetabler запускается')
     try:
         await dp.start_polling(bot)
     finally:
@@ -33,3 +32,4 @@ async def run_application() -> None:
         await asyncio.gather(poll_task, return_exceptions=True)
         await container.close()
         await bot.session.close()
+        events.info('🛑 Timetabler остановлен')

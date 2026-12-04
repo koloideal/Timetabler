@@ -194,11 +194,12 @@ async def on_groups_save(
         return
 
     if not was_active:
+        logger = logging.getLogger(__name__)
         groups_text = ", ".join(str(g) for g in group_ids)
         try:
             await bot.send_message(chat.chat_id, f"✅ Расписание подключено: {groups_text}")
         except TelegramAPIError:
-            logging.getLogger(__name__).warning(
+            logger.warning(
                 "Cannot notify chat %s about setup", chat.chat_id
             )
         await deliver_group_chat.execute(

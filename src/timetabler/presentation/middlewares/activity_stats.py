@@ -12,6 +12,9 @@ from timetabler.infrastructure.database.dao import UsersDAO
 
 
 class ActivityStatsMiddleware(BaseMiddleware):
+    def __init__(self) -> None:
+        self._logger = logging.getLogger(__name__)
+
     async def __call__(
         self,
         handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
@@ -22,7 +25,7 @@ class ActivityStatsMiddleware(BaseMiddleware):
         try:
             await self._count(event, data)
         except (SQLAlchemyError, OSError):
-            logging.getLogger(__name__).exception("Activity stats write failed")
+            self._logger.exception("Activity stats write failed")
         return result
 
     async def _count(self, event: TelegramObject, data: dict[str, Any]) -> None:

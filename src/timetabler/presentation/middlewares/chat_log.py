@@ -29,6 +29,9 @@ class _MessageFields(TypedDict):
 
 
 class ChatLogMiddleware(BaseMiddleware):
+    def __init__(self) -> None:
+        self._logger = logging.getLogger(__name__)
+
     async def __call__(
         self,
         handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
@@ -39,9 +42,9 @@ class ChatLogMiddleware(BaseMiddleware):
             try:
                 await self._log(event, data)
             except (SQLAlchemyError, OSError):
-                logging.getLogger(__name__).exception("Chat message log failed")
+                self._logger.exception("Chat message log failed")
             except Exception:
-                logging.getLogger(__name__).exception("Chat message log crashed")
+                self._logger.exception("Chat message log crashed")
         return await handler(event, data)
 
     async def _log(self, message: Message, data: dict[str, Any]) -> None:

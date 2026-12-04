@@ -1,21 +1,12 @@
-import atexit
+import json
 import logging.config
-import pathlib
-from logging import Handler
-from logging.handlers import QueueHandler, QueueListener
-
-import orjson
+from pathlib import Path
 
 
 def setup_logging(path_to_config: str) -> None:
-    config_file = pathlib.Path(path_to_config)
-    with open(config_file, "rb") as f_in:
-        config = orjson.loads(f_in.read())
-
+    config = json.loads(Path(path_to_config).read_bytes())
+    for handler in config.get("handlers", {}).values():
+        filename = handler.get("filename")
+        if filename:
+            Path(filename).parent.mkdir(parents=True, exist_ok=True)
     logging.config.dictConfig(config)
-    queue_handler: Handler | None = logging.getHandlerByName("queue_handler")
-    if isinstance(queue_handler, QueueHandler) and isinstance(
-        queue_handler.listener, QueueListener
-    ):
-        queue_handler.listener.start()
-        atexit.register(queue_handler.listener.stop)

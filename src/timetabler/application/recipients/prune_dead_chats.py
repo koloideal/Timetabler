@@ -8,7 +8,7 @@ class PruneDeadChats:
     def __init__(self, group_chats: GroupChatService, inspector: ChatInspector) -> None:
         self.group_chats = group_chats
         self.inspector = inspector
-        self._logger = logging.getLogger(__name__)
+        self._events = logging.getLogger("events")
 
     async def execute(self) -> int:
         pruned = 0
@@ -22,7 +22,7 @@ class PruneDeadChats:
                 continue
             await self.group_chats.remove(chat.chat_id)
             pruned += 1
-            self._logger.info(
+            self._events.info(
                 "Pruned %s chat %s (%s)", reason, chat.chat_id, chat.title
             )
         return pruned

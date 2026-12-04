@@ -16,7 +16,7 @@ just migrate-diffs # одноразовая data-migration структурны�
 - В `src/` не держим комментарии и docstrings: архитектурные инварианты фиксируются здесь, а поведение — в тестах.
 - Module-level переменные в `src/` не используем; допустимы только type aliases. Константы живут в enum/config/local scope, `@staticmethod` избегаем в пользу чистых module-level functions или instance methods.
 - В `src/` imports только module-level. Circular imports устраняются выносом shared leaf modules (например dialog states), а не локальными imports; это контролируется `tests/architecture_test.py`.
-- Конфиг: `secret_data/config.toml` (gitignored). Логи: `secret_data/logger-config.json` (tracked, dictConfig, уровень WARNING).
+- Конфиг: `secret_data/config.toml` (gitignored). Логи: `secret_data/logger-config.json` (tracked, dictConfig): root WARNING, отдельный `events` INFO без duplicate propagation; file rotation 5MB×5.
 
 ## Архитектура
 
@@ -29,6 +29,13 @@ just migrate-diffs # одноразовая data-migration структурны�
 - `infrastructure/` — `sheets/` (Google API через `asyncio.to_thread`), `parsing/grid_parser.py`, `database/` (async SQLAlchemy + DAO), `config/`, `ioc.py` (Dishka: декларативные `provide`/`provide_all`, `WithParents` для binding concrete adapters/DAO ко всем реализованным ports; APP-scope бот/клиенты/конфиг, REQUEST-scope сессия/DAO/сервисы)
 - `bootstrap/` — единственный composition root запуска: container/application lifecycle/startup/shutdown; его может импортировать только `__main__.py`
 - `presentation/` — `registry.py` (composition Dispatcher), `user_dialogs/` (aiogram-dialog окна; state groups в leaf `states.py`), `admin_dialogs/`, handlers, `messages/` (rich-блоки), `telegram/` adapters, `middlewares/`
+
+## Логирование
+
+- `events` — только значимые операционные события низкой/средней частоты: старт/стоп, ревизии, публикации, mass broadcast, регистрация/бан/удаление юзеров, подключение каналов/чатов, смена sheet binding, self-healing prune. Эти записи должны быть однострочными, с ключевыми id/счётчиками/латентностью, без payload сообщений и секретов.
+- `logging.getLogger(__name__)` — диагностика модуля: `warning` для ожидаемых внешних сбоев/ретраев/flood-control, `exception` для unexpected failure на границе, `debug` для routine successful external calls и подробностей парсинга. Не использовать `info` в module loggers для регулярных циклов — он либо скрыт, либо превращается в шум.
+- В классах логгеры создаются в `__init__` (`self._logger`, `self._events`); в function closures — один раз при создании/в начале функции, не inline `logging.getLogger` в каждом месте. `print` не используется.
+- Startup/shutdown и бизнес-переходы — `events`; ошибки инфраструктуры не дублируем на каждом уровне: логирует либо adapter с контекстом, либо boundary, который решил продолжить/завершить операцию.
 
 ## Ключевые инварианты
 
