@@ -2,6 +2,7 @@ from .broadcasting import Delivery as Delivery
 from .broadcasting import DeliveryKind as DeliveryKind
 from .broadcasting import DeliveryStatus as DeliveryStatus
 from .broadcasting import FailedDelivery as FailedDelivery
+from .broadcasting import GroupChatDeliveryResult as GroupChatDeliveryResult
 from .broadcasting import PublishReport as PublishReport
 from .broadcasting import ScheduledBroadcast as ScheduledBroadcast
 from .broadcasting import SentMessage as SentMessage

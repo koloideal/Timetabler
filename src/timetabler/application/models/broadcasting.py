@@ -17,6 +17,12 @@ class DeliveryStatus(StrEnum):
     FAILED = "failed"
 
 
+class GroupChatDeliveryResult(StrEnum):
+    SENT = "sent"
+    EMPTY = "empty"
+    FAILED = "failed"
+
+
 @dataclass
 class PublishReport:
     revision: Revision

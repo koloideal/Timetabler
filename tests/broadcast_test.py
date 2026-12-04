@@ -430,7 +430,7 @@ async def _test_badrequest_failure_does_not_disable_chat():
         FakeDeliveriesDAO(), FakeNotifier(),
         RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
     )
-    result, _ = await service._deliver_group_chat(
+    result, _ = await service.group_chat_delivery.deliver(
         chat, FOR_DATE, await service.day_schedule(FOR_DATE),
         _revision(), [2124],
     )
@@ -466,7 +466,7 @@ async def _test_forbidden_disables_chat():
         FakeDeliveriesDAO(), FakeNotifier(),
         RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
     )
-    result, _ = await service._deliver_group_chat(
+    result, _ = await service.group_chat_delivery.deliver(
         chat, FOR_DATE, await service.day_schedule(FOR_DATE),
         _revision(), [2124],
     )
@@ -888,7 +888,7 @@ async def _test_deliver_xlsx():
     sender = FakeSender()
     rev = _revision(status="published", kind="new")
     service = make_service(sender=sender, revisions=[rev])
-    await service._deliver_xlsx(rev, [_user()], b"xlsx-bytes")
+    await service.xlsx_distribution.deliver(rev, [_user()], b"xlsx-bytes")
     assert len(sender.documents) == 1
     doc = sender.documents[0]
     assert doc["chat_id"] == 42
@@ -913,6 +913,6 @@ async def _test_deliver_xlsx_blocked():
     service = make_service(
         sender=sender, users=(user,), revisions=[prev, rev]
     )
-    await service._deliver_xlsx(rev, [user], b"x")
+    await service.xlsx_distribution.deliver(rev, [user], b"x")
     assert user.bot_blocked is True
     assert sender.documents == []
