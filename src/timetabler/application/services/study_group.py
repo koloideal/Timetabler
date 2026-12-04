@@ -1,4 +1,4 @@
-from timetabler.domain.schemas import StudyGroup
+from timetabler.domain.groups import StudyGroup
 from timetabler.infrastructure.database.dao import StudyGroupsDAO
 
 

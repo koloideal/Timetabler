@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from timetabler.domain.schemas import ChatMessage
+from timetabler.application.models import ChatMessage
 from timetabler.infrastructure.database.dao import ChatMessagesDAO
 
 

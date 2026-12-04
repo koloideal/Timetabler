@@ -2,13 +2,8 @@ import asyncio
 import logging
 
 from aiogram import Bot
-from aiogram.exceptions import (
-    TelegramAPIError,
-    TelegramBadRequest,
-    TelegramForbiddenError,
-    TelegramMigrateToChat,
-    TelegramRetryAfter,
-)
+from aiogram.exceptions import (TelegramAPIError, TelegramBadRequest, TelegramForbiddenError,
+                                TelegramMigrateToChat, TelegramRetryAfter)
 
 from timetabler.application.ports import MassSender
 from timetabler.application.ports.mass_sender import COPY_BLOCKED, COPY_FAILED, COPY_OK

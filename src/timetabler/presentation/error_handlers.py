@@ -2,12 +2,7 @@ from aiogram import Router
 from aiogram.filters import ExceptionTypeFilter
 from aiogram.types import ErrorEvent
 from aiogram_dialog import DialogManager, StartMode
-from aiogram_dialog.api.exceptions import (
-    NoContextError,
-    OutdatedIntent,
-    UnknownIntent,
-    UnknownState,
-)
+from aiogram_dialog.api.exceptions import NoContextError, OutdatedIntent, UnknownIntent, UnknownState
 from dishka import FromDishka
 
 from timetabler.application.services.user import UserService

@@ -4,7 +4,7 @@ from datetime import date, datetime, time
 
 from timetabler.application.exceptions import TimetableParseError
 from timetabler.application.ports.schedule_parser import CellValue
-from timetabler.domain.schemas import ParsedTimetable, TimetableEntry
+from timetabler.domain.schedule import ParsedTimetable, TimetableEntry
 from timetabler.infrastructure.config.app import AppConfig
 
 

@@ -1,4 +1,5 @@
-from datetime import date, datetime
+from datetime import datetime
+from typing import Any
 
 from sqlalchemy import delete, desc, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -6,7 +7,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.engine.row import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import Delivery, FailedDelivery
+from timetabler.application.models import Delivery, FailedDelivery
 from timetabler.infrastructure.database.models import Delivery as OrmDelivery
 from timetabler.infrastructure.database.models import TimetableRevision as OrmRevision
 
@@ -127,7 +128,7 @@ class DeliveriesDAO:
 
     @staticmethod
     def _map_failed(
-        row: Row[int, str, int, str | None, datetime | None, date]
+        row: Row[Any]
     ) -> FailedDelivery:
         return FailedDelivery(
             id=row.id,

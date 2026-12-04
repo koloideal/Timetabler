@@ -1,23 +1,37 @@
 from dataclasses import dataclass
 from datetime import date
 from typing import Iterable
+from zoneinfo import ZoneInfo
 
-from aiogram.types import (
-    InlineKeyboardMarkup,
-    InputRichBlockUnion,
-    RichTextItalic,
-    RichTextUnion,
-)
+from aiogram.types import InlineKeyboardMarkup, InputRichBlockUnion, RichTextItalic, RichTextUnion
 
-from timetabler.domain.schemas import DaySchedule
+from timetabler.domain.schedule import DaySchedule
 from timetabler.infrastructure.config.app import AppConfig
-from timetabler.presentation.messages.timetable_text import (
-    build_broadcast_blocks,
-    build_channel_blocks,
-    format_group_schedule,
-    format_group_schedule_body,
-    subgroup_markup,
-)
+from timetabler.presentation.messages.timetable_text import (build_broadcast_blocks, build_channel_blocks,
+                                                             format_group_schedule,
+                                                             format_group_schedule_body, note_blocks,
+                                                             subgroup_markup)
+
+
+def group_display_name(day: DaySchedule, group_id: int) -> str:
+    alias = day.group_aliases.get(group_id)
+    return f"{group_id} — {alias}" if alias else str(group_id)
+
+
+def schedule_notice(day: DaySchedule, config: AppConfig) -> str | None:
+    if day.hidden:
+        return config.revisions.hidden_note
+    if day.updated_at is None:
+        return None
+    moment = day.updated_at.astimezone(ZoneInfo(config.revisions.update_timezone))
+    return f"Обновлено {moment.strftime('%d.%m в %H:%M')}"
+
+
+def with_schedule_notice(
+    blocks: list[InputRichBlockUnion], day: DaySchedule, config: AppConfig
+) -> list[InputRichBlockUnion]:
+    notice = schedule_notice(day, config)
+    return blocks + note_blocks(notice) if notice else blocks
 
 
 @dataclass
@@ -35,7 +49,7 @@ def _part(
     is_compact: bool = False,
 ) -> list[InputRichBlockUnion]:
     return format_group_schedule(
-        day.labels[group_id],
+        group_display_name(day, group_id),
         day.audiences.get(group_id),
         day.by_group[group_id],
         config,
@@ -47,16 +61,15 @@ def _part(
 def group_messages(
     day: DaySchedule,
     for_date: date,
-    groups: Iterable[str],
+    groups: Iterable[int],
     config: AppConfig,
     mode: str = "a",
     is_compact: bool = False,
 ) -> list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]]:
     messages = []
-    for g in groups:
-        if not g.isdigit() or int(g) not in day.by_group:
+    for group_id in groups:
+        if group_id not in day.by_group:
             continue
-        group_id = int(g)
         markup = subgroup_markup(group_id, for_date, mode) if group_id in day.split else None
         messages.append((
             build_broadcast_blocks(
@@ -120,7 +133,7 @@ def channel_blocks(
 ) -> list[InputRichBlockUnion]:
     parts = []
     for gid, group_entries in sorted(day.by_group.items()):
-        label = day.labels[gid]
+        label = group_display_name(day, gid)
         num, sep, alias = label.partition(" — ")
         summary: RichTextUnion = (
             [f"{num}{sep}", RichTextItalic(text=alias)]

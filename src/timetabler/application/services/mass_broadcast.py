@@ -11,9 +11,7 @@ from timetabler.application.ports import CreatorNotifier, MassSender
 from timetabler.application.ports.mass_sender import COPY_BLOCKED, COPY_OK
 from timetabler.application.services.audience import Audience
 from timetabler.infrastructure.config.app import MassBroadcastConfig
-from timetabler.infrastructure.database.dao.scheduled_broadcasts_dao import (
-    ScheduledBroadcastsDAO,
-)
+from timetabler.infrastructure.database.dao.scheduled_broadcasts_dao import ScheduledBroadcastsDAO
 
 
 @dataclass

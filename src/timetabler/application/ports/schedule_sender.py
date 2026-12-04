@@ -2,7 +2,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
-from timetabler.domain.schemas import DaySchedule, DiffLine
+from timetabler.domain.revisions import DiffLine
+from timetabler.domain.schedule import DaySchedule
 
 
 @dataclass

@@ -4,19 +4,13 @@ from aiogram import Bot
 from dishka import Provider, Scope, provide
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from timetabler.application.ports import (
-    CreatorNotifier,
-    MassSender,
-    ScheduleParser,
-    ScheduleSender,
-)
+from timetabler.application.ports import CreatorNotifier, MassSender, ScheduleParser, ScheduleSender
 from timetabler.application.services.audience import AudienceService
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.chat_log import ChatLogService
 from timetabler.application.services.detection import DetectionService
 from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.lesson_timing import LessonTimingResolver
 from timetabler.application.services.manageable_chats import ManageableChatsService
 from timetabler.application.services.mass_broadcast import MassBroadcastService
 from timetabler.application.services.revision import RevisionService
@@ -25,39 +19,18 @@ from timetabler.application.services.sheets import SheetsService
 from timetabler.application.services.stats import StatsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
-from timetabler.infrastructure.config.app import (
-    AppConfig,
-    LessonTimingConfig,
-    MassBroadcastConfig,
-    PollerConfig,
-    RevisionsConfig,
-    SheetsClientConfig,
-    SheetsSettingsConfig,
-)
+from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver
+from timetabler.infrastructure.config.app import (AppConfig, MassBroadcastConfig, PollerConfig,
+                                                  RevisionsConfig, SheetsClientConfig, SheetsSettingsConfig)
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.config import new_session_maker
-from timetabler.infrastructure.database.dao import (
-    ChannelsDAO,
-    ChatMessagesDAO,
-    DeliveriesDAO,
-    FeedbackLinksDAO,
-    GroupChatsDAO,
-    KnownTeachersDAO,
-    RevisionsDAO,
-    ScheduledBroadcastsDAO,
-    SentMessagesDAO,
-    SettingsDAO,
-    SheetSourcesDAO,
-    StudyGroupsDAO,
-    UsersDAO,
-)
+from timetabler.infrastructure.database.dao import (ChannelsDAO, ChatMessagesDAO, DeliveriesDAO,
+                                                    FeedbackLinksDAO, GroupChatsDAO, KnownTeachersDAO,
+                                                    RevisionsDAO, ScheduledBroadcastsDAO, SentMessagesDAO,
+                                                    SettingsDAO, SheetSourcesDAO, StudyGroupsDAO, UsersDAO)
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 from timetabler.infrastructure.sheets import GoogleSheetsClient
-from timetabler.presentation.telegram import (
-    TelegramMassSender,
-    TelegramNotifier,
-    TelegramScheduleSender,
-)
+from timetabler.presentation.telegram import TelegramMassSender, TelegramNotifier, TelegramScheduleSender
 
 
 class DatabaseProvider(Provider):

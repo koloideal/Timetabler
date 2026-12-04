@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from timetabler.domain.timing import LessonTimingConfig
+
 
 @dataclass(frozen=True)
 class GridParserConfig:
@@ -77,44 +79,6 @@ class SheetsSettingsConfig:
     @property
     def interval_keys(self) -> frozenset[str]:
         return frozenset({self.poll_interval_key, self.lookahead_poll_key})
-
-
-@dataclass(frozen=True)
-class LessonSlotConfig:
-    start: str
-    end: str
-    half_b_start: str | None = None
-
-
-_WEEKDAY_SLOTS: tuple[LessonSlotConfig, ...] = (
-    LessonSlotConfig("09:00", "10:35", "09:50"),
-    LessonSlotConfig("10:45", "12:20", "11:35"),
-    LessonSlotConfig("13:20", "14:55", "14:10"),
-    LessonSlotConfig("15:05", "16:40", "15:55"),
-    LessonSlotConfig("16:50", "18:25", "17:40"),
-    LessonSlotConfig("18:35", "20:10", "19:25"),
-)
-_SATURDAY_SLOTS: tuple[LessonSlotConfig, ...] = (
-    LessonSlotConfig("09:00", "10:25"),
-    LessonSlotConfig("10:35", "12:00"),
-    LessonSlotConfig("12:10", "13:35"),
-)
-
-
-@dataclass(frozen=True)
-class LessonTimingConfig:
-    pe_markers: tuple[str, ...] = ("физическая культура", "физическая культура и здоровье")
-    kur_markers: tuple[str, ...] = ("кураторск", "кур. час", "кур час")
-    half_len: tuple[int | None, ...] = (2700, 2700, 2700, 2700, 2700, None, None)
-    weekday_slots: tuple[tuple[LessonSlotConfig, ...], ...] = (
-        _WEEKDAY_SLOTS,
-        _WEEKDAY_SLOTS,
-        _WEEKDAY_SLOTS,
-        _WEEKDAY_SLOTS,
-        _WEEKDAY_SLOTS,
-        _SATURDAY_SLOTS,
-        (),
-    )
 
 
 @dataclass(frozen=True)

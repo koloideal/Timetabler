@@ -1,13 +1,8 @@
 from datetime import date
 from typing import Any
 
-from timetabler.domain.browse import (
-    day_audiences,
-    day_teachers,
-    lessons_for_audience,
-    lessons_for_teacher,
-)
-from timetabler.domain.schemas import DaySchedule, ResolvedLesson
+from timetabler.domain.browse import day_audiences, day_teachers, lessons_for_audience, lessons_for_teacher
+from timetabler.domain.schedule import DaySchedule, ResolvedLesson
 
 D = date(2026, 11, 17)
 
@@ -28,7 +23,7 @@ def _day(lessons, audiences=None) -> DaySchedule:
     for l in lessons:
         by_group.setdefault(l.group_id, []).append(l)
     return DaySchedule(
-        by_group=by_group, audiences=audiences or {}, labels={}, split=set()
+        by_group=by_group, audiences=audiences or {}, group_aliases={}, split=set()
     )
 
 

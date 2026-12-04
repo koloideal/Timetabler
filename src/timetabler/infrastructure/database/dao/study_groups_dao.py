@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import StudyGroup
+from timetabler.domain.groups import StudyGroup
 from timetabler.infrastructure.database.models import StudyGroup as OrmStudyGroup
 
 

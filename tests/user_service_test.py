@@ -3,7 +3,7 @@ import asyncio
 from datetime import datetime, timezone
 
 from timetabler.application.services.user import UserService
-from timetabler.domain.schemas import User
+from timetabler.domain.users import User
 
 
 class _FakeDAO:
@@ -31,28 +31,28 @@ def _user(groups, main):
 
 def test_switching_main_group_drops_previous_from_subscriptions():
     async def run():
-        user = _user(["2123", "2124"], 2123)
+        user = _user([2123, 2124], 2123)
         service = UserService(_FakeDAO(user))
         await service.set_main_group(1, 2124)
-        assert sorted(user.groups) == ["2124"]
+        assert sorted(user.groups) == [2124]
         assert user.main_group == 2124
     asyncio.run(run())
 
 
 def test_clearing_main_group_drops_it_from_subscriptions():
     async def run():
-        user = _user(["2123", "2124"], 2123)
+        user = _user([2123, 2124], 2123)
         service = UserService(_FakeDAO(user))
         await service.set_main_group(1, None)
-        assert sorted(user.groups) == ["2124"]
+        assert sorted(user.groups) == [2124]
         assert user.main_group is None
     asyncio.run(run())
 
 
 def test_same_main_group_keeps_subscriptions():
     async def run():
-        user = _user(["2123", "2124"], 2123)
+        user = _user([2123, 2124], 2123)
         service = UserService(_FakeDAO(user))
         await service.set_main_group(1, 2123)
-        assert sorted(user.groups) == ["2123", "2124"]
+        assert sorted(user.groups) == [2123, 2124]
     asyncio.run(run())

@@ -1,12 +1,8 @@
 from dataclasses import dataclass, field
 
-from timetabler.domain.groups import course_of, specialty_code, specialty_labels
-from timetabler.domain.schemas import StudyGroup, User
-from timetabler.infrastructure.database.dao import (
-    GroupChatsDAO,
-    StudyGroupsDAO,
-    UsersDAO,
-)
+from timetabler.domain.groups import StudyGroup, course_of, specialty_code, specialty_labels
+from timetabler.domain.users import User
+from timetabler.infrastructure.database.dao import GroupChatsDAO, StudyGroupsDAO, UsersDAO
 
 MODE_ALL = "all"
 MODE_COURSES = "courses"
@@ -86,8 +82,7 @@ class AudienceService:
         if targets is None:
             audience.user_ids = [u.user_id for u in users]
         else:
-            wanted = {str(g) for g in targets}
-            audience.user_ids = [u.user_id for u in users if wanted & set(u.groups)]
+            audience.user_ids = [u.user_id for u in users if targets & set(u.groups)]
         if spec.include_chats:
             chats = await self.group_chats_dao.get_active()
             audience.chat_ids = [

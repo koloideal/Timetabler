@@ -2,16 +2,13 @@ import asyncio
 from datetime import date, datetime, timezone
 from typing import Any
 
+from timetabler.application.models import Delivery, SentMessage
 from timetabler.application.ports import ChatDelivery
 from timetabler.application.services.broadcast import BroadcastService
-from timetabler.domain.schemas import (
-    Delivery,
-    GroupChat,
-    ResolvedLesson,
-    Revision,
-    SentMessage,
-    User,
-)
+from timetabler.domain.recipients import GroupChat
+from timetabler.domain.revisions import Revision
+from timetabler.domain.schedule import ResolvedLesson
+from timetabler.domain.users import SubgroupMode, User
 from timetabler.infrastructure.config.app import RevisionsConfig
 
 FOR_DATE = date(2026, 11, 5)
@@ -60,7 +57,7 @@ def _revision(**kw) -> Revision:
     return Revision(**base)
 
 
-def _user(groups=("2124",), **kw) -> User:
+def _user(groups=(2124,), **kw) -> User:
     base: dict[str, Any] = dict(
         user_id=42,
         username="u",
@@ -400,7 +397,7 @@ def test_publish_skips_unsubscribed_and_banned():
 async def _test_publish_skips_unsubscribed_and_banned():
     sender = FakeSender()
     service = make_service(
-        users=(_user(groups=("9999",)), _user(is_banned=True, user_id=7)),
+        users=(_user(groups=(9999,)), _user(is_banned=True, user_id=7)),
         sender=sender,
     )
     await service._publish(_revision())
@@ -551,7 +548,7 @@ async def _test_dm_deletes_old_right_after_each_new_group():
     await sent.add(0, FOR_DATE, 42, 12, "dm", ["3124"])
     sender = _OrderSender()
     service = make_service(
-        users=(_user(groups=("2124", "3124")),),
+        users=(_user(groups=(2124, 3124)),),
         entries=(_lesson(2124), _lesson(3124)),
         sender=sender, sent=sent,
     )
@@ -570,7 +567,7 @@ async def _test_only_changed_group_is_sent_to_multi_group_user():
     await sent.add(0, FOR_DATE, 42, 11, "dm", ["2124"])
     sender = _OrderSender()
     service = make_service(
-        users=(_user(groups=("2124", "3124")),),
+        users=(_user(groups=(2124, 3124)),),
         entries=(_lesson(2124), _lesson(3124)),
         sender=sender, sent=sent,
     )
@@ -626,7 +623,7 @@ async def _test_hidden_day_visible_only_to_creator():
     assert (await service.day_schedule(FOR_DATE, 42)).by_group == {}
     day = await service.day_schedule(FOR_DATE, CREATOR_ID)
     assert set(day.by_group) == {2124}
-    assert day.updated_label == RevisionsConfig().hidden_note
+    assert day.hidden
 
 
 def test_withdraw_skips_day_republished_in_same_cycle():
@@ -661,7 +658,7 @@ def test_dm_forbidden_marks_user_bot_blocked():
 
 async def _test_dm_forbidden_marks_user_bot_blocked():
     user = User(user_id=42, username=None, is_banned=False, notifications_enabled=True,
-                groups=["2124"], created_at=datetime.now(timezone.utc))
+                groups=[2124], created_at=datetime.now(timezone.utc))
     users = FakeUsersDAO([user])
     deliveries = FakeDeliveriesDAO()
     service = BroadcastService(
@@ -684,7 +681,7 @@ def test_bot_blocked_user_not_in_recipients():
 
 async def _test_bot_blocked_user_not_in_recipients():
     user = User(user_id=42, username=None, is_banned=False, notifications_enabled=True,
-                groups=["2124"], created_at=datetime.now(timezone.utc), bot_blocked=True)
+                groups=[2124], created_at=datetime.now(timezone.utc), bot_blocked=True)
     sender = FakeSender()
     deliveries = FakeDeliveriesDAO()
     service = BroadcastService(
@@ -842,14 +839,14 @@ def test_edit_passes_diff_lines_for_user_group():
 
 
 async def _test_diff_lines():
-    from timetabler.domain.schemas import DiffLine
+    from timetabler.domain.revisions import LessonDiffFacts, LessonDiffLine
     user = _user()
     sender = FakeSender()
     service = make_service(sender=sender, users=(user,))
-    diff = {2124: [DiffLine(pos="2-я пара", old="Математика", new="Физика")]}
+    diff = {2124: [LessonDiffLine(2, None, LessonDiffFacts("Математика", None, None, None), LessonDiffFacts("Физика", None, None, None))]}
     await service._publish(_revision(kind="edit", diff=diff))
     assert sender.group_calls[0]["diff_lines"] == [
-        DiffLine(pos="2-я пара", old="Математика", new="Физика")
+        LessonDiffLine(2, None, LessonDiffFacts("Математика", None, None, None), LessonDiffFacts("Физика", None, None, None))
     ]
 
 
@@ -871,8 +868,8 @@ def test_per_group_subgroup_mode_used():
 
 async def _test_per_group_mode():
     user = _user(
-        groups=("2124", "2125"),
-        subgroup_modes={"2124": "1"},
+        groups=(2124, 2125),
+        subgroup_modes={2124: SubgroupMode.FIRST},
     )
     sender = FakeSender()
     entries = [_lesson(2124), _lesson(2125)]
@@ -885,7 +882,7 @@ async def _test_per_group_mode():
 def test_mode_for_defaults_to_all():
     user = _user()
     assert user.mode_for(2124) == "a"
-    user2 = _user(subgroup_modes={"2124": "2"})
+    user2 = _user(subgroup_modes={2124: SubgroupMode.SECOND})
     assert user2.mode_for(2124) == "2"
     assert user2.mode_for(9999) == "a"
 

@@ -1,22 +1,15 @@
 import html
 
-from aiogram.types import (
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    InputRichBlockDetails,
-    InputRichBlockDivider,
-    InputRichBlockParagraph,
-    InputRichBlockSectionHeading,
-    InputRichBlockTable,
-    InputRichBlockUnion,
-    RichBlockTableCell,
-    RichTextBold,
-    RichTextStrikethrough,
-    RichTextUnion,
-)
+from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup, InputRichBlockDetails,
+                           InputRichBlockDivider, InputRichBlockParagraph, InputRichBlockSectionHeading,
+                           InputRichBlockTable, InputRichBlockUnion, RichBlockTableCell, RichTextBold,
+                           RichTextStrikethrough, RichTextUnion)
 
-from timetabler.domain.schemas import DiffLine, PublishReport, Revision, User
+from timetabler.application.models import PublishReport
+from timetabler.domain.revisions import DiffLine, Revision, RevisionKind
+from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import AppConfig
+from timetabler.presentation.messages.diff import render_diff_line
 
 _MAX_DIFF_GROUPS = 10
 _MAX_DIFF_ROWS = 40
@@ -73,14 +66,15 @@ def new_user_text(user: User) -> str:
 
 
 def _diff_row(line: DiffLine) -> list[RichBlockTableCell]:
+    pos, old_text, new_text = render_diff_line(line)
     old: RichTextUnion = (
-        "—" if line.old is None else RichTextStrikethrough(text=line.old)
+        "—" if old_text is None else RichTextStrikethrough(text=old_text)
     )
     new: RichTextUnion = (
-        "—" if line.new is None else RichTextBold(text=line.new)
+        "—" if new_text is None else RichTextBold(text=new_text)
     )
     return [
-        RichBlockTableCell(align="left", valign="middle", text=line.pos),
+        RichBlockTableCell(align="left", valign="middle", text=pos),
         RichBlockTableCell(align="left", valign="middle", text=old),
         RichBlockTableCell(align="left", valign="middle", text=new),
     ]
@@ -135,7 +129,7 @@ def _diff_blocks(revision: Revision, is_open: bool) -> list[InputRichBlockUnion]
 def revision_approval_blocks(
     revision: Revision, config: AppConfig
 ) -> list[InputRichBlockUnion]:
-    kind = "новое расписание" if revision.kind == "new" else "правка"
+    kind = "новое расписание" if revision.kind == RevisionKind.NEW else "правка"
     weekday = config.weekdays_short[revision.weekday]
     changed = ", ".join(str(g) for g in revision.changed_groups) or "—"
     blocks: list[InputRichBlockUnion] = [
@@ -154,7 +148,7 @@ def revision_report_blocks(
     report: PublishReport, config: AppConfig
 ) -> list[InputRichBlockUnion]:
     rev = report.revision
-    is_new = rev.kind == "new"
+    is_new = rev.kind == RevisionKind.NEW
     weekday = config.weekdays_short[rev.weekday]
     groups = (
         f"все {len(rev.changed_groups)}" if is_new

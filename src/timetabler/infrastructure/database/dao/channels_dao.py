@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import Channel
+from timetabler.domain.recipients import Channel
 from timetabler.infrastructure.database.models import Channel as OrmChannel
 
 

@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import GroupChat
+from timetabler.domain.recipients import GroupChat
 from timetabler.infrastructure.database.models import GroupChat as OrmGroupChat
 
 

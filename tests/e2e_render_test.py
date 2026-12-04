@@ -1,13 +1,10 @@
 from datetime import date
 from datetime import time as dtime
 
-from timetabler.application.services.lesson_timing import LessonTimingResolver
-from timetabler.domain.schemas import ParsedTimetable, TimetableEntry
+from timetabler.domain.schedule import ParsedTimetable, TimetableEntry
+from timetabler.domain.timing import LessonTimingResolver
 from timetabler.infrastructure.config.app import AppConfig
-from timetabler.presentation.messages.timetable_text import (
-    note_blocks,
-    schedule_table,
-)
+from timetabler.presentation.messages.timetable_text import note_blocks, schedule_table
 
 CFG = AppConfig()
 D = date(2026, 11, 4)
@@ -22,8 +19,7 @@ def e(pos, subject="Предмет", teacher=None, aud=None, t=None, sg=None, gi
 
 def resolved(entries):
     p = ParsedTimetable(entries=entries)
-    p.resolved = LessonTimingResolver(CFG.lesson_timing).resolve(p, D)
-    return p.resolved
+    return LessonTimingResolver(CFG.lesson_timing).resolve(p, D)
 
 
 def texts(table):

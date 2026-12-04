@@ -3,28 +3,17 @@ from time import monotonic
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
-from aiogram.types import (
-    BotCommand,
-    BotCommandScopeChat,
-    BotCommandScopeDefault,
-    InlineKeyboardMarkup,
-    InputRichBlockUnion,
-    InputRichMessage,
-    Message,
-    ReplyParameters,
-)
+from aiogram.types import (BotCommand, BotCommandScopeChat, BotCommandScopeDefault, InlineKeyboardMarkup,
+                           InputRichBlockUnion, InputRichMessage, Message, ReplyParameters)
 
+from timetabler.application.models import PublishReport
 from timetabler.application.ports import CreatorNotifier
-from timetabler.domain.schemas import PublishReport, Revision, User
+from timetabler.domain.revisions import Revision
+from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
-from timetabler.presentation.messages import (
-    error_text,
-    new_user_text,
-    revision_approval_blocks,
-    revision_approval_markup,
-    revision_report_blocks,
-)
+from timetabler.presentation.messages import (error_text, new_user_text, revision_approval_blocks,
+                                              revision_approval_markup, revision_report_blocks)
 
 _ERROR_TTL = 1800
 

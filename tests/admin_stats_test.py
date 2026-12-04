@@ -1,6 +1,7 @@
 from datetime import date, datetime, timezone
 
-from timetabler.domain.schemas import DashboardStats, Revision, UserStats
+from timetabler.application.models import DashboardStats, UserStats
+from timetabler.domain.revisions import Revision
 from timetabler.presentation.admin_dialogs.admin_panel import format_admin_stats
 
 

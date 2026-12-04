@@ -1,4 +1,4 @@
-from timetabler.domain.schemas import Channel
+from timetabler.domain.recipients import Channel
 from timetabler.infrastructure.database.dao import ChannelsDAO
 
 

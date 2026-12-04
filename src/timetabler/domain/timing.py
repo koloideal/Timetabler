@@ -1,16 +1,48 @@
 import logging
 import re
+from dataclasses import dataclass
 from datetime import date
-from typing import Literal
 
-from timetabler.domain.schemas import (
-    NowStatus,
-    ParsedTimetable,
-    ResolvedLesson,
-    TimetableEntry,
+from timetabler.domain.schedule import (LessonFlag, LessonHalf, LessonKind, NowStatus, NowStatusKind,
+                                        ParsedTimetable, ResolvedLesson, TimetableEntry)
+
+
+@dataclass(frozen=True)
+class LessonSlotConfig:
+    start: str
+    end: str
+    half_b_start: str | None = None
+
+
+_WEEKDAY_SLOTS: tuple[LessonSlotConfig, ...] = (
+    LessonSlotConfig("09:00", "10:35", "09:50"),
+    LessonSlotConfig("10:45", "12:20", "11:35"),
+    LessonSlotConfig("13:20", "14:55", "14:10"),
+    LessonSlotConfig("15:05", "16:40", "15:55"),
+    LessonSlotConfig("16:50", "18:25", "17:40"),
+    LessonSlotConfig("18:35", "20:10", "19:25"),
 )
-from timetabler.infrastructure.config.app import LessonSlotConfig, LessonTimingConfig
+_SATURDAY_SLOTS: tuple[LessonSlotConfig, ...] = (
+    LessonSlotConfig("09:00", "10:25"),
+    LessonSlotConfig("10:35", "12:00"),
+    LessonSlotConfig("12:10", "13:35"),
+)
 
+
+@dataclass(frozen=True)
+class LessonTimingConfig:
+    pe_markers: tuple[str, ...] = ("физическая культура", "физическая культура и здоровье")
+    kur_markers: tuple[str, ...] = ("кураторск", "кур. час", "кур час")
+    half_len: tuple[int | None, ...] = (2700, 2700, 2700, 2700, 2700, None, None)
+    weekday_slots: tuple[tuple[LessonSlotConfig, ...], ...] = (
+        _WEEKDAY_SLOTS,
+        _WEEKDAY_SLOTS,
+        _WEEKDAY_SLOTS,
+        _WEEKDAY_SLOTS,
+        _WEEKDAY_SLOTS,
+        _SATURDAY_SLOTS,
+        (),
+    )
 
 def parse_time(text: str) -> int | None:
     m = re.search(r"(\d{1,2})[:.](\d{2})", text)
@@ -21,20 +53,6 @@ def parse_time(text: str) -> int | None:
 
 def _slot_seconds(slot: LessonSlotConfig) -> tuple[int, int]:
     return parse_time(slot.start) or 0, parse_time(slot.end) or 0
-
-
-def format_time(seconds: int) -> str:
-    return f"{seconds // 3600:02}:{seconds % 3600 // 60:02}"
-
-
-def format_time_ceil(seconds: int) -> str:
-    return format_time(-(-seconds // 60) * 60)
-
-
-def format_range(start: int | None, end: int | None) -> str:
-    if start is None or end is None:
-        return "—"
-    return f"{format_time(start)}-{format_time_ceil(end)}"
 
 
 _Event = tuple[int, int, list[str], int | None, dict[str, str]]
@@ -63,14 +81,14 @@ def _events(lessons: list[ResolvedLesson]) -> list[_Event]:
 def now_status(lessons: list[ResolvedLesson], now_sec: int) -> NowStatus:
     events = _events(lessons)
     if not events:
-        return NowStatus(kind="empty")
+        return NowStatus(kind=NowStatusKind.EMPTY)
     last_end = max(ev[1] for ev in events)
     nxt = next((ev for ev in events if ev[0] > now_sec), None)
     current = [ev for ev in events if ev[0] <= now_sec < ev[1]]
     if current:
         slots = [ev[3] for ev in current if ev[3] is not None]
         return NowStatus(
-            kind="lesson",
+            kind=NowStatusKind.LESSON,
             current_subjects=[s for ev in current for s in ev[2]],
             current_audiences={k: v for ev in current for k, v in ev[4].items()},
             current_slot=min(slots) if slots else None,
@@ -82,9 +100,7 @@ def now_status(lessons: list[ResolvedLesson], now_sec: int) -> NowStatus:
             last_end=last_end,
         )
     if nxt:
-        kind: Literal["before", "break"] = (
-            "before" if now_sec < events[0][0] else "break"
-        )
+        kind = NowStatusKind.BEFORE if now_sec < events[0][0] else NowStatusKind.BREAK
         return NowStatus(
             kind=kind,
             next_subjects=nxt[2],
@@ -93,7 +109,7 @@ def now_status(lessons: list[ResolvedLesson], now_sec: int) -> NowStatus:
             next_start=nxt[0],
             last_end=last_end,
         )
-    return NowStatus(kind="done")
+    return NowStatus(kind=NowStatusKind.DONE)
 
 
 def first_event(
@@ -121,13 +137,13 @@ class LessonTimingResolver:
             out += self._resolve_group(group_id, for_date, entries, slots)
         return out
 
-    def _kind(self, subject: str) -> str:
+    def _kind(self, subject: str) -> LessonKind:
         low = subject.lower()
         if any(marker in low for marker in self.config.pe_markers):
-            return "pe"
+            return LessonKind.PE
         if any(marker in low for marker in self.config.kur_markers):
-            return "kur"
-        return "lesson"
+            return LessonKind.KUR
+        return LessonKind.LESSON
 
     def _half_len(self, weekday: int, slot: LessonSlotConfig) -> int:
         half_len = self.config.half_len[weekday]
@@ -164,10 +180,10 @@ class LessonTimingResolver:
         slots: tuple[LessonSlotConfig, ...],
     ) -> list[ResolvedLesson]:
         full_slots: set[int] = set()
-        taken_halves: dict[int, set[str]] = {}
+        taken_halves: dict[int, set[LessonHalf]] = {}
         half_partners: dict[int, int] = {}
         for e in entries:
-            if self._kind(e.subject) != "lesson":
+            if self._kind(e.subject) != LessonKind.LESSON:
                 nominal = (e.position - 1) if e.position else -1
                 half_partners[nominal] = half_partners.get(nominal, 0) + 1
         lessons: list[ResolvedLesson] = []
@@ -219,7 +235,7 @@ class LessonTimingResolver:
                     group_id, subgroup, slot, len(group),
                 )
                 for l in group:
-                    l.flags = l.flags | {"conflict"}
+                    l.flags = l.flags | {LessonFlag.CONFLICT}
         for i, l in enumerate(lessons, 1):
             l.ordinal = i
         return lessons
@@ -232,20 +248,20 @@ class LessonTimingResolver:
         entry: TimetableEntry,
         slots: tuple[LessonSlotConfig, ...],
         full_slots: set[int],
-        taken_halves: dict[int, set[str]],
+        taken_halves: dict[int, set[LessonHalf]],
     ) -> ResolvedLesson:
         if entry.starts_at is None:
             raise RuntimeError("_explicit called with untimed entry")
         weekday = for_date.weekday()
         t = entry.starts_at.hour * 3600 + entry.starts_at.minute * 60 + entry.starts_at.second
         kind = self._kind(entry.subject)
-        is_half = kind != "lesson"
+        is_half = kind != LessonKind.LESSON
         for i, slot in enumerate(slots):
             slot_start, slot_end = _slot_seconds(slot)
             half_b = parse_time(slot.half_b_start) if slot.half_b_start else None
             if t == slot_start or (half_b is not None and t == half_b):
                 if is_half:
-                    half = "a" if t == slot_start else "b"
+                    half = LessonHalf.A if t == slot_start else LessonHalf.B
                     taken_halves.setdefault(i, set()).add(half)
                     return self._lesson(
                         group_id, for_date, subgroup, entry, kind,
@@ -255,7 +271,7 @@ class LessonTimingResolver:
                 full_slots.add(i)
                 return self._lesson(
                     group_id, for_date, subgroup, entry, kind,
-                    i + 1, "full", slot_start, slot_end, frozenset(),
+                    i + 1, LessonHalf.FULL, slot_start, slot_end, frozenset(),
                 )
         nominal = slots[entry.position - 1] if entry.position and entry.position <= len(slots) else (slots[-1] if slots else None)
         dur = self._half_len(weekday, nominal) if is_half and nominal else (
@@ -263,7 +279,8 @@ class LessonTimingResolver:
         )
         return self._lesson(
             group_id, for_date, subgroup, entry, kind,
-            None, "a" if is_half else "full", t, t + dur, frozenset({"off_grid"}),
+            None, LessonHalf.A if is_half else LessonHalf.FULL, t, t + dur,
+            frozenset({LessonFlag.OFF_GRID}),
         )
 
     def _untimed(
@@ -274,7 +291,7 @@ class LessonTimingResolver:
         entry: TimetableEntry,
         slots: tuple[LessonSlotConfig, ...],
         full_slots: set[int],
-        taken_halves: dict[int, set[str]],
+        taken_halves: dict[int, set[LessonHalf]],
         half_partners: dict[int, int],
         chain_start: int | None = None,
     ) -> ResolvedLesson:
@@ -283,8 +300,8 @@ class LessonTimingResolver:
         if chain_start is not None:
             s = max(s, chain_start)
         kind = self._kind(entry.subject)
-        is_half = kind != "lesson" and half_partners.get(nominal, 0) >= 2
-        flags: set[str] = set()
+        is_half = kind != LessonKind.LESSON and half_partners.get(nominal, 0) >= 2
+        flags: set[LessonFlag] = set()
         if is_half:
             while s < len(slots) and (
                 s in full_slots or len(taken_halves.get(s, ())) >= 2
@@ -294,22 +311,22 @@ class LessonTimingResolver:
             while s < len(slots) and (s in full_slots or taken_halves.get(s)):
                 s += 1
         if s >= len(slots) or nominal < 0:
-            flags.add("no_slot")
+            flags.add(LessonFlag.NO_SLOT)
             return self._lesson(
                 group_id, for_date, subgroup, entry, kind,
-                None, "a" if is_half else "full", None, None, frozenset(flags),
+                None, LessonHalf.A if is_half else LessonHalf.FULL, None, None, frozenset(flags),
             )
         if s != nominal:
-            flags.add("shifted")
+            flags.add(LessonFlag.SHIFTED)
         start, end = _slot_seconds(slots[s])
         weekday = for_date.weekday()
         if is_half:
             slot = slots[s]
-            half = "a" if "a" not in taken_halves.get(s, ()) else "b"
+            half = LessonHalf.A if LessonHalf.A not in taken_halves.get(s, ()) else LessonHalf.B
             taken_halves.setdefault(s, set()).add(half)
             half_b = parse_time(slot.half_b_start) if slot.half_b_start else None
             h_start = (
-                start if half == "a"
+                start if half == LessonHalf.A
                 else half_b or (start + self._half_len(weekday, slot))
             )
             return self._lesson(
@@ -321,7 +338,7 @@ class LessonTimingResolver:
         full_slots.add(s)
         return self._lesson(
             group_id, for_date, subgroup, entry, kind,
-            s + 1, "full", start, end, frozenset(flags),
+            s + 1, LessonHalf.FULL, start, end, frozenset(flags),
         )
 
     @staticmethod
@@ -330,12 +347,12 @@ class LessonTimingResolver:
         for_date: date,
         subgroup: int | None,
         entry: TimetableEntry,
-        kind: str,
+        kind: LessonKind,
         slot: int | None,
-        half: str,
+        half: LessonHalf,
         start: int | None,
         end: int | None,
-        flags: frozenset[str],
+        flags: frozenset[LessonFlag],
     ) -> ResolvedLesson:
         return ResolvedLesson(
             group_id=group_id,

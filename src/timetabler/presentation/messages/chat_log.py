@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 
-from timetabler.domain.schemas import ChatMessage
+from timetabler.application.models import ChatMessage
 
 _EMBED_MAX_FILE_BYTES = 5 * 1024 * 1024
 _EMBED_MAX_TOTAL_BYTES = 20 * 1024 * 1024

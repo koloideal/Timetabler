@@ -1,11 +1,7 @@
 from datetime import date, datetime
 
-from timetabler.domain.schemas import (
-    DiffLine,
-    ParsedTimetable,
-    ResolvedLesson,
-    Revision,
-)
+from timetabler.domain.revisions import DiffLine, Revision, RevisionKind, RevisionStatus
+from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
 from timetabler.infrastructure.database.dao import RevisionsDAO, StudyGroupsDAO
 
 
@@ -31,7 +27,7 @@ class RevisionService:
         return await self.revisions_dao.get_hidden_dates(since)
 
     async def hide_day(self, for_date: date) -> list[Revision]:
-        for status in ("settling", "pending_approval"):
+        for status in (RevisionStatus.SETTLING, RevisionStatus.PENDING_APPROVAL):
             for revision in await self.revisions_dao.get_by_status(status):
                 if revision.for_date == for_date:
                     await self.revisions_dao.remove(revision.id)
@@ -40,7 +36,7 @@ class RevisionService:
     async def get_settling(self, for_date: date) -> Revision | None:
         return await self.revisions_dao.get_settling(for_date)
 
-    async def get_by_status(self, status: str) -> list[Revision]:
+    async def get_by_status(self, status: RevisionStatus) -> list[Revision]:
         return await self.revisions_dao.get_by_status(status)
 
     async def get_entries(self, revision_id: int) -> list[ResolvedLesson]:
@@ -56,13 +52,13 @@ class RevisionService:
         header: str | None,
         content_hash: str,
         group_hashes: dict[int, str],
-        kind: str,
+        kind: RevisionKind,
         changed_groups: list[int],
         diff: dict[int, list[DiffLine]],
         parent_revision_id: int | None,
-        parsed: ParsedTimetable,
+        snapshot: ResolvedTimetable,
     ) -> Revision:
-        await self._ensure_study_groups(parsed)
+        await self._ensure_study_groups(snapshot)
         return await self.revisions_dao.create(
             for_date=for_date,
             header=header,
@@ -72,8 +68,8 @@ class RevisionService:
             changed_groups=changed_groups,
             diff=diff,
             parent_revision_id=parent_revision_id,
-            status="settling",
-            parsed=parsed,
+            status=RevisionStatus.SETTLING,
+            snapshot=snapshot,
         )
 
     async def refresh_candidate(
@@ -83,13 +79,13 @@ class RevisionService:
         header: str | None,
         content_hash: str,
         group_hashes: dict[int, str],
-        kind: str,
+        kind: RevisionKind,
         changed_groups: list[int],
         diff: dict[int, list[DiffLine]],
         parent_revision_id: int | None,
-        parsed: ParsedTimetable,
+        snapshot: ResolvedTimetable,
     ) -> Revision | None:
-        await self._ensure_study_groups(parsed)
+        await self._ensure_study_groups(snapshot)
         return await self.revisions_dao.replace_snapshot(
             revision.id,
             header=header,
@@ -99,7 +95,7 @@ class RevisionService:
             changed_groups=changed_groups,
             diff=diff,
             parent_revision_id=parent_revision_id,
-            parsed=parsed,
+            snapshot=snapshot,
         )
 
     async def bump_stable(self, revision_id: int) -> Revision | None:
@@ -108,20 +104,20 @@ class RevisionService:
     async def mark_settled(self, revision_id: int, settled_at: datetime) -> Revision | None:
         return await self.revisions_dao.update_fields(revision_id, settled_at=settled_at)
 
-    async def set_status(self, revision_id: int, status: str) -> Revision | None:
+    async def set_status(self, revision_id: int, status: RevisionStatus) -> Revision | None:
         return await self.revisions_dao.update_fields(revision_id, status=status)
 
     async def mark_published(self, revision_id: int, published_at: datetime) -> Revision | None:
         return await self.revisions_dao.update_fields(
-            revision_id, status="published", published_at=published_at
+            revision_id, status=RevisionStatus.PUBLISHED, published_at=published_at
         )
 
     async def delete(self, revision_id: int) -> bool:
         return await self.revisions_dao.remove(revision_id)
 
-    async def _ensure_study_groups(self, parsed: ParsedTimetable) -> None:
+    async def _ensure_study_groups(self, snapshot: ResolvedTimetable) -> None:
         known = {g.group_id for g in await self.study_groups_dao.get_all()}
         for group_id in sorted(
-            {e.group_id for e in parsed.entries if e.group_id not in known}
+            {e.group_id for e in snapshot.source_entries if e.group_id not in known}
         ):
             await self.study_groups_dao.create(group_id, None)

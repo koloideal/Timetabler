@@ -1,4 +1,4 @@
-from timetabler.domain.schemas import SheetsSettings
+from timetabler.application.models import SheetsSettings
 from timetabler.infrastructure.config.app import SheetsSettingsConfig
 from timetabler.infrastructure.database.dao import SettingsDAO
 

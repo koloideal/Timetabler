@@ -1,4 +1,4 @@
-from timetabler.domain.schemas import GroupChat
+from timetabler.domain.recipients import GroupChat
 from timetabler.infrastructure.database.dao import GroupChatsDAO
 
 

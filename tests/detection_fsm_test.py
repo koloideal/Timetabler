@@ -2,19 +2,10 @@ import asyncio
 from datetime import date, datetime, timezone
 from typing import Any
 
-from timetabler.application.services.detection import (
-    DetectionService,
-    _grid_hash,
-    _normalize_cell,
-)
-from timetabler.domain.schemas import (
-    ParsedTimetable,
-    ResolvedLesson,
-    Revision,
-    SheetSource,
-    SheetsSettings,
-    TimetableEntry,
-)
+from timetabler.application.models import SheetSource, SheetsSettings
+from timetabler.application.services.detection import DetectionService, _grid_hash, _normalize_cell
+from timetabler.domain.revisions import Revision
+from timetabler.domain.schedule import ParsedTimetable, ResolvedLesson, TimetableEntry
 from timetabler.infrastructure.config.app import AppConfig
 
 FOR_DATE = date(2026, 11, 5)  # Thursday
@@ -91,7 +82,26 @@ class FakeParser:
 
 class FakeTiming:
     def resolve(self, parsed, for_date):
-        return list(parsed.resolved)
+        return [
+            ResolvedLesson(
+                group_id=e.group_id,
+                date=e.date,
+                position=e.position,
+                subgroup=e.subgroup,
+                ordinal=e.position or 0,
+                slot=e.position,
+                half="full",
+                start=None,
+                end=None,
+                kind="lesson",
+                subject=e.subject,
+                teacher=e.teacher,
+                audience=e.audience,
+                flags=frozenset(),
+                source_time=e.starts_at,
+            )
+            for e in parsed.entries
+        ]
 
 
 class FakeSettingsService:
@@ -174,17 +184,17 @@ class FakeRevisionService:
     async def get_entries(self, revision_id):
         return list(self.entries.get(revision_id, []))
 
-    async def create(self, *, parsed, **kw):
+    async def create(self, *, snapshot, **kw):
         rev = _revision(self._next_id, status="settling", **kw)
         self._next_id += 1
-        self.entries[rev.id] = list(parsed.resolved or parsed.entries)
+        self.entries[rev.id] = list(snapshot.lessons)
         return self._save(rev)
 
-    async def refresh_candidate(self, settling, *, parsed, **kw):
+    async def refresh_candidate(self, settling, *, snapshot, **kw):
         old = self.revisions[settling.id]
         rev = _revision(old.id, old.status, stable_polls=0,
                         detected_at=old.detected_at, **kw)
-        self.entries[rev.id] = list(parsed.resolved or parsed.entries)
+        self.entries[rev.id] = list(snapshot.lessons)
         return self._save(rev)
 
     async def bump_stable(self, revision_id):

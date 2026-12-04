@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from timetabler.domain.schemas import User, UserStats
+from timetabler.application.models import UserStats
+from timetabler.domain.users import SubgroupMode, User
 from timetabler.infrastructure.database.dao import UsersDAO
 
 
@@ -36,14 +37,14 @@ class UserService:
         user_id: int,
         username: str | None,
         main_group: int | None,
-        groups: list[str],
+        groups: list[int],
         role: str | None = None,
         self_teacher: str | None = None,
     ) -> User | None:
         user, _ = await self.get_or_create(user_id, username)
         wanted = set(groups)
         if main_group is not None:
-            wanted.add(str(main_group))
+            wanted.add(main_group)
         if wanted != set(user.groups):
             updated = await self.users_dao.update_groups(user_id, sorted(wanted))
             if updated is None:
@@ -71,7 +72,7 @@ class UserService:
         return await self.users_dao.get_all()
 
     async def list_by_group(self, group_id: int) -> list[User]:
-        return await self.users_dao.get_subscribed_to_group(str(group_id))
+        return await self.users_dao.get_subscribed_to_group(group_id)
 
     async def set_group_membership(
         self, user_id: int, group_id: int, subscribed: bool
@@ -80,9 +81,9 @@ class UserService:
         if user is None:
             return None
         groups = set(user.groups)
-        groups.discard(str(group_id))
+        groups.discard(group_id)
         if subscribed:
-            groups.add(str(group_id))
+            groups.add(group_id)
         return await self.users_dao.update_groups(user_id, sorted(groups))
 
     async def set_teacher_membership(
@@ -105,9 +106,9 @@ class UserService:
             return None
         groups = set(user.groups)
         if user.main_group is not None and user.main_group != group_id:
-            groups.discard(str(user.main_group))
+            groups.discard(user.main_group)
         if group_id is not None:
-            groups.add(str(group_id))
+            groups.add(group_id)
         if groups != set(user.groups):
             await self.users_dao.update_groups(user_id, sorted(groups))
         return await self.users_dao.set_main_group(user_id, group_id)
@@ -116,10 +117,8 @@ class UserService:
         return await self.users_dao.set_notifications(user_id, enabled)
 
     async def set_subgroup_mode(
-        self, user_id: int, group_id: int, mode: str
+        self, user_id: int, group_id: int, mode: SubgroupMode
     ) -> User | None:
-        if mode not in {"a", "1", "2"}:
-            return None
         return await self.users_dao.set_subgroup_mode(user_id, group_id, mode)
 
     async def set_role(self, user_id: int, role: str | None) -> User | None:

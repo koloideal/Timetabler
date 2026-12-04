@@ -6,31 +6,20 @@ from datetime import date
 from typing import TypeVar
 
 from aiogram import Bot
-from aiogram.exceptions import (
-    TelegramAPIError,
-    TelegramBadRequest,
-    TelegramForbiddenError,
-    TelegramMigrateToChat,
-    TelegramRetryAfter,
-)
-from aiogram.types import (
-    BufferedInputFile,
-    InputRichBlockParagraph,
-    InputRichBlockUnion,
-    InputRichMessage,
-    RichTextItalic,
-)
+from aiogram.exceptions import (TelegramAPIError, TelegramBadRequest, TelegramForbiddenError,
+                                TelegramMigrateToChat, TelegramRetryAfter)
+from aiogram.types import (BufferedInputFile, InputRichBlockParagraph, InputRichBlockUnion, InputRichMessage,
+                           RichTextItalic)
 
 from timetabler.application.ports import ChatDelivery, ScheduleSender
 from timetabler.domain.browse import lessons_for_teacher
-from timetabler.domain.schemas import DaySchedule, DiffLine
+from timetabler.domain.revisions import DiffLine
+from timetabler.domain.schedule import DaySchedule
 from timetabler.infrastructure.config.app import AppConfig
-from timetabler.presentation.messages import (
-    channel_blocks,
-    format_browse_schedule,
-    group_content,
-    note_blocks,
-)
+from timetabler.presentation.messages import (channel_blocks, format_browse_schedule, group_content,
+                                              note_blocks)
+from timetabler.presentation.messages.day_schedule import schedule_notice
+from timetabler.presentation.messages.diff import render_diff_line
 
 T = TypeVar("T")
 
@@ -70,12 +59,13 @@ class TelegramScheduleSender(ScheduleSender):
         shown = diff_lines[:6]
         rows = []
         for line in shown:
-            if line.old is None:
-                rows.append(f"➕ {line.pos}: {line.new}")
-            elif line.new is None:
-                rows.append(f"➖ {line.pos}: {line.old}")
+            pos, old, new = render_diff_line(line)
+            if old is None:
+                rows.append(f"➕ {pos}: {new}")
+            elif new is None:
+                rows.append(f"➖ {pos}: {old}")
             else:
-                rows.append(f"✏️ {line.pos}: {line.old} → {line.new}")
+                rows.append(f"✏️ {pos}: {old} → {new}")
         if len(diff_lines) > len(shown):
             rows.append(f"… и ещё {len(diff_lines) - len(shown)}")
         paragraph = InputRichBlockParagraph(
@@ -97,6 +87,7 @@ class TelegramScheduleSender(ScheduleSender):
         note: str | None = None, mode: str = "a", silent: bool = False,
         diff_lines: list[DiffLine] | None = None,
     ) -> ChatDelivery:
+        note = note if note is not None else schedule_notice(day, self.config)
         content = group_content(
             day, for_date, group_id, mode, self.config, is_compact=True
         )
@@ -125,6 +116,7 @@ class TelegramScheduleSender(ScheduleSender):
         self, chat_id: int, for_date: date, day: DaySchedule, teacher: str,
         note: str | None = None, silent: bool = False,
     ) -> ChatDelivery:
+        note = note if note is not None else schedule_notice(day, self.config)
         lessons = lessons_for_teacher(day, teacher)
         if not lessons:
             return ChatDelivery()
@@ -150,6 +142,7 @@ class TelegramScheduleSender(ScheduleSender):
     async def send_channel_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, note: str | None = None
     ) -> int | None:
+        note = note if note is not None else schedule_notice(day, self.config)
         if not day.by_group:
             return None
         try:
@@ -172,6 +165,7 @@ class TelegramScheduleSender(ScheduleSender):
         self, chat_id: int, message_id: int, for_date: date, day: DaySchedule,
         note: str | None = None,
     ) -> bool:
+        note = note if note is not None else schedule_notice(day, self.config)
         if not day.by_group:
             return False
         try:
@@ -193,6 +187,7 @@ class TelegramScheduleSender(ScheduleSender):
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
         note: str | None = None,
     ) -> ChatDelivery:
+        note = note if note is not None else schedule_notice(day, self.config)
         content = group_content(
             day, for_date, group_id, "a", self.config, is_compact=True
         )

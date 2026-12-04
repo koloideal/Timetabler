@@ -1,13 +1,8 @@
 from datetime import datetime, timedelta
 
-from timetabler.domain.schemas import DashboardStats
+from timetabler.application.models import DashboardStats
 from timetabler.infrastructure.config.app import PollerConfig
-from timetabler.infrastructure.database.dao import (
-    DeliveriesDAO,
-    RevisionsDAO,
-    SettingsDAO,
-    UsersDAO,
-)
+from timetabler.infrastructure.database.dao import DeliveriesDAO, RevisionsDAO, SettingsDAO, UsersDAO
 
 
 class StatsService:

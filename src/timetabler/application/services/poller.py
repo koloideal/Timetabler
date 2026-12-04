@@ -15,6 +15,7 @@ from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.detection import DetectionService
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.settings import SettingsService
+from timetabler.domain.revisions import RevisionStatus
 from timetabler.infrastructure.config.app import AppConfig, PollerConfig
 from timetabler.infrastructure.database.dao import DeliveriesDAO, SentMessagesDAO
 from timetabler.infrastructure.sheets import SheetAccessError
@@ -89,7 +90,7 @@ class SheetsPoller:
             settings = await settings_service.get_sheets_settings()
             poll_interval = settings.poll_interval_seconds
 
-            approved = await revision_service.get_by_status("approved")
+            approved = await revision_service.get_by_status(RevisionStatus.APPROVED)
 
             today = schedule_today(app_config.revisions.update_timezone)
             days = ([today] if today.weekday() < 6 else []) + [next_study_day(today)]
@@ -98,7 +99,7 @@ class SheetsPoller:
                 far = lookahead_day(today)
                 if far not in days:
                     days.append(far)
-            for rev in await revision_service.get_by_status("settling"):
+            for rev in await revision_service.get_by_status(RevisionStatus.SETTLING):
                 if rev.for_date >= today and rev.for_date not in days:
                     days.append(rev.for_date)
             for hidden_date in await revision_service.get_hidden_dates(today):
@@ -125,7 +126,7 @@ class SheetsPoller:
                         approved.append(revision)
 
             settling_dates = {
-                r.for_date for r in await revision_service.get_by_status("settling")
+                r.for_date for r in await revision_service.get_by_status(RevisionStatus.SETTLING)
             }
             settling_active = bool(settling_dates & set(days))
             if settling_active:

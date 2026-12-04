@@ -6,16 +6,8 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ChatMemberAdministrator, ChatMemberOwner, User
 from aiogram_dialog import Dialog, DialogManager, StartMode, Window
-from aiogram_dialog.widgets.kbd import (
-    Button,
-    Column,
-    ManagedMultiselect,
-    Multiselect,
-    Row,
-    ScrollingGroup,
-    Select,
-    SwitchTo,
-)
+from aiogram_dialog.widgets.kbd import (Button, Column, ManagedMultiselect, Multiselect, Row, ScrollingGroup,
+                                        Select, SwitchTo)
 from aiogram_dialog.widgets.text import Const, Format
 from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
@@ -23,13 +15,10 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.manageable_chats import (
-    ManageableChatsService,
-    is_chat_admin,
-)
+from timetabler.application.services.manageable_chats import ManageableChatsService, is_chat_admin
 from timetabler.application.services.poller import next_study_day, schedule_today
 from timetabler.application.services.revision import RevisionService
-from timetabler.domain.schemas import GroupChat
+from timetabler.domain.recipients import GroupChat
 from timetabler.infrastructure.config.app import AppConfig
 
 

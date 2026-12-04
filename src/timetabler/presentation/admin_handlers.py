@@ -9,6 +9,7 @@ from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.user import UserService
+from timetabler.domain.revisions import RevisionStatus
 from timetabler.infrastructure.database.dao import FeedbackLinksDAO
 from timetabler.presentation.admin_dialogs.admin_panel import AdminPanelSG
 from timetabler.presentation.user_dialogs.menu import resolve_feedback_target
@@ -34,7 +35,7 @@ def new_admin_router() -> Router:
     ) -> None:
         revision_id = int((call.data or "").rsplit(":", 1)[-1])
         revision = await revision_service.get_by_id(revision_id)
-        if revision is None or revision.status != "pending_approval":
+        if revision is None or revision.status != RevisionStatus.PENDING_APPROVAL:
             await call.answer("⚠️ Уже обработано", show_alert=True)
             return
 
@@ -51,11 +52,11 @@ def new_admin_router() -> Router:
     ) -> None:
         revision_id = int((call.data or "").rsplit(":", 1)[-1])
         revision = await revision_service.get_by_id(revision_id)
-        if revision is None or revision.status != "pending_approval":
+        if revision is None or revision.status != RevisionStatus.PENDING_APPROVAL:
             await call.answer("⚠️ Уже обработано", show_alert=True)
             return
 
-        await revision_service.set_status(revision.id, "rejected")
+        await revision_service.set_status(revision.id, RevisionStatus.REJECTED)
 
         if isinstance(call.message, Message):
             await call.message.edit_reply_markup(reply_markup=None)

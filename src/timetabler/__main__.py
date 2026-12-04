@@ -21,14 +21,8 @@ from timetabler.application.services.mass_broadcast import MassBroadcastService
 from timetabler.application.services.poller import SheetsPoller
 from timetabler.infrastructure.config import load_config
 from timetabler.infrastructure.config.models import Config
-from timetabler.infrastructure.ioc import (
-    AppConfigProvider,
-    DatabaseProvider,
-    ParsersProvider,
-    PresentationProvider,
-    ServicesProvider,
-    SheetsProvider,
-)
+from timetabler.infrastructure.ioc import (AppConfigProvider, DatabaseProvider, ParsersProvider,
+                                           PresentationProvider, ServicesProvider, SheetsProvider)
 from timetabler.infrastructure.logging.logger import setup_logging
 from timetabler.presentation.middlewares.activity_stats import ActivityStatsMiddleware
 from timetabler.presentation.middlewares.chat_log import ChatLogMiddleware
@@ -90,10 +84,7 @@ async def main() -> None:
     from timetabler.presentation.error_handlers import new_error_router
     from timetabler.presentation.group_handlers import new_group_router
     from timetabler.presentation.telegram import TelegramNotifier
-    from timetabler.presentation.user_dialogs import (
-        build_group_setup_dialog,
-        build_user_menu_dialog,
-    )
+    from timetabler.presentation.user_dialogs import build_group_setup_dialog, build_user_menu_dialog
     from timetabler.presentation.user_handlers import new_user_router
 
     config: Config = load_config("secret_data/config.toml")

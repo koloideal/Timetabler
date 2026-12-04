@@ -1,6 +1,7 @@
 from typing import Protocol
 
-from timetabler.domain.schemas import PublishReport, Revision
+from timetabler.application.models import PublishReport
+from timetabler.domain.revisions import Revision
 
 
 class CreatorNotifier(Protocol):

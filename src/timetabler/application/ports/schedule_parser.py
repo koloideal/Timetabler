@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 from typing import Protocol
 
-from timetabler.domain.schemas import ParsedTimetable
+from timetabler.domain.schedule import ParsedTimetable
 
 type CellValue = str | int | float | bool | datetime | time | None
 

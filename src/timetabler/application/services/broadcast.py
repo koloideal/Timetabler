@@ -10,32 +10,19 @@ from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from timetabler.application.models import PublishReport
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
-from timetabler.application.services.lesson_timing import LessonTimingResolver
 from timetabler.application.services.sheets import SheetsService
 from timetabler.domain.browse import lesson_teacher, lessons_for_teacher
-from timetabler.domain.schemas import (
-    DaySchedule,
-    GroupChat,
-    ParsedTimetable,
-    PublishReport,
-    ResolvedLesson,
-    Revision,
-    TimetableEntry,
-    User,
-)
+from timetabler.domain.recipients import GroupChat
+from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
+from timetabler.domain.schedule import DaySchedule, ParsedTimetable, ResolvedLesson, TimetableEntry
+from timetabler.domain.timing import LessonTimingResolver
+from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import RevisionsConfig
-from timetabler.infrastructure.database.dao import (
-    ChannelsDAO,
-    DeliveriesDAO,
-    GroupChatsDAO,
-    KnownTeachersDAO,
-    RevisionsDAO,
-    SentMessagesDAO,
-    SheetSourcesDAO,
-    StudyGroupsDAO,
-    UsersDAO,
-)
+from timetabler.infrastructure.database.dao import (ChannelsDAO, DeliveriesDAO, GroupChatsDAO,
+                                                    KnownTeachersDAO, RevisionsDAO, SentMessagesDAO,
+                                                    SheetSourcesDAO, StudyGroupsDAO, UsersDAO)
 from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
 
 
@@ -82,7 +69,7 @@ class BroadcastService:
         self,
         entries: list[ResolvedLesson],
         base_audiences: dict[int, str],
-        updated_label: str | None = None,
+        updated_at: datetime | None = None,
     ) -> DaySchedule:
         aliases = {
             g.group_id: g.alias for g in await self.study_groups_dao.get_all()
@@ -92,20 +79,20 @@ class BroadcastService:
         for entry in entries:
             by_group.setdefault(entry.group_id, []).append(entry)
 
-        labels = {}
+        group_aliases = {}
         split: set[int] = set()
         for group_id, group_entries in by_group.items():
             alias = aliases.get(group_id)
-            labels[group_id] = f"{group_id} — {alias}" if alias else str(group_id)
+            group_aliases[group_id] = alias
             if any(e.subgroup is not None for e in group_entries):
                 split.add(group_id)
 
         return DaySchedule(
             by_group=by_group,
             audiences=base_audiences,
-            labels=labels,
+            group_aliases=group_aliases,
             split=split,
-            updated_label=updated_label,
+            updated_at=updated_at,
         )
 
     async def day_schedule(
@@ -117,8 +104,8 @@ class BroadcastService:
         if revision is None:
             return await self._build_day([], {})
         day = await self.revision_schedule(revision)
-        if revision.status == "hidden":
-            day.updated_label = self.config.hidden_note
+        if revision.status == RevisionStatus.HIDDEN:
+            day.hidden = True
         return day
 
     async def revision_schedule(self, revision: Revision) -> DaySchedule:
@@ -143,7 +130,7 @@ class BroadcastService:
         return await self._build_day(
             entries,
             revision.base_audiences,
-            updated_label=self._update_label(revision.published_at),
+            updated_at=revision.published_at or datetime.now(ZoneInfo(self.config.update_timezone)),
         )
 
     async def publish_revision(self, revision: Revision) -> None:
@@ -200,7 +187,7 @@ class BroadcastService:
     @staticmethod
     def _changed_groups(revision: Revision, day: DaySchedule) -> set[int]:
         changed = set(revision.changed_groups)
-        if not changed and revision.kind == "new":
+        if not changed and revision.kind == RevisionKind.NEW:
             return set(day.by_group)
         return changed
 
@@ -220,7 +207,7 @@ class BroadcastService:
         }
         if not teachers:
             return set()
-        if revision.kind == "new" or revision.parent_revision_id is None:
+        if revision.kind == RevisionKind.NEW or revision.parent_revision_id is None:
             return set(teachers)
         parent = await self.revisions_dao.get_by_id(revision.parent_revision_id)
         if parent is None or parent.for_date != revision.for_date:
@@ -259,7 +246,6 @@ class BroadcastService:
         }
         recipients += [("chat", chat_id) for chat_id in chats]
 
-        changed_str = {str(g) for g in changed}
         if force_all_groups:
             changed_teachers = {
                 l.teacher
@@ -274,7 +260,7 @@ class BroadcastService:
             for u in await self.users_dao.get_all()
             if not u.is_banned
             and not u.bot_blocked
-            and (changed_str & set(u.groups) or changed_teachers & set(u.teachers))
+            and (changed & set(u.groups) or changed_teachers & set(u.teachers))
         ]
 
         await self.deliveries_dao.ensure(revision.id, recipients)
@@ -488,7 +474,7 @@ class BroadcastService:
         if user is None:
             return False, "user not found"
 
-        relevant = [g for g in sorted(changed) if str(g) in user.groups]
+        relevant = [g for g in sorted(changed) if g in user.groups]
         needed = [g for g in relevant if g in day.by_group]
         sent_for_revision = await self.sent_messages_dao.get_for_revision(
             revision.id, user_id
@@ -533,7 +519,7 @@ class BroadcastService:
                 silent=not user.notifications_enabled,
                 diff_lines=(
                     revision.diff.get(group_id)
-                    if revision.kind == "edit" else None
+                    if revision.kind == RevisionKind.EDIT else None
                 ),
             )
             if delivery.forbidden:
@@ -610,7 +596,7 @@ class BroadcastService:
             return "empty"
         revision = await self.revisions_dao.get_published(for_date)
         result, _ = await self._deliver_group_chat(
-            chat, for_date, day, revision, day.updated_label, groups
+            chat, for_date, day, revision, None, groups
         )
         return result
 

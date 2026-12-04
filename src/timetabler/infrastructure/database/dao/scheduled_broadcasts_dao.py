@@ -5,10 +5,8 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import ScheduledBroadcast
-from timetabler.infrastructure.database.models import (
-    ScheduledBroadcast as OrmScheduledBroadcast,
-)
+from timetabler.application.models import ScheduledBroadcast
+from timetabler.infrastructure.database.models import ScheduledBroadcast as OrmScheduledBroadcast
 
 
 class ScheduledBroadcastsDAO:

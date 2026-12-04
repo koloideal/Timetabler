@@ -15,3 +15,17 @@ def section(title: str, rows: list[str]) -> str:
         for index, row in enumerate(rows)
     )
     return f"<b>{title}</b>\n{body}"
+
+
+def format_time(seconds: int) -> str:
+    return f"{seconds // 3600:02}:{seconds % 3600 // 60:02}"
+
+
+def format_time_ceil(seconds: int) -> str:
+    return format_time(-(-seconds // 60) * 60)
+
+
+def format_range(start: int | None, end: int | None) -> str:
+    if start is None or end is None:
+        return "—"
+    return f"{format_time(start)}-{format_time_ceil(end)}"

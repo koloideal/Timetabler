@@ -10,32 +10,15 @@ from aiogram.fsm.state import State
 from aiogram.types import CallbackQuery, Message
 from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.input import MessageInput
-from aiogram_dialog.widgets.kbd import (
-    Button,
-    ManagedMultiselect,
-    Multiselect,
-    Row,
-    ScrollingGroup,
-    SwitchTo,
-)
+from aiogram_dialog.widgets.kbd import Button, ManagedMultiselect, Multiselect, Row, ScrollingGroup, SwitchTo
 from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.services.audience import (
-    MODE_ALL,
-    MODE_COURSES,
-    MODE_GROUPS,
-    MODE_MIN_GROUPS,
-    MODE_SPECIALTIES,
-    Audience,
-    AudienceService,
-    AudienceSpec,
-)
-from timetabler.application.services.mass_broadcast import (
-    BroadcastJob,
-    MassBroadcastService,
-)
+from timetabler.application.services.audience import (MODE_ALL, MODE_COURSES, MODE_GROUPS, MODE_MIN_GROUPS,
+                                                      MODE_SPECIALTIES, Audience, AudienceService,
+                                                      AudienceSpec)
+from timetabler.application.services.mass_broadcast import BroadcastJob, MassBroadcastService
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import fmt_age, section

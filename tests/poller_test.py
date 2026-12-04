@@ -6,13 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import timetabler.application.services.poller as poller_module
 from timetabler.application.exceptions import TimetableParseError
+from timetabler.application.models import SheetsSettings
 from timetabler.application.ports import CreatorNotifier
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.detection import DetectionService
 from timetabler.application.services.poller import SheetsPoller
 from timetabler.application.services.revision import RevisionService
 from timetabler.application.services.settings import SettingsService
-from timetabler.domain.schemas import Revision, SheetsSettings
+from timetabler.domain.revisions import Revision
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.database.dao import DeliveriesDAO, SentMessagesDAO
 

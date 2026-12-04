@@ -1,6 +1,6 @@
 from collections.abc import Hashable, Iterable
 
-from timetabler.domain.schemas import DaySchedule, ResolvedLesson
+from timetabler.domain.schedule import DaySchedule, LessonKind, ResolvedLesson
 
 
 def _all_lessons(day: DaySchedule) -> list[ResolvedLesson]:
@@ -8,7 +8,7 @@ def _all_lessons(day: DaySchedule) -> list[ResolvedLesson]:
 
 
 def effective_audience(day: DaySchedule, lesson: ResolvedLesson) -> str | None:
-    if lesson.kind == "pe":
+    if lesson.kind == LessonKind.PE:
         return None
     return lesson.audience or day.audiences.get(lesson.group_id)
 
@@ -21,7 +21,7 @@ def lesson_teacher(lesson: ResolvedLesson) -> str | None:
     приписываются общему псевдо-преподу."""
     if lesson.teacher:
         return lesson.teacher
-    if lesson.kind == "pe":
+    if lesson.kind == LessonKind.PE:
         return PE_TEACHER_NAME
     return None
 

@@ -17,3 +17,9 @@ verify: lint typecheck
 
 migrate:
     .venv/bin/alembic upgrade head
+
+migrate-diffs:
+    .venv/bin/python scripts/migrate_revision_diffs.py
+
+migrate-diffs-dry-run:
+    .venv/bin/python scripts/migrate_revision_diffs.py --dry-run

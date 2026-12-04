@@ -2,7 +2,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import SheetSource
+from timetabler.application.models import SheetSource
 from timetabler.infrastructure.database.models import SheetSource as OrmSheetSource
 
 

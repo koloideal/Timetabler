@@ -10,25 +10,13 @@ from zoneinfo import ZoneInfo
 from aiogram import F
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import (
-    CallbackQuery,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    InputRichBlockUnion,
-    Message,
-)
+from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichBlockUnion,
+                           Message)
 from aiogram_dialog import Dialog, DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.input import MessageInput
-from aiogram_dialog.widgets.kbd import (
-    Button,
-    ManagedMultiselect,
-    Multiselect,
-    Row,
-    ScrollingGroup,
-    Select,
-    SwitchTo,
-)
+from aiogram_dialog.widgets.kbd import (Button, ManagedMultiselect, Multiselect, Row, ScrollingGroup, Select,
+                                        SwitchTo)
 from aiogram_dialog.widgets.text import Const, Format
 from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
@@ -36,35 +24,21 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.lesson_timing import first_event, now_status
 from timetabler.application.services.manageable_chats import ManageableChatsService
 from timetabler.application.services.poller import next_study_day, schedule_today
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
-from timetabler.domain.browse import (
-    PE_TEACHER_NAME,
-    _uniq_sorted,
-    day_audiences,
-    day_teachers,
-    fuzzy_match,
-    lessons_for_audience,
-    lessons_for_teacher,
-    merged_teacher_index,
-)
-from timetabler.domain.schemas import DaySchedule, ResolvedLesson, User
+from timetabler.domain.browse import (PE_TEACHER_NAME, _uniq_sorted, day_audiences, day_teachers, fuzzy_match,
+                                      lessons_for_audience, lessons_for_teacher, merged_teacher_index)
+from timetabler.domain.schedule import DaySchedule, ResolvedLesson
+from timetabler.domain.timing import first_event, now_status
+from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
-from timetabler.infrastructure.database.dao import (
-    FeedbackLinksDAO,
-    KnownTeachersDAO,
-)
-from timetabler.presentation.messages import (
-    format_browse_schedule,
-    group_messages,
-    note_blocks,
-    now_status_text,
-    with_home_button,
-)
+from timetabler.infrastructure.database.dao import FeedbackLinksDAO, KnownTeachersDAO
+from timetabler.presentation.messages import (format_browse_schedule, group_messages, now_status_text,
+                                              with_home_button)
+from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.telegram import TelegramNotifier
 from timetabler.presentation.user_dialogs.group_setup import GroupSetupSG
 
@@ -98,7 +72,7 @@ def _user_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
     if user.main_group is not None:
         candidates: list[ResolvedLesson] = day.by_group.get(user.main_group, [])
     else:
-        group_ids = {int(g) for g in user.groups if g.isdigit()}
+        group_ids = set(user.groups)
         candidates = [l for gid in group_ids for l in day.by_group.get(gid, ())]
     return [
         replace(
@@ -217,15 +191,15 @@ async def get_user_menu_data(
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     main = str(user.main_group) if user and user.main_group is not None else None
     subscribed = {
-        g for g in (user.groups if user else ()) if g != main
+        g for g in (user.groups if user else ()) if str(g) != main
     }
     aliases = {
         str(g.group_id): g.alias
         for g in await study_group_service.list_groups()
     }
     labels = [
-        f"{g} — <i>{aliases[g]}</i>" if aliases.get(g) else g
-        for g in sorted(subscribed, key=lambda x: (not x.isdigit(), int(x) if x.isdigit() else x))
+        f"{g} — <i>{aliases[str(g)]}</i>" if aliases.get(str(g)) else str(g)
+        for g in sorted(subscribed)
     ]
     is_teacher = user is not None and user.role == "teacher"
     if is_teacher and user is not None and user.self_teacher:
@@ -326,8 +300,8 @@ async def _show_schedule(
         return
     groups = list(user.groups)
     if user.main_group is not None:
-        groups = [str(user.main_group)] + [
-            g for g in groups if g != str(user.main_group)
+        groups = [user.main_group] + [
+            g for g in groups if g != user.main_group
         ]
     day = await broadcast_service.day_schedule(for_date, call.from_user.id)
     messages = [
@@ -335,7 +309,7 @@ async def _show_schedule(
         for g in groups
         for msg in group_messages(
             day, for_date, [g], app_config,
-            mode=user.mode_for(int(g)) if g.isdigit() else "a",
+            mode=user.mode_for(g),
             is_compact=True,
         )
     ]
@@ -358,12 +332,10 @@ async def _show_schedule(
         blocks = format_browse_schedule(
             "teacher", user.self_teacher, for_date, teacher_lessons, day, app_config
         )
-        if day.updated_label:
-            blocks = blocks + note_blocks(day.updated_label)
+        blocks = with_schedule_notice(blocks, day, app_config)
         views.append((blocks, None))
     for blocks, markup in messages:
-        if day.updated_label:
-            blocks = blocks + note_blocks(day.updated_label)
+        blocks = with_schedule_notice(blocks, day, app_config)
         views.append((blocks, markup))
     await _send_view_messages(
         call, manager, notifier, views, f"sched:{for_date.isoformat()}"
@@ -521,7 +493,7 @@ async def get_user_groups_data(
         subscribed = set(dialog_manager.dialog_data.get("pending_groups", ()))
     else:
         main = str(user.main_group) if user and user.main_group is not None else None
-        subscribed = set(user.groups) if user else set()
+        subscribed = {str(g) for g in user.groups} if user else set()
 
     groups = await study_group_service.list_groups()
     items = [g for g in groups if str(g.group_id) != main]
@@ -580,7 +552,7 @@ async def _finish_onboarding(
         call.from_user.id,
         call.from_user.username,
         main_group=manager.dialog_data.get("pending_main"),
-        groups=manager.dialog_data.get("pending_groups", []),
+        groups=[int(g) for g in manager.dialog_data.get("pending_groups", [])],
         role=manager.dialog_data.get("pending_role") or "student",
         self_teacher=manager.dialog_data.get("pending_self_teacher"),
     )
@@ -765,7 +737,7 @@ async def on_feedback_input(
         return
     user = await user_service.get_by_id(sender.id)
     username = f"@{sender.username}" if sender.username else "—"
-    groups = ", ".join(user.groups) if user and user.groups else "—"
+    groups = ", ".join(map(str, user.groups)) if user and user.groups else "—"
     teachers = ", ".join(user.teachers) if user and user.teachers else "—"
     role_label = (
         "преподаватель" if user is not None and user.role == "teacher"
@@ -965,14 +937,14 @@ async def on_browse_entity(
     day = await broadcast_service.day_schedule(for_date, call.from_user.id)
     if kind == "group":
         messages = group_messages(
-            day, for_date, [item_id], app_config, mode="a", is_compact=True
+            day, for_date, [int(item_id)], app_config, mode="a", is_compact=True
         )
         if not messages:
             await call.answer(NO_SCHEDULE_ALERT, show_alert=True)
             return
         views: list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]] = [
             (
-                blocks + note_blocks(day.updated_label) if day.updated_label else blocks,
+                with_schedule_notice(blocks, day, app_config),
                 markup,
             )
             for blocks, markup in messages
@@ -994,8 +966,7 @@ async def on_browse_entity(
     blocks = format_browse_schedule(
         kind, item_id, for_date, lessons, day, app_config
     )
-    if day.updated_label:
-        blocks = blocks + note_blocks(day.updated_label)
+    blocks = with_schedule_notice(blocks, day, app_config)
     await _send_view_messages(
         call, manager, notifier, [(blocks, None)],
         f"browse:{for_date.isoformat()}:{kind}:{item_id}",

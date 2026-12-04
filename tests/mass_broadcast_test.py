@@ -2,27 +2,17 @@ import asyncio
 from datetime import datetime, timezone
 from typing import cast
 
-from aiogram.exceptions import (
-    TelegramBadRequest,
-    TelegramForbiddenError,
-    TelegramRetryAfter,
-)
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.methods import CopyMessage
 
 from timetabler.application.ports.mass_sender import COPY_BLOCKED, COPY_FAILED, COPY_OK
-from timetabler.application.services.audience import (
-    MODE_ALL,
-    MODE_COURSES,
-    MODE_GROUPS,
-    MODE_MIN_GROUPS,
-    MODE_SPECIALTIES,
-    Audience,
-    AudienceService,
-    AudienceSpec,
-)
+from timetabler.application.services.audience import (MODE_ALL, MODE_COURSES, MODE_GROUPS, MODE_MIN_GROUPS,
+                                                      MODE_SPECIALTIES, Audience, AudienceService,
+                                                      AudienceSpec)
 from timetabler.application.services.mass_broadcast import MassBroadcastService
-from timetabler.domain.groups import course_of, specialty_labels
-from timetabler.domain.schemas import GroupChat, StudyGroup, User
+from timetabler.domain.groups import StudyGroup, course_of, specialty_labels
+from timetabler.domain.recipients import GroupChat
+from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import MassBroadcastConfig
 from timetabler.infrastructure.database.dao import GroupChatsDAO, StudyGroupsDAO, UsersDAO
 from timetabler.presentation.admin_dialogs import build_admin_panel_dialog
@@ -62,8 +52,8 @@ def _chat(cid, groups) -> GroupChat:
 class _UsersDAO:
     async def get_all(self):
         return [
-            _user(1, ["1124"]), _user(2, ["2126"]), _user(3, []),
-            _user(4, ["1124"], banned=True), _user(5, ["1126", "2124"]),
+            _user(1, [1124]), _user(2, [2126]), _user(3, []),
+            _user(4, [1124], banned=True), _user(5, [1126, 2124]),
         ]
 
 

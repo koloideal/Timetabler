@@ -1,24 +1,14 @@
 from collections.abc import Hashable
 from datetime import date
 
-from aiogram.types import (
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    InputRichBlockDetails,
-    InputRichBlockDivider,
-    InputRichBlockParagraph,
-    InputRichBlockSectionHeading,
-    InputRichBlockTable,
-    InputRichBlockUnion,
-    RichBlockTableCell,
-    RichTextBold,
-    RichTextItalic,
-    RichTextUnion,
-)
+from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup, InputRichBlockDetails,
+                           InputRichBlockDivider, InputRichBlockParagraph, InputRichBlockSectionHeading,
+                           InputRichBlockTable, InputRichBlockUnion, RichBlockTableCell, RichTextBold,
+                           RichTextItalic, RichTextUnion)
 
-from timetabler.application.services.lesson_timing import format_range, format_time
-from timetabler.domain.schemas import DaySchedule, NowStatus, ResolvedLesson
+from timetabler.domain.schedule import DaySchedule, NowStatus, ResolvedLesson
 from timetabler.infrastructure.config.app import AppConfig
+from timetabler.presentation.messages.formatting import format_range, format_time
 
 
 def _details_text(lesson: ResolvedLesson, base_audience: str | None) -> RichTextUnion:

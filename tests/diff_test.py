@@ -1,7 +1,8 @@
 from datetime import date, time
 
-from timetabler.application.services.detection import compute_diff
-from timetabler.domain.schemas import ParsedTimetable, ResolvedLesson
+from timetabler.domain.revision_diff import compute_diff
+from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
+from timetabler.presentation.messages.diff import render_diff_line
 
 D = date(2026, 11, 10)
 
@@ -20,7 +21,9 @@ def _lesson(
 
 
 def _diff(old, new, old_aud=None, new_aud=None):
-    parsed = ParsedTimetable(resolved=new, base_audiences=new_aud or {})
+    parsed = ResolvedTimetable(
+        source_entries=[], lessons=new, base_audiences=new_aud or {}
+    )
     return compute_diff(old, old_aud or {}, parsed)
 
 
@@ -42,7 +45,7 @@ def test_only_really_changed_group_is_reported():
     new = [_lesson(group=2124, start=1, end=2), _lesson(group=3125, teacher="Сидоров")]
     changed, diff = _diff(old, new)
     assert changed == [3125]
-    assert [(l.pos, l.old, l.new) for l in diff[3125]] == [
+    assert [render_diff_line(l) for l in diff[3125]] == [
         ("п.1", "Петров", "Сидоров")
     ]
 
@@ -53,8 +56,7 @@ def test_changes_in_one_lesson_are_a_single_row():
     _, diff = _diff(old, new)
     assert len(diff[2124]) == 1
     row = diff[2124][0]
-    assert row.old == "Математика · ауд. 204"
-    assert row.new == "Физика · ауд. 305"
+    assert render_diff_line(row) == ("п.1", "Математика · ауд. 204", "Физика · ауд. 305")
 
 
 def test_explicit_source_time_change_is_reported():
@@ -62,7 +64,7 @@ def test_explicit_source_time_change_is_reported():
     new = [_lesson(source_time=time(9, 30))]
     changed, diff = _diff(old, new)
     assert changed == [2124]
-    assert diff[2124][0].old == "09:00" and diff[2124][0].new == "09:30"
+    assert render_diff_line(diff[2124][0]) == ("п.1", "09:00", "09:30")
 
 
 def test_whitespace_noise_is_not_a_change():

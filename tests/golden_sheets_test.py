@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from timetabler.application.services.lesson_timing import LessonTimingResolver
+from timetabler.domain.timing import LessonTimingResolver
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 

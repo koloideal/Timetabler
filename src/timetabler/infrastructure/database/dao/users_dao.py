@@ -5,7 +5,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import User, UserStats
+from timetabler.application.models import UserStats
+from timetabler.domain.users import SubgroupMode, User
 from timetabler.infrastructure.database.models import User as OrmUser
 
 
@@ -54,16 +55,16 @@ class UsersDAO:
         result = await self.session.execute(query)
         return [self._map_to_domain(u) for u in result.scalars().all()]
 
-    async def get_subscribed_to_group(self, group: str) -> list[User]:
-        query = select(OrmUser).where(OrmUser.groups.any(literal(group)))
+    async def get_subscribed_to_group(self, group_id: int) -> list[User]:
+        query = select(OrmUser).where(OrmUser.groups.any(literal(str(group_id))))
         result = await self.session.execute(query)
         return [self._map_to_domain(u) for u in result.scalars().all()]
 
-    async def update_groups(self, user_id: int, groups: list[str]) -> User | None:
+    async def update_groups(self, user_id: int, groups: list[int]) -> User | None:
         stmt = (
             update(OrmUser)
             .where(OrmUser.user_id == user_id)
-            .values(groups=groups)
+            .values(groups=[str(g) for g in groups])
             .returning(OrmUser)
         )
         result = await self.session.execute(stmt)
@@ -120,17 +121,17 @@ class UsersDAO:
         return self._map_to_domain(orm_user)
 
     async def set_subgroup_mode(
-        self, user_id: int, group_id: int, mode: str
+        self, user_id: int, group_id: int, mode: SubgroupMode
     ) -> User | None:
         user = await self.get_by_id(user_id)
         if user is None:
             return None
-        modes = dict(user.subgroup_modes)
+        modes = {str(g): mode.value for g, mode in user.subgroup_modes.items()}
         key = str(group_id)
-        if mode == "a":
+        if mode == SubgroupMode.ALL:
             modes.pop(key, None)
         else:
-            modes[key] = mode
+            modes[key] = mode.value
         stmt = (
             update(OrmUser)
             .where(OrmUser.user_id == user_id)
@@ -362,9 +363,13 @@ class UsersDAO:
             username=orm_user.username,
             is_banned=orm_user.is_banned,
             notifications_enabled=orm_user.notifications_enabled,
-            groups=list(orm_user.groups),
+            groups=[int(g) for g in orm_user.groups if str(g).isdigit()],
             created_at=orm_user.created_at,
-            subgroup_modes=dict(orm_user.subgroup_modes or {}),
+            subgroup_modes={
+                int(g): SubgroupMode(mode)
+                for g, mode in (orm_user.subgroup_modes or {}).items()
+                if str(g).isdigit()
+            },
             role=orm_user.role,
             self_teacher=orm_user.self_teacher,
             pin_enabled=orm_user.pin_enabled,

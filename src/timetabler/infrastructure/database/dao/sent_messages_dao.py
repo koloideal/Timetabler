@@ -4,7 +4,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.schemas import SentMessage
+from timetabler.application.models import SentMessage
 from timetabler.infrastructure.database.models import SentMessage as OrmSentMessage
 
 

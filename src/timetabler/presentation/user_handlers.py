@@ -11,16 +11,12 @@ from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.manageable_chats import is_chat_admin
 from timetabler.application.services.user import UserService
+from timetabler.domain.users import SubgroupMode
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
-from timetabler.presentation.messages import (
-    group_content,
-    group_setup_markup,
-    has_home_button,
-    note_blocks,
-    subgroup_markup_mode,
-    with_home_button,
-)
+from timetabler.presentation.messages import (group_content, group_setup_markup, has_home_button,
+                                              subgroup_markup_mode, with_home_button)
+from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.user_dialogs import GroupSetupSG, UserMenuSG
 
 
@@ -136,8 +132,7 @@ def new_user_router() -> Router:
             await call.answer("❌ Нет расписания за этот день", show_alert=True)
             return
         blocks, markup = content
-        if day.updated_label:
-            blocks = blocks + note_blocks(day.updated_label)
+        blocks = with_schedule_notice(blocks, day, app_config)
         if has_home_button(
             call.message.reply_markup if isinstance(call.message, Message) else None
         ):
@@ -158,7 +153,7 @@ def new_user_router() -> Router:
                     rich_message=InputRichMessage(blocks=blocks),
                     reply_markup=markup,
                 )
-        await user_service.set_subgroup_mode(call.from_user.id, group_id, mode)
+        await user_service.set_subgroup_mode(call.from_user.id, group_id, SubgroupMode(mode))
         await call.answer()
 
     return router

@@ -6,7 +6,7 @@ from aiogram.enums import ChatMemberStatus
 from aiogram.exceptions import TelegramAPIError
 
 from timetabler.application.services.group_chat import GroupChatService
-from timetabler.domain.schemas import GroupChat
+from timetabler.domain.recipients import GroupChat
 
 _CACHE_TTL: Final = 60.0
 

@@ -12,20 +12,14 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from aiogram_dialog import Dialog, DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.input import MessageInput
-from aiogram_dialog.widgets.kbd import (
-    Button,
-    Calendar,
-    ManagedCalendar,
-    Row,
-    ScrollingGroup,
-    Select,
-    SwitchTo,
-)
+from aiogram_dialog.widgets.kbd import (Button, Calendar, ManagedCalendar, Row, ScrollingGroup, Select,
+                                        SwitchTo)
 from aiogram_dialog.widgets.text import Const, Format
 from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
+from timetabler.application.models import DashboardStats
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.chat_log import ChatLogService
@@ -38,22 +32,18 @@ from timetabler.application.services.stats import StatsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
 from timetabler.domain.browse import fuzzy_match
-from timetabler.domain.schemas import DashboardStats, Revision, User
+from timetabler.domain.revisions import Revision, RevisionStatus
+from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.dao import DeliveriesDAO
 from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
 from timetabler.presentation.admin_dialogs.broadcast import build_broadcast_windows
-from timetabler.presentation.messages import (
-    fmt_age,
-    note_blocks,
-    section,
-    subgroup_markup,
-)
-from timetabler.presentation.messages import (
-    preview as schedule_preview,
-)
+from timetabler.presentation.messages import fmt_age
+from timetabler.presentation.messages import preview as schedule_preview
+from timetabler.presentation.messages import section, subgroup_markup
 from timetabler.presentation.messages.chat_log import render_chat_html
+from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.telegram import TelegramNotifier, TelegramScheduleSender
 
 
@@ -98,8 +88,12 @@ def _is_creator(dialog_manager: DialogManager, config: Config) -> bool:
     return bool(event_from_user and event_from_user.id == config.bot.creator_id)
 
 
-def _format_groups(groups: list[str]) -> str:
-    return ", ".join(groups) if groups else "—"
+def _format_groups(groups: list[int]) -> str:
+    return ", ".join(map(str, groups)) if groups else "—"
+
+
+def _format_teachers(teachers: list[str]) -> str:
+    return ", ".join(teachers) if teachers else "—"
 
 
 def _user_label(user_id: int, username: str | None) -> str:
@@ -437,7 +431,7 @@ async def get_user_detail_data(
         "start_count": user.start_count,
         "groups": _format_groups(user.groups),
         "role": role,
-        "teachers": _format_groups(user.teachers),
+        "teachers": _format_teachers(user.teachers),
         "ban_status": ban_status,
         "ban_button_text": "🟢 Разблокировать" if user.is_banned else "🔴 Заблокировать",
         "can_ban": can_ban,
@@ -1009,7 +1003,7 @@ async def on_channel_schedule(
         )
         day = await broadcast_service.day_schedule(target)
         sent = await schedule_sender.send_channel_schedule(
-            chat_id, target, day, day.updated_label
+            chat_id, target, day
         )
     except TelegramAPIError as e:
         await call.answer(f"❌ Не смог отправить: {e.message}", show_alert=True)
@@ -1370,7 +1364,7 @@ async def get_schedule_view_data(
     pending = next(
         (
             r
-            for r in await revision_service.get_by_status("pending_approval")
+            for r in await revision_service.get_by_status(RevisionStatus.PENDING_APPROVAL)
             if r.for_date == target
         ),
         None,
@@ -1404,7 +1398,7 @@ async def _pending_for_date(
     return next(
         (
             r
-            for r in await revision_service.get_by_status("pending_approval")
+            for r in await revision_service.get_by_status(RevisionStatus.PENDING_APPROVAL)
             if r.for_date == target
         ),
         None,
@@ -1440,7 +1434,7 @@ async def on_revision_reject_day(
     if revision is None:
         await call.answer("⚠️ Нет ревизии на реджект", show_alert=True)
         return
-    await revision_service.set_status(revision.id, "rejected")
+    await revision_service.set_status(revision.id, RevisionStatus.REJECTED)
     await call.answer("❌ Ревизия отклонена", show_alert=True)
 
 
@@ -1469,8 +1463,7 @@ async def _send_schedule_preview(
         else None
     )
     blocks = preview.blocks
-    if day.updated_label:
-        blocks = blocks + note_blocks(day.updated_label)
+    blocks = with_schedule_notice(blocks, day, app_config)
     await notifier.send_rich_to_creator(blocks, markup)
     await call.answer()
 
