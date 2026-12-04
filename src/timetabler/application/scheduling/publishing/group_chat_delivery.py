@@ -1,5 +1,6 @@
 from datetime import date
 
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.models import DeliveryKind, GroupChatDeliveryResult
 from timetabler.application.ports import ScheduleSender
 from timetabler.application.ports.repositories import (
@@ -9,7 +10,6 @@ from timetabler.application.ports.repositories import (
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import DaySchedule
-from timetabler.application.config import RevisionsConfig
 
 
 class GroupChatDeliveryService:

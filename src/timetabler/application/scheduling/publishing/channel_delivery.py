@@ -1,3 +1,4 @@
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.models import DeliveryKind
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
 from timetabler.application.ports.repositories import (
@@ -7,7 +8,6 @@ from timetabler.application.ports.repositories import (
 from timetabler.domain.recipients import ChannelStatus
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import DaySchedule
-from timetabler.application.config import RevisionsConfig
 
 
 class ChannelDeliveryService:

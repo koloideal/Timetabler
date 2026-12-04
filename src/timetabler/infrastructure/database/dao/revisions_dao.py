@@ -25,6 +25,7 @@ from timetabler.domain.schedule import (
     ResolvedTimetable,
     TimetableEntry,
 )
+from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.dao.known_teachers_dao import KnownTeachersDAO
 from timetabler.infrastructure.database.models import TimetableRevision as OrmRevision
 from timetabler.infrastructure.database.models import TimetableRevisionEntry as OrmEntry
@@ -128,7 +129,7 @@ def _deserialize_diff(raw: Any) -> dict[int, list[DiffLine]]:
     return result
 
 
-class RevisionsDAO(RevisionRepository):
+class RevisionsDAO(SqlAlchemyDAO, RevisionRepository):
     def __init__(
         self, session: AsyncSession, known_teachers: KnownTeachersDAO
     ) -> None:
@@ -137,7 +138,7 @@ class RevisionsDAO(RevisionRepository):
 
     async def get_by_id(self, revision_id: int) -> Revision | None:
         query = select(OrmRevision).where(OrmRevision.id == revision_id)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_rev = result.scalar_one_or_none()
 
         if orm_rev:
@@ -155,7 +156,7 @@ class RevisionsDAO(RevisionRepository):
             .order_by(OrmRevision.id.desc())
             .limit(1)
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_rev = result.scalar_one_or_none()
 
         if orm_rev:
@@ -174,7 +175,7 @@ class RevisionsDAO(RevisionRepository):
                 OrmRevision.published_at >= cutoff,
             )
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return result.scalar_one_or_none()
 
     async def count_published(self, for_date: date) -> int:
@@ -185,7 +186,7 @@ class RevisionsDAO(RevisionRepository):
                 OrmRevision.status == RevisionStatus.PUBLISHED.value,
             )
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return int(result.scalar_one())
 
     async def get_hidden(self, for_date: date) -> Revision | None:
@@ -201,9 +202,9 @@ class RevisionsDAO(RevisionRepository):
             .values(status=RevisionStatus.HIDDEN.value)
             .returning(OrmRevision)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         hidden = [self._map_to_domain(r) for r in result.scalars().all()]
-        await self.session.flush()
+        await self.flush()
         return hidden
 
     async def get_hidden_dates(self, since: date) -> list[date]:
@@ -218,7 +219,7 @@ class RevisionsDAO(RevisionRepository):
             .distinct()
             .order_by(OrmRevision.for_date)
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return list(result.scalars().all())
 
     async def _latest(self, for_date: date, status: RevisionStatus) -> Revision | None:
@@ -231,7 +232,7 @@ class RevisionsDAO(RevisionRepository):
             .order_by(OrmRevision.id.desc())
             .limit(1)
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_rev = result.scalar_one_or_none()
 
         if orm_rev:
@@ -249,7 +250,7 @@ class RevisionsDAO(RevisionRepository):
             .order_by(OrmRevision.id.desc())
             .limit(1)
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_rev = result.scalar_one_or_none()
 
         if orm_rev:
@@ -259,7 +260,7 @@ class RevisionsDAO(RevisionRepository):
 
     async def get_by_status(self, status: RevisionStatus) -> list[Revision]:
         query = select(OrmRevision).where(OrmRevision.status == status.value).order_by(OrmRevision.id)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(r) for r in result.scalars().all()]
 
     async def create(
@@ -290,12 +291,12 @@ class RevisionsDAO(RevisionRepository):
             status=status.value,
         )
         self.session.add(orm_rev)
-        await self.session.flush()
+        await self.flush()
 
         entries = snapshot.lessons
         self._insert_entries(orm_rev.id, entries)
         await self._touch_teachers(entries)
-        await self.session.flush()
+        await self.flush()
 
         return self._map_to_domain(orm_rev)
 
@@ -328,19 +329,19 @@ class RevisionsDAO(RevisionRepository):
             )
             .returning(OrmRevision)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_rev = result.scalar_one_or_none()
 
         if not orm_rev:
             return None
 
-        await self.session.execute(
+        await self.execute(
             delete(OrmEntry).where(OrmEntry.revision_id == revision_id)
         )
         entries = snapshot.lessons
         self._insert_entries(revision_id, entries)
         await self._touch_teachers(entries)
-        await self.session.flush()
+        await self.flush()
 
         return self._map_to_domain(orm_rev)
 
@@ -351,7 +352,7 @@ class RevisionsDAO(RevisionRepository):
             .values(stable_polls=OrmRevision.stable_polls + 1)
             .returning(OrmRevision)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_rev = result.scalar_one_or_none()
 
         if not orm_rev:
@@ -370,7 +371,7 @@ class RevisionsDAO(RevisionRepository):
             .values(**db_values)
             .returning(OrmRevision)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_rev = result.scalar_one_or_none()
 
         if not orm_rev:
@@ -387,7 +388,7 @@ class RevisionsDAO(RevisionRepository):
             .where(OrmEntry.revision_id == revision_id)
             .order_by(OrmEntry.study_group_id, OrmEntry.ordinal, OrmEntry.position)
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [
             ResolvedLesson(
                 group_id=e.study_group_id,
@@ -410,7 +411,7 @@ class RevisionsDAO(RevisionRepository):
         ]
 
     async def latest_group_ids(self) -> list[int]:
-        latest_id = await self.session.scalar(
+        latest_id = await self.scalar(
             select(OrmRevision.id)
             .where(OrmRevision.status != RevisionStatus.REJECTED.value)
             .order_by(OrmRevision.id.desc())
@@ -424,12 +425,12 @@ class RevisionsDAO(RevisionRepository):
             .distinct()
             .order_by(OrmEntry.study_group_id)
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return list(result.scalars().all())
 
     async def remove(self, revision_id: int) -> bool:
         stmt = delete(OrmRevision).where(OrmRevision.id == revision_id)
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         assert isinstance(result, CursorResult)
         return result.rowcount > 0
 

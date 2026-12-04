@@ -5,9 +5,9 @@ from zoneinfo import ZoneInfo
 
 from aiogram.types import InlineKeyboardMarkup, InputRichBlockUnion, RichTextItalic, RichTextUnion
 
+from timetabler.application.config import AppConfig
 from timetabler.domain.schedule import DaySchedule
 from timetabler.domain.users import SubgroupMode
-from timetabler.application.config import AppConfig
 from timetabler.presentation.messages.timetable_text import (
     build_broadcast_blocks,
     build_channel_blocks,

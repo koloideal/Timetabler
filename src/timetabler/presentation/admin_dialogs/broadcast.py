@@ -14,6 +14,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
+from timetabler.application.config import AppConfig
 from timetabler.application.mass_broadcast.audience import (
     Audience,
     AudienceMode,
@@ -21,7 +22,6 @@ from timetabler.application.mass_broadcast.audience import (
     AudienceSpec,
 )
 from timetabler.application.mass_broadcast.service import BroadcastJob, MassBroadcastService
-from timetabler.application.config import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import fmt_age, section
 

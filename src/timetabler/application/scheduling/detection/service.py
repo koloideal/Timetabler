@@ -4,6 +4,7 @@ from datetime import date
 
 from timetabler.application.administration.error_reporting import ErrorReporter
 from timetabler.application.administration.settings import SettingsService
+from timetabler.application.config import AppConfig
 from timetabler.application.exceptions import NotificationError
 from timetabler.application.ports import CreatorNotifier, ScheduleParser
 from timetabler.application.scheduling.detection.candidates import build_revision_candidate
@@ -19,7 +20,6 @@ from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.revisions import Revision, RevisionKind
 from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
 from timetabler.domain.timing import LessonTimingResolver
-from timetabler.application.config import AppConfig
 
 
 class DetectRevision:

@@ -15,10 +15,10 @@ from aiogram.types import (
     RichTextUnion,
 )
 
+from timetabler.application.config import AppConfig
 from timetabler.application.models import PublishReport
 from timetabler.domain.revisions import DiffLine, Revision, RevisionKind
 from timetabler.domain.users import User, UserRole
-from timetabler.application.config import AppConfig
 from timetabler.presentation.messages.diff import render_diff_line
 
 

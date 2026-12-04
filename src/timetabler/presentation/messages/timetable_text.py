@@ -16,9 +16,9 @@ from aiogram.types import (
     RichTextUnion,
 )
 
+from timetabler.application.config import AppConfig
 from timetabler.domain.schedule import DaySchedule, LessonKind, NowStatus, NowStatusKind, ResolvedLesson
 from timetabler.domain.users import SubgroupMode
-from timetabler.application.config import AppConfig
 from timetabler.presentation.messages.formatting import format_range, format_time
 
 

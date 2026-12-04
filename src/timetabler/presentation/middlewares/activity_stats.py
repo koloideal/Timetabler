@@ -5,7 +5,8 @@ from typing import Any
 from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, Message, TelegramObject
 from dishka import AsyncContainer
-from sqlalchemy.exc import SQLAlchemyError
+
+from timetabler.application.exceptions import StorageError
 from timetabler.application.recipients.track_user_activity import TrackUserActivity
 
 
@@ -22,7 +23,7 @@ class ActivityStatsMiddleware(BaseMiddleware):
         result = await handler(event, data)
         try:
             await self._count(event, data)
-        except (SQLAlchemyError, OSError):
+        except (StorageError, OSError):
             self._logger.exception("Activity stats write failed")
         return result
 

@@ -10,9 +10,9 @@ from aiogram.exceptions import (
     TelegramRetryAfter,
 )
 
+from timetabler.application.config import MassBroadcastConfig
 from timetabler.application.ports import MassSender
 from timetabler.application.ports.mass_sender import CopyResult
-from timetabler.application.config import MassBroadcastConfig
 
 
 class TelegramMassSender(MassSender):

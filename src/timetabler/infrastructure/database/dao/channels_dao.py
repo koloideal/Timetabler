@@ -6,16 +6,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.ports.repositories import ChannelRepository
 from timetabler.domain.recipients import Channel, ChannelStatus
+from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import Channel as OrmChannel
 
 
-class ChannelsDAO(ChannelRepository):
+class ChannelsDAO(SqlAlchemyDAO, ChannelRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
     async def get_by_id(self, chat_id: int) -> Channel | None:
         query = select(OrmChannel).where(OrmChannel.chat_id == chat_id)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_channel = result.scalar_one_or_none()
 
         if orm_channel:
@@ -25,12 +26,12 @@ class ChannelsDAO(ChannelRepository):
 
     async def get_all(self) -> list[Channel]:
         query = select(OrmChannel).order_by(OrmChannel.created_at)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
     async def get_enabled(self) -> list[Channel]:
         query = select(OrmChannel).where(OrmChannel.status == ChannelStatus.APPROVED.value)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
     async def upsert_pending(self, chat_id: int, title: str | None) -> Channel | None:
@@ -42,8 +43,8 @@ class ChannelsDAO(ChannelRepository):
                 set_={"title": title, "status": ChannelStatus.PENDING.value},
             )
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
         return await self.get_by_id(chat_id)
 
@@ -54,7 +55,7 @@ class ChannelsDAO(ChannelRepository):
             .values(status=status.value)
             .returning(OrmChannel)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_channel = result.scalar_one_or_none()
 
         if not orm_channel:
@@ -64,7 +65,7 @@ class ChannelsDAO(ChannelRepository):
 
     async def remove(self, chat_id: int) -> bool:
         stmt = delete(OrmChannel).where(OrmChannel.chat_id == chat_id)
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         assert isinstance(result, CursorResult)
         return result.rowcount > 0
 

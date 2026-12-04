@@ -3,6 +3,7 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
 from timetabler.application.ports.repositories import (
@@ -14,7 +15,6 @@ from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
-from timetabler.application.config import RevisionsConfig
 
 
 class XlsxDistributionService:

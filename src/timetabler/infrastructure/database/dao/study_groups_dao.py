@@ -7,19 +7,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from timetabler.application.models import StudyGroupUsage
 from timetabler.application.ports.repositories import StudyGroupRepository, StudyGroupUsageRepository
 from timetabler.domain.groups import StudyGroup
+from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import GroupChat as OrmGroupChat
 from timetabler.infrastructure.database.models import StudyGroup as OrmStudyGroup
 from timetabler.infrastructure.database.models import TimetableRevisionEntry as OrmEntry
 from timetabler.infrastructure.database.models import User as OrmUser
 
 
-class StudyGroupsDAO(StudyGroupRepository, StudyGroupUsageRepository):
+class StudyGroupsDAO(SqlAlchemyDAO, StudyGroupRepository, StudyGroupUsageRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
     async def get_by_id(self, group_id: int) -> StudyGroup | None:
         query = select(OrmStudyGroup).where(OrmStudyGroup.group_id == group_id)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_group = result.scalar_one_or_none()
 
         if orm_group:
@@ -29,7 +30,7 @@ class StudyGroupsDAO(StudyGroupRepository, StudyGroupUsageRepository):
 
     async def get_all(self) -> list[StudyGroup]:
         query = select(OrmStudyGroup).order_by(OrmStudyGroup.group_id)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(g) for g in result.scalars().all()]
 
     async def create(self, group_id: int, alias: str | None) -> StudyGroup | None:
@@ -38,8 +39,8 @@ class StudyGroupsDAO(StudyGroupRepository, StudyGroupUsageRepository):
             .values(group_id=group_id, alias=alias)
             .on_conflict_do_nothing(index_elements=["group_id"])
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
         return await self.get_by_id(group_id)
 
@@ -49,14 +50,14 @@ class StudyGroupsDAO(StudyGroupRepository, StudyGroupUsageRepository):
             .where(OrmStudyGroup.group_id == group_id)
             .values(alias=alias)
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
         return await self.get_by_id(group_id)
 
     async def remove(self, group_id: int) -> bool:
         stmt = delete(OrmStudyGroup).where(OrmStudyGroup.group_id == group_id)
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         assert isinstance(result, CursorResult)
         return result.rowcount > 0
 
@@ -89,7 +90,7 @@ class StudyGroupsDAO(StudyGroupRepository, StudyGroupUsageRepository):
         )
 
     async def _count(self, query: Select[tuple[int]]) -> int:
-        return int((await self.session.execute(query)).scalar_one())
+        return int((await self.execute(query)).scalar_one())
 
     def _map_to_domain(self, orm_group: OrmStudyGroup) -> StudyGroup:
         return StudyGroup(

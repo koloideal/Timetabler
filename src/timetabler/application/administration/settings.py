@@ -1,6 +1,6 @@
+from timetabler.application.config import SheetsSettingsConfig
 from timetabler.application.models import SheetsSettings
 from timetabler.application.ports.repositories import SettingsRepository
-from timetabler.application.config import SheetsSettingsConfig
 
 
 class SettingsService:

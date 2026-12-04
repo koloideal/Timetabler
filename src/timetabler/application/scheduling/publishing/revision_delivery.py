@@ -2,6 +2,7 @@ import asyncio
 import logging
 import traceback
 
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import DeliveryKind, DeliveryStatus
 from timetabler.application.ports.repositories import (
@@ -15,7 +16,6 @@ from timetabler.application.scheduling.publishing.group_chat_delivery import Gro
 from timetabler.application.scheduling.publishing.planning import BroadcastAudience
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import DaySchedule
-from timetabler.application.config import RevisionsConfig
 
 
 class RevisionDeliveryExecutor:

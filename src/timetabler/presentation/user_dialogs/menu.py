@@ -33,6 +33,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.feedback import FeedbackService
+from timetabler.application.config import AppConfig
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
 from timetabler.application.recipients.study_group import StudyGroupService
@@ -53,7 +54,6 @@ from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.domain.schedule import DaySchedule, LessonKind, ResolvedLesson
 from timetabler.domain.timing import first_event, now_status
 from timetabler.domain.users import SubgroupMode, User, UserRole
-from timetabler.application.config import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import (
     format_browse_schedule,

@@ -32,6 +32,8 @@ class SqlScheduledBroadcastStore(ScheduledBroadcastStore):
                     user_ids,
                     chat_ids,
                 )
+        except StorageError:
+            raise
         except SQLAlchemyError as exc:
             raise StorageError("Cannot persist scheduled broadcast") from exc
 
@@ -39,6 +41,8 @@ class SqlScheduledBroadcastStore(ScheduledBroadcastStore):
         try:
             async with self._session_maker() as session, session.begin():
                 await ScheduledBroadcastsDAO(session).delete(row_id)
+        except StorageError:
+            raise
         except SQLAlchemyError as exc:
             raise StorageError("Cannot delete scheduled broadcast") from exc
 
@@ -46,5 +50,7 @@ class SqlScheduledBroadcastStore(ScheduledBroadcastStore):
         try:
             async with self._session_maker() as session:
                 return await ScheduledBroadcastsDAO(session).list_all()
+        except StorageError:
+            raise
         except SQLAlchemyError as exc:
             raise StorageError("Cannot restore scheduled broadcasts") from exc

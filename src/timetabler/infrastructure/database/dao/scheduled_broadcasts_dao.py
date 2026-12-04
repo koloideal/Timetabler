@@ -7,10 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import ScheduledBroadcast
 from timetabler.application.ports.repositories import ScheduledBroadcastRepository
+from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import ScheduledBroadcast as OrmScheduledBroadcast
 
 
-class ScheduledBroadcastsDAO(ScheduledBroadcastRepository):
+class ScheduledBroadcastsDAO(SqlAlchemyDAO, ScheduledBroadcastRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
@@ -32,11 +33,11 @@ class ScheduledBroadcastsDAO(ScheduledBroadcastRepository):
             chat_ids=chat_ids,
         )
         self.session.add(row)
-        await self.session.flush()
+        await self.flush()
         return int(row.id)
 
     async def list_all(self) -> list[ScheduledBroadcast]:
-        result = await self.session.execute(
+        result = await self.execute(
             select(OrmScheduledBroadcast).order_by(OrmScheduledBroadcast.run_at)
         )
         return [
@@ -53,6 +54,6 @@ class ScheduledBroadcastsDAO(ScheduledBroadcastRepository):
         ]
 
     async def delete(self, row_id: int) -> None:
-        await self.session.execute(
+        await self.execute(
             delete(OrmScheduledBroadcast).where(OrmScheduledBroadcast.id == row_id)
         )

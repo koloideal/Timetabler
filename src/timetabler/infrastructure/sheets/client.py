@@ -10,10 +10,10 @@ from googleapiclient.discovery import Resource, build
 from googleapiclient.errors import HttpError
 from httplib2 import HttpLib2Error
 
+from timetabler.application.config import SheetsClientConfig
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.ports.schedule_parser import CellValue
 from timetabler.application.ports.sheet_reader import SheetValuesReader, SheetWorkbookExporter
-from timetabler.application.config import SheetsClientConfig
 
 
 class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):

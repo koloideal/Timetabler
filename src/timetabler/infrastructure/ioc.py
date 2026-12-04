@@ -9,6 +9,14 @@ from timetabler.application.administration.feedback import FeedbackService
 from timetabler.application.administration.record_chat_message import RecordGroupChatMessage
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
+from timetabler.application.config import (
+    AppConfig,
+    MassBroadcastConfig,
+    PollerConfig,
+    RevisionsConfig,
+    SheetsClientConfig,
+    SheetsSettingsConfig,
+)
 from timetabler.application.mass_broadcast.audience import AudienceService
 from timetabler.application.mass_broadcast.service import MassBroadcastService
 from timetabler.application.ports import (
@@ -47,14 +55,6 @@ from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver
-from timetabler.application.config import (
-    AppConfig,
-    MassBroadcastConfig,
-    PollerConfig,
-    RevisionsConfig,
-    SheetsClientConfig,
-    SheetsSettingsConfig,
-)
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.config import new_engine, new_session_maker
 from timetabler.infrastructure.database.dao import (

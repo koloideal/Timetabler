@@ -14,12 +14,12 @@ from aiogram.types import (
     ReplyParameters,
 )
 
+from timetabler.application.config import AppConfig
 from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import PublishReport
 from timetabler.application.ports import CreatorNotifier
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
-from timetabler.application.config import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import (
     error_text,

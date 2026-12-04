@@ -7,16 +7,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.ports.repositories import GroupChatRepository
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
+from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import GroupChat as OrmGroupChat
 
 
-class GroupChatsDAO(GroupChatRepository):
+class GroupChatsDAO(SqlAlchemyDAO, GroupChatRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
     async def get_by_id(self, chat_id: int) -> GroupChat | None:
         query = select(OrmGroupChat).where(OrmGroupChat.chat_id == chat_id)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_chat = result.scalar_one_or_none()
 
         if orm_chat:
@@ -40,19 +41,19 @@ class GroupChatsDAO(GroupChatRepository):
                 },
             )
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
         return await self.get_by_id(chat_id)
 
     async def get_all(self) -> list[GroupChat]:
         query = select(OrmGroupChat).order_by(OrmGroupChat.created_at)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
     async def get_active(self) -> list[GroupChat]:
         query = select(OrmGroupChat).where(OrmGroupChat.status == GroupChatStatus.ACTIVE.value)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
     async def get_pending_for_user(self, user_id: int) -> list[GroupChat]:
@@ -60,7 +61,7 @@ class GroupChatsDAO(GroupChatRepository):
             OrmGroupChat.status == GroupChatStatus.NOT_CONFIGURED.value,
             OrmGroupChat.added_by_user_id == user_id,
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
     async def set_status(self, chat_id: int, status: GroupChatStatus) -> GroupChat | None:
@@ -89,7 +90,7 @@ class GroupChatsDAO(GroupChatRepository):
             .values(chat_id=new_chat_id)
             .returning(OrmGroupChat)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_chat = result.scalar_one_or_none()
 
         if not orm_chat:
@@ -99,7 +100,7 @@ class GroupChatsDAO(GroupChatRepository):
 
     async def remove(self, chat_id: int) -> bool:
         stmt = delete(OrmGroupChat).where(OrmGroupChat.chat_id == chat_id)
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         assert isinstance(result, CursorResult)
         return result.rowcount > 0
 
@@ -110,7 +111,7 @@ class GroupChatsDAO(GroupChatRepository):
             .values(**values)
             .returning(OrmGroupChat)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_chat = result.scalar_one_or_none()
 
         if not orm_chat:

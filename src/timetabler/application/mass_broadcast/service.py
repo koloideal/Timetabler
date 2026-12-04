@@ -3,12 +3,12 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from timetabler.application.config import MassBroadcastConfig
 from timetabler.application.exceptions import NotificationError, StorageError
 from timetabler.application.mass_broadcast.audience import Audience
 from timetabler.application.ports import CreatorNotifier, MassSender
 from timetabler.application.ports.mass_sender import CopyResult
 from timetabler.application.ports.scheduled_broadcast_store import ScheduledBroadcastStore
-from timetabler.application.config import MassBroadcastConfig
 
 
 @dataclass

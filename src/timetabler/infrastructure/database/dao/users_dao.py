@@ -18,16 +18,17 @@ from timetabler.application.ports.repositories import (
     UserRepository,
 )
 from timetabler.domain.users import SubgroupMode, User, UserRole
+from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import User as OrmUser
 
 
-class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityRepository, UserAccountRepository):
+class UsersDAO(SqlAlchemyDAO, UserRepository, UserDeliveryStateRepository, UserActivityRepository, UserAccountRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
     async def get_by_id(self, user_id: int) -> User | None:
         query = select(OrmUser).where(OrmUser.user_id == user_id)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_user = result.scalar_one_or_none()
 
         if orm_user:
@@ -42,10 +43,10 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .on_conflict_do_nothing(index_elements=["user_id"])
         )
 
-        await self.session.execute(new_orm_user)
-        await self.session.flush()
+        await self.execute(new_orm_user)
+        await self.flush()
 
-        orm_user = await self.session.scalar(select(OrmUser).where(OrmUser.user_id == user_id))
+        orm_user = await self.scalar(select(OrmUser).where(OrmUser.user_id == user_id))
         if not orm_user:
             return None
 
@@ -53,7 +54,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
 
     async def get_by_username(self, username: str) -> User | None:
         query = select(OrmUser).where(OrmUser.username == username)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_user = result.scalar_one_or_none()
 
         if orm_user:
@@ -63,7 +64,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
 
     async def get_all(self) -> list[User]:
         query = select(OrmUser)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(u) for u in result.scalars().all()]
 
     async def get_delivery_candidates(self) -> list[User]:
@@ -71,12 +72,12 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             OrmUser.is_banned.is_(False),
             OrmUser.bot_blocked.is_(False),
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(u) for u in result.scalars().all()]
 
     async def get_subscribed_to_group(self, group_id: int) -> list[User]:
         query = select(OrmUser).where(OrmUser.groups.any(literal(str(group_id))))
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(u) for u in result.scalars().all()]
 
     async def update_groups(self, user_id: int, groups: list[int]) -> User | None:
@@ -86,7 +87,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(groups=[str(g) for g in groups])
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
 
         if not orm_user:
@@ -101,7 +102,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(teachers=teachers)
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
 
         if not orm_user:
@@ -116,7 +117,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(username=username)
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
 
         if not orm_user:
@@ -131,7 +132,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(notifications_enabled=enabled)
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
 
         if not orm_user:
@@ -157,7 +158,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(subgroup_modes=modes)
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
 
         if not orm_user:
@@ -172,7 +173,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(role=role.value if role else None)
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
         if not orm_user:
             return None
@@ -187,7 +188,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(self_teacher=teacher)
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
         if not orm_user:
             return None
@@ -200,7 +201,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(main_group=group_id)
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
         if not orm_user:
             return None
@@ -213,7 +214,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(is_banned=is_banned)
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
 
         if not orm_user:
@@ -230,7 +231,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .values(xlsx_recipient=enabled)
             .returning(OrmUser)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         orm_user = result.scalar_one_or_none()
 
         if not orm_user:
@@ -244,12 +245,12 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             OrmUser.is_banned.is_(False),
             OrmUser.bot_blocked.is_(False),
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(u) for u in result.scalars().all()]
 
     async def get_state(self, user_id: int) -> UserDeliveryState | None:
         query = select(OrmUser.bot_blocked).where(OrmUser.user_id == user_id)
-        blocked = await self.session.scalar(query)
+        blocked = await self.scalar(query)
         if blocked is None:
             return None
         return UserDeliveryState(user_id=user_id, bot_blocked=blocked)
@@ -260,8 +261,8 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .where(OrmUser.user_id == user_id)
             .values(bot_blocked=blocked)
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
     async def touch_last_seen(self, user_id: int, now: datetime) -> None:
         stmt = (
@@ -269,8 +270,8 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .where(OrmUser.user_id == user_id)
             .values(last_seen_at=now)
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
     async def bump_activity(
         self, user_id: int, button_clicks: int = 0, start_count: int = 0
@@ -283,8 +284,8 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
                 start_count=OrmUser.start_count + start_count,
             )
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
     async def stats(self, now: datetime, top_limit: int = 5) -> UserStats:
         day = now - timedelta(hours=24)
@@ -298,7 +299,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             func.count().filter(OrmUser.last_seen_at >= day).label("active_24h"),
             func.count().filter(OrmUser.last_seen_at >= week).label("active_7d"),
         )
-        row = (await self.session.execute(query)).one()
+        row = (await self.execute(query)).one()
 
         grp = func.unnest(OrmUser.groups).label("grp")
         top_query = (
@@ -307,7 +308,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .order_by(desc("cnt"), grp)
             .limit(top_limit)
         )
-        top_rows = (await self.session.execute(top_query)).all()
+        top_rows = (await self.execute(top_query)).all()
 
         tch = func.unnest(OrmUser.teachers).label("tch")
         top_teachers_query = (
@@ -316,7 +317,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .order_by(desc("cnt"), tch)
             .limit(top_limit)
         )
-        top_teacher_rows = (await self.session.execute(top_teachers_query)).all()
+        top_teacher_rows = (await self.execute(top_teachers_query)).all()
 
         activity = (OrmUser.button_clicks + OrmUser.start_count).label("act")
         top_active_query = (
@@ -328,7 +329,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
             .order_by(desc("act"), OrmUser.user_id)
             .limit(top_limit)
         )
-        top_active_rows = (await self.session.execute(top_active_query)).all()
+        top_active_rows = (await self.execute(top_active_query)).all()
 
         return UserStats(
             total=row.total,
@@ -351,7 +352,7 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
 
     async def get_account(self, user_id: int) -> UserAccount | None:
         query = select(OrmUser).where(OrmUser.user_id == user_id)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_user = result.scalar_one_or_none()
         if not orm_user:
             return None
@@ -359,14 +360,14 @@ class UsersDAO(UserRepository, UserDeliveryStateRepository, UserActivityReposito
 
     async def list_accounts(self) -> list[UserAccount]:
         query = select(OrmUser)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_account(u) for u in result.scalars().all()]
 
     async def delete(self, user_id: int) -> bool:
         stmt = delete(OrmUser).where(OrmUser.user_id == user_id)
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         assert isinstance(result, CursorResult)
-        await self.session.flush()
+        await self.flush()
         return bool(result.rowcount)
 
     def _map_to_domain(self, orm_user: OrmUser) -> User:

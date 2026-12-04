@@ -28,11 +28,16 @@ from dishka.integrations.aiogram_dialog import inject
 from timetabler.application.administration.chat_log import ChatLogService
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
+from timetabler.application.config import AppConfig
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.models import DashboardStats, UserAccount
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatNotConfigurableError, GroupChatService
-from timetabler.application.recipients.study_group import GroupAliasTooLongError, StudyGroupInUseError, StudyGroupService
+from timetabler.application.recipients.study_group import (
+    GroupAliasTooLongError,
+    StudyGroupInUseError,
+    StudyGroupService,
+)
 from timetabler.application.recipients.user import UserService
 from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.scheduling.browse import fuzzy_match
@@ -45,7 +50,6 @@ from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.recipients import ChannelStatus, GroupChatStatus
 from timetabler.domain.revisions import Revision, RevisionStatus
 from timetabler.domain.users import SubgroupMode, User, UserRole
-from timetabler.application.config import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.dao import DeliveriesDAO
 from timetabler.infrastructure.sheets import GoogleSheetsClient

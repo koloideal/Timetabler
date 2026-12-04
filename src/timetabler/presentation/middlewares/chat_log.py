@@ -7,9 +7,9 @@ from aiogram import BaseMiddleware, Bot
 from aiogram.enums.chat_type import ChatType
 from aiogram.types import Message, TelegramObject
 from dishka import AsyncContainer
-from sqlalchemy.exc import SQLAlchemyError
 
 from timetabler.application.administration.record_chat_message import RecordGroupChatMessage
+from timetabler.application.exceptions import StorageError
 
 
 class _MessageFields(TypedDict):
@@ -39,7 +39,7 @@ class ChatLogMiddleware(BaseMiddleware):
         if isinstance(event, Message):
             try:
                 await self._log(event, data)
-            except (SQLAlchemyError, OSError):
+            except (StorageError, OSError):
                 self._logger.exception("Chat message log failed")
             except Exception:
                 self._logger.exception("Chat message log crashed")

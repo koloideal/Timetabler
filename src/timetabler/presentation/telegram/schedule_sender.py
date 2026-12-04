@@ -20,12 +20,12 @@ from aiogram.types import (
     RichTextItalic,
 )
 
+from timetabler.application.config import AppConfig
 from timetabler.application.ports import ChatDelivery, ScheduleSender
 from timetabler.application.scheduling.browse import lessons_for_teacher
 from timetabler.domain.revisions import DiffLine
 from timetabler.domain.schedule import DaySchedule
 from timetabler.domain.users import SubgroupMode
-from timetabler.application.config import AppConfig
 from timetabler.presentation.messages import (
     channel_blocks,
     format_browse_schedule,

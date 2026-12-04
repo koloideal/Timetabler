@@ -2,13 +2,13 @@ import asyncio
 import logging
 from datetime import date
 
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.ports import ScheduleSender
 from timetabler.application.ports.repositories import (
     RevisionRepository,
     SentMessageRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
-from timetabler.application.config import RevisionsConfig
 
 
 class WithdrawDay:

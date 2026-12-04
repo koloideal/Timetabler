@@ -6,6 +6,7 @@ from typing import Any
 from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject, Update
 from dishka import AsyncContainer
+
 from timetabler.application.recipients.check_user_access import CheckUserAccess
 
 

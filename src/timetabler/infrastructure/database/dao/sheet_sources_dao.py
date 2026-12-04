@@ -4,16 +4,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import SheetSource
 from timetabler.application.ports.repositories import SheetSourceRepository
+from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import SheetSource as OrmSheetSource
 
 
-class SheetSourcesDAO(SheetSourceRepository):
+class SheetSourcesDAO(SqlAlchemyDAO, SheetSourceRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
     async def get_by_weekday(self, weekday: int) -> SheetSource | None:
         query = select(OrmSheetSource).where(OrmSheetSource.weekday == weekday)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         orm_source = result.scalar_one_or_none()
 
         if orm_source:
@@ -23,7 +24,7 @@ class SheetSourcesDAO(SheetSourceRepository):
 
     async def get_all(self) -> list[SheetSource]:
         query = select(OrmSheetSource).order_by(OrmSheetSource.weekday)
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(s) for s in result.scalars().all()]
 
     async def set_spreadsheet(self, weekday: int, spreadsheet_id: str | None) -> None:
@@ -35,8 +36,8 @@ class SheetSourcesDAO(SheetSourceRepository):
                 set_={"spreadsheet_id": spreadsheet_id, "last_header": None, "last_hash": None},
             )
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
     async def set_last_header(self, weekday: int, last_header: str) -> None:
         stmt = (
@@ -44,8 +45,8 @@ class SheetSourcesDAO(SheetSourceRepository):
             .where(OrmSheetSource.weekday == weekday)
             .values(last_header=last_header)
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
     async def set_last_hash(self, weekday: int, last_hash: str) -> None:
         stmt = (
@@ -53,8 +54,8 @@ class SheetSourcesDAO(SheetSourceRepository):
             .where(OrmSheetSource.weekday == weekday)
             .values(last_hash=last_hash)
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
     def _map_to_domain(self, orm_source: OrmSheetSource) -> SheetSource:
         return SheetSource(

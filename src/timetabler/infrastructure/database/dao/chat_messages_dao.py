@@ -7,10 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import ChatMessage
 from timetabler.application.ports.repositories import ChatMessageRepository
+from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import ChatMessage as OrmChatMessage
 
 
-class ChatMessagesDAO(ChatMessageRepository):
+class ChatMessagesDAO(SqlAlchemyDAO, ChatMessageRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
@@ -45,7 +46,7 @@ class ChatMessagesDAO(ChatMessageRepository):
             )
             .on_conflict_do_nothing(constraint="uq_chat_messages_chat_msg")
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         assert isinstance(result, CursorResult)
         return result.rowcount > 0
 
@@ -59,7 +60,7 @@ class ChatMessagesDAO(ChatMessageRepository):
             .offset(offset)
             .limit(limit)
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(m) for m in result.scalars().all()]
 
     async def count(self, chat_id: int) -> int:
@@ -68,14 +69,14 @@ class ChatMessagesDAO(ChatMessageRepository):
             .select_from(OrmChatMessage)
             .where(OrmChatMessage.chat_id == chat_id)
         )
-        return int((await self.session.execute(query)).scalar_one())
+        return int((await self.execute(query)).scalar_one())
 
     async def delete_before(self, cutoff: datetime) -> int:
-        result = await self.session.execute(
+        result = await self.execute(
             delete(OrmChatMessage).where(OrmChatMessage.sent_at < cutoff)
         )
         assert isinstance(result, CursorResult)
-        await self.session.flush()
+        await self.flush()
         return result.rowcount or 0
 
     def _map_to_domain(self, orm: OrmChatMessage) -> ChatMessage:

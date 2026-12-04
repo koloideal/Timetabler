@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 
+from timetabler.application.config import PollerConfig
 from timetabler.application.models import DashboardStats
 from timetabler.application.ports.repositories import (
     DeliveryRepository,
@@ -7,7 +8,6 @@ from timetabler.application.ports.repositories import (
     SettingsRepository,
     UserActivityRepository,
 )
-from timetabler.application.config import PollerConfig
 
 
 class StatsService:

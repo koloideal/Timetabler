@@ -9,11 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import Delivery, DeliveryKind, DeliveryStatus, FailedDelivery
 from timetabler.application.ports.repositories import DeliveryRepository
+from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import Delivery as OrmDelivery
 from timetabler.infrastructure.database.models import TimetableRevision as OrmRevision
 
 
-class DeliveriesDAO(DeliveryRepository):
+class DeliveriesDAO(SqlAlchemyDAO, DeliveryRepository):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
@@ -32,8 +33,8 @@ class DeliveriesDAO(DeliveryRepository):
                 index_elements=["revision_id", "kind", "chat_id"]
             )
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
     async def get_pending(self, revision_id: int) -> list[Delivery]:
         query = (
@@ -44,7 +45,7 @@ class DeliveriesDAO(DeliveryRepository):
             )
             .order_by(OrmDelivery.id)
         )
-        result = await self.session.execute(query)
+        result = await self.execute(query)
         return [self._map_to_domain(d) for d in result.scalars().all()]
 
     async def set_status(self, delivery_id: int, status: DeliveryStatus, error: str | None = None) -> None:
@@ -53,8 +54,8 @@ class DeliveriesDAO(DeliveryRepository):
             .where(OrmDelivery.id == delivery_id)
             .values(status=status.value, sent_at=func.now(), error=error)
         )
-        await self.session.execute(stmt)
-        await self.session.flush()
+        await self.execute(stmt)
+        await self.flush()
 
     async def reset_for_revision(self, revision_id: int, kinds: tuple[DeliveryKind, ...]) -> int:
         stmt = (
@@ -65,9 +66,9 @@ class DeliveriesDAO(DeliveryRepository):
             )
             .values(status=DeliveryStatus.PENDING.value, error=None)
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         assert isinstance(result, CursorResult)
-        await self.session.flush()
+        await self.flush()
         return result.rowcount or 0
 
     async def delete_before(self, cutoff: datetime) -> int:
@@ -75,9 +76,9 @@ class DeliveriesDAO(DeliveryRepository):
             OrmDelivery.sent_at.isnot(None),
             OrmDelivery.sent_at < cutoff,
         )
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         assert isinstance(result, CursorResult)
-        await self.session.flush()
+        await self.flush()
         return result.rowcount or 0
 
     async def failed_since(self, cutoff: datetime) -> int:
@@ -88,8 +89,8 @@ class DeliveriesDAO(DeliveryRepository):
                 OrmDelivery.sent_at >= cutoff,
             )
         )
-        result = await self.session.execute(query)
-        return result.scalar_one()
+        result = await self.execute(query)
+        return int(result.scalar_one())
 
     _FAILED_COLS = (
         OrmDelivery.id,
@@ -108,7 +109,7 @@ class DeliveriesDAO(DeliveryRepository):
             .order_by(desc(OrmDelivery.id))
             .limit(limit)
         )
-        rows = (await self.session.execute(query)).all()
+        rows = (await self.execute(query)).all()
         return [self._map_failed(r) for r in rows]
 
     async def get_failed(self, delivery_id: int) -> FailedDelivery | None:
@@ -117,14 +118,14 @@ class DeliveriesDAO(DeliveryRepository):
             .join(OrmRevision, OrmDelivery.revision_id == OrmRevision.id)
             .where(OrmDelivery.id == delivery_id)
         )
-        row = (await self.session.execute(query)).one_or_none()
+        row = (await self.execute(query)).one_or_none()
         return self._map_failed(row) if row else None
 
     async def delete(self, delivery_id: int) -> bool:
         stmt = delete(OrmDelivery).where(OrmDelivery.id == delivery_id)
-        result = await self.session.execute(stmt)
+        result = await self.execute(stmt)
         assert isinstance(result, CursorResult)
-        await self.session.flush()
+        await self.flush()
         return bool(result.rowcount)
 
     def _map_failed(self, row: Row[Any]) -> FailedDelivery:
