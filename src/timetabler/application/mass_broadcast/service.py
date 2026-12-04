@@ -4,14 +4,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from aiogram.exceptions import TelegramAPIError
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from timetabler.application.exceptions import StorageError
 from timetabler.application.mass_broadcast.audience import Audience
 from timetabler.application.ports import CreatorNotifier, MassSender
 from timetabler.application.ports.mass_sender import CopyResult
+from timetabler.application.ports.scheduled_broadcast_store import ScheduledBroadcastStore
 from timetabler.infrastructure.config.app import MassBroadcastConfig
-from timetabler.infrastructure.database.dao.scheduled_broadcasts_dao import ScheduledBroadcastsDAO
 
 
 @dataclass
@@ -51,12 +50,12 @@ class MassBroadcastService:
         sender: MassSender,
         notifier: CreatorNotifier,
         config: MassBroadcastConfig,
-        session_maker: async_sessionmaker[AsyncSession] | None = None,
+        store: ScheduledBroadcastStore | None = None,
     ) -> None:
         self.sender = sender
         self.notifier = notifier
         self.config = config
-        self._session_maker = session_maker
+        self._store = store
         self._jobs: dict[int, BroadcastJob] = {}
         self._persisted: dict[int, int] = {}
         self._counter = 0
@@ -123,39 +122,39 @@ class MassBroadcastService:
         return job
 
     async def _persist_row(self, job: BroadcastJob) -> None:
-        if self._session_maker is None or job.scheduled_for is None:
+        if self._store is None or job.scheduled_for is None:
             return
         try:
-            async with self._session_maker() as session, session.begin():
-                row_id = await ScheduledBroadcastsDAO(session).create(
-                    label=job.label,
-                    src_chat_id=job.from_chat_id,
-                    src_message_ids=job.message_ids,
-                    run_at=job.scheduled_for,
-                    user_ids=job.users,
-                    chat_ids=job.chats,
-                )
+            assert self._store is not None
+            row_id = await self._store.create(
+                label=job.label,
+                src_chat_id=job.from_chat_id,
+                src_message_ids=job.message_ids,
+                run_at=job.scheduled_for,
+                user_ids=job.users,
+                chat_ids=job.chats,
+            )
             self._persisted[job.id] = row_id
-        except SQLAlchemyError:
+        except StorageError:
             self._logger.exception("Cannot persist scheduled broadcast #%s", job.id)
 
     async def _drop_row(self, job_id: int) -> None:
         row_id = self._persisted.pop(job_id, None)
-        if row_id is None or self._session_maker is None:
+        if row_id is None or self._store is None:
             return
         try:
-            async with self._session_maker() as session, session.begin():
-                await ScheduledBroadcastsDAO(session).delete(row_id)
-        except SQLAlchemyError:
+            assert self._store is not None
+            await self._store.delete(row_id)
+        except StorageError:
             self._logger.exception("Cannot delete scheduled broadcast row %s", row_id)
 
     async def restore(self) -> None:
-        if self._session_maker is None:
+        if self._store is None:
             return
         try:
-            async with self._session_maker() as session:
-                rows = await ScheduledBroadcastsDAO(session).list_all()
-        except SQLAlchemyError:
+            assert self._store is not None
+            rows = await self._store.list_all()
+        except StorageError:
             self._logger.exception("Cannot restore scheduled broadcasts")
             return
         for row in rows:

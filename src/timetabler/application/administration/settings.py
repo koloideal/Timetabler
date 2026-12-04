@@ -1,10 +1,10 @@
 from timetabler.application.models import SheetsSettings
+from timetabler.application.ports.repositories import SettingsRepository
 from timetabler.infrastructure.config.app import SheetsSettingsConfig
-from timetabler.infrastructure.database.dao import SettingsDAO
 
 
 class SettingsService:
-    def __init__(self, settings_dao: SettingsDAO, config: SheetsSettingsConfig) -> None:
+    def __init__(self, settings_dao: SettingsRepository, config: SheetsSettingsConfig) -> None:
         self.settings_dao = settings_dao
         self.config = config
 

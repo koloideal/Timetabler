@@ -5,10 +5,17 @@ from zoneinfo import ZoneInfo
 
 from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import DeliveryKind, PublishReport
 from timetabler.application.ports import CreatorNotifier
+from timetabler.application.ports.repositories import (
+    ChannelRepository,
+    DeliveryRepository,
+    GroupChatRepository,
+    RevisionRepository,
+    UserRepository,
+)
+from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.publishing.planning import select_broadcast_audience
 from timetabler.application.scheduling.publishing.revision_delivery import RevisionDeliveryExecutor
@@ -17,13 +24,6 @@ from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxD
 from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
 from timetabler.domain.schedule import DaySchedule
 from timetabler.infrastructure.config.app import RevisionsConfig
-from timetabler.infrastructure.database.dao import (
-    ChannelsDAO,
-    DeliveriesDAO,
-    GroupChatsDAO,
-    RevisionsDAO,
-    UsersDAO,
-)
 
 
 def changed_revision_groups(revision: Revision, day: DaySchedule) -> set[int]:
@@ -36,12 +36,12 @@ def changed_revision_groups(revision: Revision, day: DaySchedule) -> set[int]:
 class PublishRevision:
     def __init__(
         self,
-        session: AsyncSession,
-        revisions_dao: RevisionsDAO,
-        channels_dao: ChannelsDAO,
-        group_chats_dao: GroupChatsDAO,
-        users_dao: UsersDAO,
-        deliveries_dao: DeliveriesDAO,
+        uow: UnitOfWork,
+        revisions_dao: RevisionRepository,
+        channels_dao: ChannelRepository,
+        group_chats_dao: GroupChatRepository,
+        users_dao: UserRepository,
+        deliveries_dao: DeliveryRepository,
         schedule_catalog: ScheduleCatalog,
         teacher_changes: TeacherChangeDetector,
         delivery_executor: RevisionDeliveryExecutor,
@@ -49,7 +49,7 @@ class PublishRevision:
         notifier: CreatorNotifier,
         config: RevisionsConfig,
     ) -> None:
-        self.session = session
+        self.uow = uow
         self.revisions_dao = revisions_dao
         self.channels_dao = channels_dao
         self.group_chats_dao = group_chats_dao
@@ -87,7 +87,7 @@ class PublishRevision:
             changed_teachers,
         )
         await self.deliveries_dao.ensure(revision.id, audience.recipients)
-        await self.session.commit()
+        await self.uow.commit()
 
         planned = audience.planned
         self._events.info(
@@ -108,7 +108,7 @@ class PublishRevision:
             status=RevisionStatus.PUBLISHED,
             published_at=datetime.now(ZoneInfo(self.config.update_timezone)),
         )
-        await self.session.commit()
+        await self.uow.commit()
 
         failed = sum(errors for _, errors in stats.values())
         total_age = int((datetime.now(UTC) - revision.detected_at).total_seconds())

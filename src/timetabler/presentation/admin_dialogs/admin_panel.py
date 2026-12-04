@@ -28,6 +28,7 @@ from dishka.integrations.aiogram_dialog import inject
 from timetabler.application.administration.chat_log import ChatLogService
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
+from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.models import DashboardStats
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatNotConfigurableError, GroupChatService
@@ -46,7 +47,7 @@ from timetabler.domain.users import SubgroupMode, User, UserRole
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.dao import DeliveriesDAO
-from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
+from timetabler.infrastructure.sheets import GoogleSheetsClient
 from timetabler.presentation.admin_dialogs.broadcast import build_broadcast_windows
 from timetabler.presentation.messages import fmt_age, section, subgroup_markup
 from timetabler.presentation.messages import preview as schedule_preview

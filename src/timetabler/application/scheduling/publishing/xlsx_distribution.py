@@ -3,30 +3,32 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
+from timetabler.application.ports.repositories import (
+    RevisionRepository,
+    UserRepository,
+)
+from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import RevisionsConfig
-from timetabler.infrastructure.database.dao import RevisionsDAO, UsersDAO
-from timetabler.infrastructure.sheets import SheetAccessError
 
 
 class XlsxDistributionService:
     def __init__(
         self,
         sender: ScheduleSender,
-        session: AsyncSession,
-        users_dao: UsersDAO,
-        revisions_dao: RevisionsDAO,
+        uow: UnitOfWork,
+        users_dao: UserRepository,
+        revisions_dao: RevisionRepository,
         notifier: CreatorNotifier,
         config: RevisionsConfig,
         sheets_service: SheetsService,
     ) -> None:
         self.sender = sender
-        self.session = session
+        self.uow = uow
         self.users_dao = users_dao
         self.revisions_dao = revisions_dao
         self.notifier = notifier
@@ -72,7 +74,7 @@ class XlsxDistributionService:
             )
             if delivery.forbidden:
                 await self.users_dao.set_bot_blocked(user.user_id, True)
-                await self.session.commit()
+                await self.uow.commit()
             elif delivery.message_id is not None:
                 sent += 1
             await asyncio.sleep(self.config.send_delay_seconds)

@@ -7,3 +7,7 @@ class SheetValuesReader(Protocol):
     async def read_values(
         self, spreadsheet_id: str, a1_range: str
     ) -> list[list[CellValue]]: ...
+
+
+class SheetWorkbookExporter(Protocol):
+    async def export_xlsx(self, spreadsheet_id: str) -> bytes: ...

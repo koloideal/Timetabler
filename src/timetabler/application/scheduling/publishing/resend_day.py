@@ -1,21 +1,23 @@
 from datetime import date
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from timetabler.application.models import DeliveryKind
+from timetabler.application.ports.repositories import (
+    DeliveryRepository,
+    RevisionRepository,
+)
+from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
-from timetabler.infrastructure.database.dao import DeliveriesDAO, RevisionsDAO
 
 
 class ResendDay:
     def __init__(
         self,
-        session: AsyncSession,
-        revisions_dao: RevisionsDAO,
-        deliveries_dao: DeliveriesDAO,
+        uow: UnitOfWork,
+        revisions_dao: RevisionRepository,
+        deliveries_dao: DeliveryRepository,
         publish_revision: PublishRevision,
     ) -> None:
-        self.session = session
+        self.uow = uow
         self.revisions_dao = revisions_dao
         self.deliveries_dao = deliveries_dao
         self.publish_revision = publish_revision
@@ -27,6 +29,6 @@ class ResendDay:
         await self.deliveries_dao.reset_for_revision(
             revision.id, (DeliveryKind.DM, DeliveryKind.CHAT)
         )
-        await self.session.commit()
+        await self.uow.commit()
         await self.publish_revision.execute(revision, force_all_groups=True)
         return revision.id

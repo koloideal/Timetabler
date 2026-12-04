@@ -2,25 +2,27 @@ import asyncio
 import logging
 from datetime import date
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from timetabler.application.ports import ScheduleSender
+from timetabler.application.ports.repositories import (
+    RevisionRepository,
+    SentMessageRepository,
+)
+from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.infrastructure.config.app import RevisionsConfig
-from timetabler.infrastructure.database.dao import RevisionsDAO, SentMessagesDAO
 
 
 class WithdrawDay:
     def __init__(
         self,
         sender: ScheduleSender,
-        session: AsyncSession,
-        revisions_dao: RevisionsDAO,
-        sent_messages_dao: SentMessagesDAO,
+        uow: UnitOfWork,
+        revisions_dao: RevisionRepository,
+        sent_messages_dao: SentMessageRepository,
         config: RevisionsConfig,
         creator_id: int,
     ) -> None:
         self.sender = sender
-        self.session = session
+        self.uow = uow
         self.revisions_dao = revisions_dao
         self.sent_messages_dao = sent_messages_dao
         self.config = config
@@ -36,7 +38,7 @@ class WithdrawDay:
                 continue
             await self.sender.delete_message(message.chat_id, message.message_id)
             await self.sent_messages_dao.remove(message.id)
-            await self.session.commit()
+            await self.uow.commit()
             removed += 1
             await asyncio.sleep(self.config.send_delay_seconds)
         if removed:

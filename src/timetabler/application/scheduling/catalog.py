@@ -2,17 +2,20 @@ from dataclasses import replace
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from timetabler.application.ports.repositories import (
+    RevisionRepository,
+    StudyGroupRepository,
+)
 from timetabler.domain.revisions import Revision, RevisionStatus
 from timetabler.domain.schedule import DaySchedule, ParsedTimetable, ResolvedLesson, TimetableEntry
 from timetabler.domain.timing import LessonTimingResolver
-from timetabler.infrastructure.database.dao import RevisionsDAO, StudyGroupsDAO
 
 
 class ScheduleCatalog:
     def __init__(
         self,
-        revisions_dao: RevisionsDAO,
-        study_groups_dao: StudyGroupsDAO,
+        revisions_dao: RevisionRepository,
+        study_groups_dao: StudyGroupRepository,
         timing: LessonTimingResolver,
         update_timezone: ZoneInfo,
         creator_id: int,

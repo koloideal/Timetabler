@@ -3,9 +3,13 @@ import logging
 import traceback
 
 from aiogram.exceptions import TelegramAPIError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import DeliveryKind, DeliveryStatus
+from timetabler.application.ports.repositories import (
+    DeliveryRepository,
+    GroupChatRepository,
+)
+from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
 from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
 from timetabler.application.scheduling.publishing.group_chat_delivery import GroupChatDeliveryService
@@ -13,21 +17,20 @@ from timetabler.application.scheduling.publishing.planning import BroadcastAudie
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import DaySchedule
 from timetabler.infrastructure.config.app import RevisionsConfig
-from timetabler.infrastructure.database.dao import DeliveriesDAO, GroupChatsDAO
 
 
 class RevisionDeliveryExecutor:
     def __init__(
         self,
-        session: AsyncSession,
-        deliveries_dao: DeliveriesDAO,
-        group_chats_dao: GroupChatsDAO,
+        uow: UnitOfWork,
+        deliveries_dao: DeliveryRepository,
+        group_chats_dao: GroupChatRepository,
         channel_delivery: ChannelDeliveryService,
         group_chat_delivery: GroupChatDeliveryService,
         direct_delivery: DirectMessageDeliveryService,
         config: RevisionsConfig,
     ) -> None:
-        self.session = session
+        self.uow = uow
         self.deliveries_dao = deliveries_dao
         self.group_chats_dao = group_chats_dao
         self.channel_delivery = channel_delivery
@@ -94,6 +97,6 @@ class RevisionDeliveryExecutor:
                 DeliveryStatus.SENT if ok else DeliveryStatus.FAILED,
                 error if not ok else None,
             )
-            await self.session.commit()
+            await self.uow.commit()
             await asyncio.sleep(self.config.send_delay_seconds)
         return stats

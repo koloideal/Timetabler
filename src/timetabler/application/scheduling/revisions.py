@@ -1,15 +1,18 @@
 from datetime import date, datetime
 
+from timetabler.application.ports.repositories import (
+    RevisionRepository,
+    StudyGroupRepository,
+)
 from timetabler.domain.revisions import DiffLine, Revision, RevisionKind, RevisionStatus
 from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
-from timetabler.infrastructure.database.dao import RevisionsDAO, StudyGroupsDAO
 
 
 class RevisionService:
     def __init__(
         self,
-        revisions_dao: RevisionsDAO,
-        study_groups_dao: StudyGroupsDAO,
+        revisions_dao: RevisionRepository,
+        study_groups_dao: StudyGroupRepository,
     ) -> None:
         self.revisions_dao = revisions_dao
         self.study_groups_dao = study_groups_dao

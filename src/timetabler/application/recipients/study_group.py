@@ -1,5 +1,5 @@
+from timetabler.application.ports.repositories import StudyGroupRepository
 from timetabler.domain.groups import StudyGroup
-from timetabler.infrastructure.database.dao import StudyGroupsDAO
 
 
 class GroupAliasTooLongError(ValueError):
@@ -9,7 +9,7 @@ class GroupAliasTooLongError(ValueError):
 
 
 class StudyGroupService:
-    def __init__(self, study_groups_dao: StudyGroupsDAO, max_alias_length: int) -> None:
+    def __init__(self, study_groups_dao: StudyGroupRepository, max_alias_length: int) -> None:
         self.study_groups_dao = study_groups_dao
         self.max_alias_length = max_alias_length
 

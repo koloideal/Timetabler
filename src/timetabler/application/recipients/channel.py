@@ -1,9 +1,9 @@
+from timetabler.application.ports.repositories import ChannelRepository
 from timetabler.domain.recipients import Channel, ChannelStatus
-from timetabler.infrastructure.database.dao import ChannelsDAO
 
 
 class ChannelService:
-    def __init__(self, channels_dao: ChannelsDAO) -> None:
+    def __init__(self, channels_dao: ChannelRepository) -> None:
         self.channels_dao = channels_dao
 
     async def register_pending(self, chat_id: int, title: str | None) -> Channel | None:

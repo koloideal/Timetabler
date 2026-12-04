@@ -1,17 +1,22 @@
 from datetime import datetime, timedelta
 
 from timetabler.application.models import DashboardStats
+from timetabler.application.ports.repositories import (
+    DeliveryRepository,
+    RevisionRepository,
+    SettingsRepository,
+    UserRepository,
+)
 from timetabler.infrastructure.config.app import PollerConfig
-from timetabler.infrastructure.database.dao import DeliveriesDAO, RevisionsDAO, SettingsDAO, UsersDAO
 
 
 class StatsService:
     def __init__(
         self,
-        users_dao: UsersDAO,
-        deliveries_dao: DeliveriesDAO,
-        revisions_dao: RevisionsDAO,
-        settings_dao: SettingsDAO,
+        users_dao: UserRepository,
+        deliveries_dao: DeliveryRepository,
+        revisions_dao: RevisionRepository,
+        settings_dao: SettingsRepository,
         poller_config: PollerConfig,
     ) -> None:
         self.users_dao = users_dao

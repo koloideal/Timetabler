@@ -2,8 +2,12 @@ import re
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from timetabler.application.ports.repositories import (
+    GroupChatRepository,
+    StudyGroupRepository,
+    UserRepository,
+)
 from timetabler.domain.groups import StudyGroup, course_of, specialty_code
-from timetabler.infrastructure.database.dao import GroupChatsDAO, StudyGroupsDAO, UsersDAO
 
 
 class AudienceMode(StrEnum):
@@ -61,9 +65,9 @@ def _target_groups(spec: AudienceSpec, groups: list[StudyGroup]) -> set[int] | N
 class AudienceService:
     def __init__(
         self,
-        users_dao: UsersDAO,
-        group_chats_dao: GroupChatsDAO,
-        study_groups_dao: StudyGroupsDAO,
+        users_dao: UserRepository,
+        group_chats_dao: GroupChatRepository,
+        study_groups_dao: StudyGroupRepository,
     ) -> None:
         self.users_dao = users_dao
         self.group_chats_dao = group_chats_dao

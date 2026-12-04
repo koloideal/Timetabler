@@ -1,5 +1,5 @@
+from timetabler.application.ports.repositories import GroupChatRepository
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
-from timetabler.infrastructure.database.dao import GroupChatsDAO
 
 
 class GroupChatNotConfigurableError(ValueError):
@@ -7,7 +7,7 @@ class GroupChatNotConfigurableError(ValueError):
 
 
 class GroupChatService:
-    def __init__(self, group_chats_dao: GroupChatsDAO) -> None:
+    def __init__(self, group_chats_dao: GroupChatRepository) -> None:
         self.group_chats_dao = group_chats_dao
 
     async def register(self, chat_id: int, title: str | None, added_by_user_id: int | None) -> GroupChat | None:

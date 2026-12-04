@@ -7,19 +7,21 @@ from zoneinfo import ZoneInfo
 from aiogram.exceptions import TelegramAPIError
 from dishka import AsyncContainer
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.administration.settings import SettingsService
-from timetabler.application.exceptions import TimetableParseError
+from timetabler.application.exceptions import SheetAccessError, TimetableParseError
 from timetabler.application.ports import CreatorNotifier
+from timetabler.application.ports.repositories import (
+    DeliveryRepository,
+    SentMessageRepository,
+)
+from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.detection.service import DetectRevision
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
 from timetabler.infrastructure.config.app import AppConfig, PollerConfig
-from timetabler.infrastructure.database.dao import DeliveriesDAO, SentMessagesDAO
-from timetabler.infrastructure.sheets import SheetAccessError
 
 
 def schedule_today(tz_name: str) -> date:
@@ -148,7 +150,7 @@ class SheetsPoller:
                 datetime.now(UTC).isoformat(),
             )
 
-            await (await scope.get(AsyncSession)).commit()
+            await (await scope.get(UnitOfWork)).commit()
             for revision in approved:
                 await publish_revision.execute(revision)
             for for_date in hidden_dates:
@@ -169,8 +171,8 @@ class SheetsPoller:
         cutoff_dt = datetime.now(UTC) - timedelta(
             days=cfg.janitor_retention_days
         )
-        sent_dao: SentMessagesDAO = await scope.get(SentMessagesDAO)
-        deliveries_dao: DeliveriesDAO = await scope.get(DeliveriesDAO)
+        sent_dao: SentMessageRepository = await scope.get(SentMessageRepository)
+        deliveries_dao: DeliveryRepository = await scope.get(DeliveryRepository)
         removed_messages = await sent_dao.delete_before(cutoff_date)
         removed_deliveries = await deliveries_dao.delete_before(cutoff_dt)
         if removed_messages or removed_deliveries:

@@ -1,11 +1,11 @@
 from datetime import datetime
 
+from timetabler.application.ports.repositories import UserRepository
 from timetabler.domain.users import SubgroupMode, User, UserRole
-from timetabler.infrastructure.database.dao import UsersDAO
 
 
 class UserService:
-    def __init__(self, users_dao: UsersDAO) -> None:
+    def __init__(self, users_dao: UserRepository) -> None:
         self.users_dao = users_dao
 
     async def get_or_create(self, user_id: int, username: str | None) -> tuple[User, bool]:

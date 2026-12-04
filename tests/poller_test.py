@@ -2,13 +2,12 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 import timetabler.application.scheduling.poller as poller_module
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.exceptions import TimetableParseError
 from timetabler.application.models import SheetsSettings
-from timetabler.application.ports import CreatorNotifier
+from timetabler.application.ports import CreatorNotifier, UnitOfWork
+from timetabler.application.ports.repositories import DeliveryRepository, SentMessageRepository
 from timetabler.application.scheduling.detection.service import DetectRevision
 from timetabler.application.scheduling.poller import SheetsPoller
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
@@ -16,7 +15,6 @@ from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDa
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import Revision
 from timetabler.infrastructure.config.app import AppConfig
-from timetabler.infrastructure.database.dao import DeliveriesDAO, SentMessagesDAO
 
 
 def _today() -> date:
@@ -138,17 +136,17 @@ class _Container:
             PublishRevision: _Publish(),
             WithdrawDay: self.broadcast,
             RevisionService: _Revisions(settling, session, hidden),
-            AsyncSession: session,
+            UnitOfWork: session,
             AppConfig: AppConfig(),
-            SentMessagesDAO: _JanitorDao(),
-            DeliveriesDAO: _JanitorDao(),
+            SentMessageRepository: _JanitorDao(),
+            DeliveryRepository: _JanitorDao(),
         }
 
     async def get(self, cls):
         return self.services[cls]
 
     def __call__(self):
-        self.services[AsyncSession].closed = False
+        self.services[UnitOfWork].closed = False
         return _Scope(self.services)
 
 
@@ -235,7 +233,7 @@ def test_heartbeat_written_on_successful_poll():
 
 def test_janitor_runs_once_per_day():
     container = _Container([])
-    sm_dao = container.services[SentMessagesDAO]
+    sm_dao = container.services[SentMessageRepository]
     sm_dao.deleted = 5
     poller = SheetsPoller(container)
     asyncio.run(poller.poll_once())

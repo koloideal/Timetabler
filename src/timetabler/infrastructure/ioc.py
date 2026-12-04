@@ -16,7 +16,22 @@ from timetabler.application.ports import (
     ScheduleParser,
     ScheduleSender,
 )
-from timetabler.application.ports.sheet_reader import SheetValuesReader
+from timetabler.application.ports.repositories import (
+    ChannelRepository,
+    ChatMessageRepository,
+    DeliveryRepository,
+    GroupChatRepository,
+    RevisionRepository,
+    ScheduledBroadcastRepository,
+    SentMessageRepository,
+    SettingsRepository,
+    SheetSourceRepository,
+    StudyGroupRepository,
+    UserRepository,
+)
+from timetabler.application.ports.scheduled_broadcast_store import ScheduledBroadcastStore
+from timetabler.application.ports.sheet_reader import SheetValuesReader, SheetWorkbookExporter
+from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
@@ -63,6 +78,7 @@ from timetabler.infrastructure.database.dao import (
     StudyGroupsDAO,
     UsersDAO,
 )
+from timetabler.infrastructure.database.scheduled_broadcast_store import SqlScheduledBroadcastStore
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 from timetabler.infrastructure.sheets import GoogleSheetsClient
 from timetabler.presentation.telegram import (
@@ -75,6 +91,21 @@ from timetabler.presentation.telegram import (
 
 class DatabaseProvider(Provider):
     scope = Scope.REQUEST
+
+    user_repository = alias(source=UsersDAO, provides=UserRepository)
+    channel_repository = alias(source=ChannelsDAO, provides=ChannelRepository)
+    group_chat_repository = alias(source=GroupChatsDAO, provides=GroupChatRepository)
+    study_group_repository = alias(source=StudyGroupsDAO, provides=StudyGroupRepository)
+    revision_repository = alias(source=RevisionsDAO, provides=RevisionRepository)
+    sent_message_repository = alias(source=SentMessagesDAO, provides=SentMessageRepository)
+    delivery_repository = alias(source=DeliveriesDAO, provides=DeliveryRepository)
+    sheet_source_repository = alias(source=SheetSourcesDAO, provides=SheetSourceRepository)
+    chat_message_repository = alias(source=ChatMessagesDAO, provides=ChatMessageRepository)
+    settings_repository = alias(source=SettingsDAO, provides=SettingsRepository)
+    scheduled_broadcast_repository = alias(
+        source=ScheduledBroadcastsDAO, provides=ScheduledBroadcastRepository
+    )
+    unit_of_work = alias(source=AsyncSession, provides=UnitOfWork)
 
     daos = provide_all(
         UsersDAO,
@@ -95,6 +126,12 @@ class DatabaseProvider(Provider):
     @provide(scope=Scope.APP)
     def get_session_maker(self, config: Config) -> async_sessionmaker[AsyncSession]:
         return new_session_maker(config.postgres.dsn)
+
+    @provide(scope=Scope.APP)
+    def get_scheduled_broadcast_store(
+        self, session_maker: async_sessionmaker[AsyncSession]
+    ) -> ScheduledBroadcastStore:
+        return SqlScheduledBroadcastStore(session_maker)
 
     @provide
     async def get_session(
@@ -134,22 +171,22 @@ class ServicesProvider(Provider):
 
     @provide
     def get_study_group_service(
-        self, study_groups_dao: StudyGroupsDAO, app_config: AppConfig
+        self, study_groups: StudyGroupRepository, app_config: AppConfig
     ) -> StudyGroupService:
-        return StudyGroupService(study_groups_dao, app_config.max_alias_length)
+        return StudyGroupService(study_groups, app_config.max_alias_length)
 
     @provide
     def get_schedule_catalog(
         self,
-        revisions_dao: RevisionsDAO,
-        study_groups_dao: StudyGroupsDAO,
+        revisions: RevisionRepository,
+        study_groups: StudyGroupRepository,
         timing: LessonTimingResolver,
         revisions_config: RevisionsConfig,
         config: Config,
     ) -> ScheduleCatalog:
         return ScheduleCatalog(
-            revisions_dao,
-            study_groups_dao,
+            revisions,
+            study_groups,
             timing,
             ZoneInfo(revisions_config.update_timezone),
             config.bot.creator_id,
@@ -159,17 +196,17 @@ class ServicesProvider(Provider):
     def get_withdraw_day(
         self,
         sender: ScheduleSender,
-        session: AsyncSession,
-        revisions_dao: RevisionsDAO,
-        sent_messages_dao: SentMessagesDAO,
+        uow: UnitOfWork,
+        revisions: RevisionRepository,
+        sent_messages: SentMessageRepository,
         revisions_config: RevisionsConfig,
         config: Config,
     ) -> WithdrawDay:
         return WithdrawDay(
             sender,
-            session,
-            revisions_dao,
-            sent_messages_dao,
+            uow,
+            revisions,
+            sent_messages,
             revisions_config,
             config.bot.creator_id,
         )
@@ -179,6 +216,7 @@ class SheetsProvider(Provider):
     scope = Scope.APP
 
     sheet_values_reader = alias(source=GoogleSheetsClient, provides=SheetValuesReader)
+    workbook_exporter = alias(source=GoogleSheetsClient, provides=SheetWorkbookExporter)
 
     @provide
     def get_sheets_client(
@@ -220,9 +258,9 @@ class PresentationProvider(Provider):
         sender: MassSender,
         notifier: CreatorNotifier,
         config: MassBroadcastConfig,
-        session_maker: async_sessionmaker[AsyncSession],
+        store: ScheduledBroadcastStore,
     ) -> MassBroadcastService:
-        return MassBroadcastService(sender, notifier, config, session_maker)
+        return MassBroadcastService(sender, notifier, config, store)
 
 
 class AppConfigProvider(Provider):

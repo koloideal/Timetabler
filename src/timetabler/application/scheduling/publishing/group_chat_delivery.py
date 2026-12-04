@@ -2,19 +2,22 @@ from datetime import date
 
 from timetabler.application.models import DeliveryKind, GroupChatDeliveryResult
 from timetabler.application.ports import ScheduleSender
+from timetabler.application.ports.repositories import (
+    GroupChatRepository,
+    SentMessageRepository,
+)
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import DaySchedule
 from timetabler.infrastructure.config.app import RevisionsConfig
-from timetabler.infrastructure.database.dao import GroupChatsDAO, SentMessagesDAO
 
 
 class GroupChatDeliveryService:
     def __init__(
         self,
         sender: ScheduleSender,
-        group_chats_dao: GroupChatsDAO,
-        sent_messages_dao: SentMessagesDAO,
+        group_chats_dao: GroupChatRepository,
+        sent_messages_dao: SentMessageRepository,
         config: RevisionsConfig,
     ) -> None:
         self.sender = sender

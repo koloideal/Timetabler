@@ -1,13 +1,13 @@
 from datetime import datetime
 
 from timetabler.application.models import ChatMessage
-from timetabler.infrastructure.database.dao import ChatMessagesDAO
+from timetabler.application.ports.repositories import ChatMessageRepository
 
 
 class ChatLogService:
     PAGE_SIZE = 200
 
-    def __init__(self, chat_messages_dao: ChatMessagesDAO) -> None:
+    def __init__(self, chat_messages_dao: ChatMessageRepository) -> None:
         self.chat_messages_dao = chat_messages_dao
 
     async def record(

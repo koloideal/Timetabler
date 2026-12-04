@@ -1,14 +1,14 @@
 from datetime import date
 
 from timetabler.application.models import SheetSource
-from timetabler.infrastructure.database.dao import SheetSourcesDAO
-from timetabler.infrastructure.sheets import GoogleSheetsClient
+from timetabler.application.ports.repositories import SheetSourceRepository
+from timetabler.application.ports.sheet_reader import SheetWorkbookExporter
 
 
 class SheetsService:
-    def __init__(self, sheet_sources_dao: SheetSourcesDAO, sheets_client: GoogleSheetsClient) -> None:
+    def __init__(self, sheet_sources_dao: SheetSourceRepository, workbook_exporter: SheetWorkbookExporter) -> None:
         self.sheet_sources_dao = sheet_sources_dao
-        self.sheets_client = sheets_client
+        self.workbook_exporter = workbook_exporter
 
     async def list_sources(self) -> list[SheetSource]:
         return await self.sheet_sources_dao.get_all()
@@ -29,4 +29,4 @@ class SheetsService:
         source = await self.get_source(for_date.weekday())
         if not source or not source.spreadsheet_id:
             return None
-        return await self.sheets_client.export_xlsx(source.spreadsheet_id)
+        return await self.workbook_exporter.export_xlsx(source.spreadsheet_id)

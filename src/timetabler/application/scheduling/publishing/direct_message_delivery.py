@@ -2,18 +2,21 @@ import logging
 
 from timetabler.application.models import DeliveryKind, SentMessage
 from timetabler.application.ports import ScheduleSender
+from timetabler.application.ports.repositories import (
+    SentMessageRepository,
+    UserRepository,
+)
 from timetabler.application.scheduling.browse import lessons_for_teacher
 from timetabler.domain.revisions import Revision, RevisionKind
 from timetabler.domain.schedule import DaySchedule
-from timetabler.infrastructure.database.dao import SentMessagesDAO, UsersDAO
 
 
 class DirectMessageDeliveryService:
     def __init__(
         self,
         sender: ScheduleSender,
-        users_dao: UsersDAO,
-        sent_messages_dao: SentMessagesDAO,
+        users_dao: UserRepository,
+        sent_messages_dao: SentMessageRepository,
     ) -> None:
         self.sender = sender
         self.users_dao = users_dao
