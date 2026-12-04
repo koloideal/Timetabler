@@ -1,6 +1,7 @@
-from datetime import datetime, timezone
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from time import monotonic
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject, Update
@@ -48,7 +49,7 @@ class CheckBanMiddleware(BaseMiddleware):
                     dao = UsersDAO(session)
                     user = await dao.get_by_id(user_id)
                     banned = user.is_banned if user else False
-                    await dao.touch_last_seen(user_id, datetime.now(timezone.utc))
+                    await dao.touch_last_seen(user_id, datetime.now(UTC))
             self._cache[user_id] = (banned, monotonic() + self._TTL_SECONDS)
 
         if banned:

@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from time import monotonic
 from zoneinfo import ZoneInfo
 
@@ -111,7 +111,7 @@ class PublishRevision:
         await self.session.commit()
 
         failed = sum(errors for _, errors in stats.values())
-        total_age = int((datetime.now(timezone.utc) - revision.detected_at).total_seconds())
+        total_age = int((datetime.now(UTC) - revision.detected_at).total_seconds())
         seconds = monotonic() - started
         self._events.info(
             "📤 Ревизия #%s на %s опубликована: каналов %s, чатов %s, юзеров %s%s — рассылка %.1f с, %s с после обнаружения",

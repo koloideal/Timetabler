@@ -1,6 +1,6 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
-from typing import Iterable
 from zoneinfo import ZoneInfo
 
 from aiogram.types import InlineKeyboardMarkup, InputRichBlockUnion, RichTextItalic, RichTextUnion

@@ -1,6 +1,6 @@
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from timetabler.application.recipients.user import UserService
 from timetabler.domain.users import User
@@ -25,7 +25,7 @@ class _FakeDAO:
 def _user(groups, main):
     return User(
         user_id=1, username=None, is_banned=False, notifications_enabled=True,
-        groups=groups, created_at=datetime.now(timezone.utc), main_group=main,
+        groups=groups, created_at=datetime.now(UTC), main_group=main,
     )
 
 

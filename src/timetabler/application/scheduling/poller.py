@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from time import monotonic
 from zoneinfo import ZoneInfo
 
@@ -143,7 +143,7 @@ class SheetsPoller:
                 self._logger.exception("Janitor cleanup failed")
             await settings_service.set(
                 poller_cfg.heartbeat_key,
-                datetime.now(timezone.utc).isoformat(),
+                datetime.now(UTC).isoformat(),
             )
 
             await (await scope.get(AsyncSession)).commit()
@@ -164,7 +164,7 @@ class SheetsPoller:
             return
         self._last_janitor = today
         cutoff_date = today - timedelta(days=cfg.janitor_retention_days)
-        cutoff_dt = datetime.now(timezone.utc) - timedelta(
+        cutoff_dt = datetime.now(UTC) - timedelta(
             days=cfg.janitor_retention_days
         )
         sent_dao: SentMessagesDAO = await scope.get(SentMessagesDAO)
@@ -193,7 +193,7 @@ class SheetsPoller:
             last = datetime.fromisoformat(raw)
         except ValueError:
             return
-        age = (datetime.now(timezone.utc) - last).total_seconds()
+        age = (datetime.now(UTC) - last).total_seconds()
         if age < cfg.heartbeat_alert_seconds:
             return
         if monotonic() - self._last_hb_alert < cfg.heartbeat_alert_repeat_seconds:

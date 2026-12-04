@@ -1,6 +1,6 @@
 import re
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, cast
 from zoneinfo import ZoneInfo
 
@@ -75,7 +75,7 @@ def _is_creator(manager: DialogManager, config: Config) -> bool:
 
 def _job_text(job: BroadcastJob, tz: str) -> str:
     local_tz = ZoneInfo(tz)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     end = job.finished_at or now
     seconds = int((end - job.started_at).total_seconds())
     head = f"<b>📣 Рассылка #{job.id}</b>"
@@ -331,7 +331,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
             return
         job = mass_service.schedule(
             audience, data["bc_src_chat"], list(data["bc_src_msgs"]),
-            await _label(spec, audience_service), run_at.astimezone(timezone.utc),
+            await _label(spec, audience_service), run_at.astimezone(UTC),
         )
         data["bc_job_id"] = job.id
         await message.answer(

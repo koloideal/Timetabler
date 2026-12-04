@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.exc import SQLAlchemyError
@@ -22,7 +22,7 @@ class BroadcastJob:
     message_ids: list[int]
     users: list[int]
     chats: list[int]
-    started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     finished_at: datetime | None = None
     sent: int = 0
     blocked: int = 0
@@ -188,10 +188,10 @@ class MassBroadcastService:
         if job.id not in self._persisted:
             await self._persist_row(job)
         if job.cancelled:
-            job.finished_at = datetime.now(timezone.utc)
+            job.finished_at = datetime.now(UTC)
             await self._drop_row(job.id)
             return
-        delay = (job.scheduled_for - datetime.now(timezone.utc)).total_seconds()
+        delay = (job.scheduled_for - datetime.now(UTC)).total_seconds()
         self._events.info(
             "🕐 Рассылка #%s запланирована на %s: %s — юзеров %s, чатов %s",
             job.id, job.scheduled_for.strftime("%d.%m %H:%M"), job.label,
@@ -200,13 +200,13 @@ class MassBroadcastService:
         if delay > 0:
             await asyncio.sleep(delay)
         if job.cancelled:
-            job.finished_at = datetime.now(timezone.utc)
+            job.finished_at = datetime.now(UTC)
             await self._drop_row(job.id)
             return
         busy = self.active()
         if busy is not None and busy is not job:
             job.cancelled = True
-            job.finished_at = datetime.now(timezone.utc)
+            job.finished_at = datetime.now(UTC)
             await self._drop_row(job.id)
             try:
                 await self.notifier.notify_creator(
@@ -225,7 +225,7 @@ class MassBroadcastService:
             return False
         job.cancelled = True
         if not job.sending:
-            job.finished_at = datetime.now(timezone.utc)
+            job.finished_at = datetime.now(UTC)
             if job.task is not None:
                 job.task.cancel()
         if job_id in self._persisted:
@@ -260,11 +260,11 @@ class MassBroadcastService:
         except Exception:
             self._logger.exception("Mass broadcast #%s crashed", job.id)
         finally:
-            job.finished_at = datetime.now(timezone.utc)
+            job.finished_at = datetime.now(UTC)
         await self._report(job)
 
     async def _report(self, job: BroadcastJob) -> None:
-        finished = job.finished_at or datetime.now(timezone.utc)
+        finished = job.finished_at or datetime.now(UTC)
         seconds = (finished - job.started_at).total_seconds()
         skipped = job.total - job.done
         head = "⛔ Рассылка остановлена" if job.cancelled else "📣 Рассылка завершена"

@@ -1,6 +1,7 @@
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime
-from typing import Any, Awaitable, Callable, TypedDict
+from typing import Any, TypedDict
 
 from aiogram import BaseMiddleware, Bot
 from aiogram.enums.chat_type import ChatType

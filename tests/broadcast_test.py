@@ -1,6 +1,6 @@
 import asyncio
 from dataclasses import replace
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from timetabler.application.models import Delivery, SentMessage
@@ -50,7 +50,7 @@ def _revision(**kw) -> Revision:
         parent_revision_id=None,
         status="approved",
         stable_polls=0,
-        detected_at=datetime.now(timezone.utc),
+        detected_at=datetime.now(UTC),
         settled_at=None,
         published_at=None,
     )
@@ -65,7 +65,7 @@ def _user(groups=(2124,), **kw) -> User:
         is_banned=False,
         notifications_enabled=True,
         groups=list(groups),
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
         pin_enabled=False,
         pinned_message_ids=[],
         main_group=None,
@@ -420,7 +420,7 @@ async def _test_badrequest_failure_does_not_disable_chat():
         pinned_message_ids=[],
         added_by_user_id=1,
         configured_by_user_id=None,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     chats = FakeGroupChatsDAO([chat])
     service = BroadcastService(
@@ -456,7 +456,7 @@ async def _test_forbidden_disables_chat():
         pinned_message_ids=[],
         added_by_user_id=1,
         configured_by_user_id=None,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     chats = FakeGroupChatsDAO([chat])
     service = BroadcastService(
@@ -611,7 +611,7 @@ def test_hidden_day_visible_only_to_creator():
 
 async def _test_hidden_day_visible_only_to_creator():
     service = make_service(
-        revisions=[_revision(status="hidden", published_at=datetime.now(timezone.utc))]
+        revisions=[_revision(status="hidden", published_at=datetime.now(UTC))]
     )
 
     assert (await service.day_schedule(FOR_DATE)).by_group == {}
@@ -652,7 +652,7 @@ def test_dm_forbidden_marks_user_bot_blocked():
 
 async def _test_dm_forbidden_marks_user_bot_blocked():
     user = User(user_id=42, username=None, is_banned=False, notifications_enabled=True,
-                groups=[2124], created_at=datetime.now(timezone.utc))
+                groups=[2124], created_at=datetime.now(UTC))
     users = FakeUsersDAO([user])
     deliveries = FakeDeliveriesDAO()
     service = BroadcastService(
@@ -675,7 +675,7 @@ def test_bot_blocked_user_not_in_recipients():
 
 async def _test_bot_blocked_user_not_in_recipients():
     user = User(user_id=42, username=None, is_banned=False, notifications_enabled=True,
-                groups=[2124], created_at=datetime.now(timezone.utc), bot_blocked=True)
+                groups=[2124], created_at=datetime.now(UTC), bot_blocked=True)
     sender = FakeSender()
     deliveries = FakeDeliveriesDAO()
     service = BroadcastService(

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from timetabler.application.models import PublishReport
@@ -13,7 +13,7 @@ def _report(kind="edit", **kw) -> PublishReport:
         group_hashes={}, base_audiences={}, kind=kind, changed_groups=[2124, 3125],
         diff={2124: [LessonDiffLine(1, None, LessonDiffFacts("А", None, None, None), LessonDiffFacts("Б", None, None, None))]} if kind == "edit" else {},
         parent_revision_id=None, status="approved", stable_polls=0,
-        detected_at=datetime.now(timezone.utc), settled_at=None, published_at=None,
+        detected_at=datetime.now(UTC), settled_at=None, published_at=None,
     )
     base: dict[str, Any] = dict(
         revision=rev, seconds=1.5, age_seconds=42, channels=(1, 0), chats=(1, 0),

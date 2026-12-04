@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,7 +27,7 @@ def _settling(for_date: date) -> Revision:
         id=1, for_date=for_date, weekday=for_date.weekday(), header=None,
         content_hash="h", group_hashes={}, base_audiences={}, kind="edit",
         changed_groups=[1], diff={}, parent_revision_id=None,
-        status="settling", stable_polls=0, detected_at=datetime.now(timezone.utc),
+        status="settling", stable_polls=0, detected_at=datetime.now(UTC),
         settled_at=None, published_at=None,
     )
 
@@ -246,7 +246,7 @@ def test_alert_if_stale_notifies_after_threshold():
         container = _Container([])
         poller = SheetsPoller(container)
         poller._started -= AppConfig().poller.heartbeat_alert_seconds + 1
-        old = datetime.now(timezone.utc) - timedelta(seconds=4000)
+        old = datetime.now(UTC) - timedelta(seconds=4000)
         container.services[SettingsService].values[
             AppConfig().poller.heartbeat_key
         ] = old.isoformat()
@@ -265,7 +265,7 @@ def test_alert_if_stale_silent_when_fresh():
         poller._started -= AppConfig().poller.heartbeat_alert_seconds + 1
         container.services[SettingsService].values[
             AppConfig().poller.heartbeat_key
-        ] = datetime.now(timezone.utc).isoformat()
+        ] = datetime.now(UTC).isoformat()
         await poller._alert_if_stale(AppConfig().poller)
         return container.notifier.errors
 

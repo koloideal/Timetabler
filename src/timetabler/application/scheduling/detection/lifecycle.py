@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.ports import CreatorNotifier
@@ -23,7 +23,7 @@ class RevisionLifecycleService:
         self._events = logging.getLogger("events")
 
     def settle_elapsed(self, revision: Revision) -> bool:
-        elapsed = datetime.now(timezone.utc) - revision.detected_at
+        elapsed = datetime.now(UTC) - revision.detected_at
         return elapsed >= timedelta(seconds=self.config.max_settle_seconds)
 
     async def on_stable_poll(self, settling: Revision) -> Revision | None:
@@ -39,7 +39,7 @@ class RevisionLifecycleService:
 
     async def settle(self, revision: Revision) -> Revision | None:
         updated = await self.revision_service.mark_settled(
-            revision.id, datetime.now(timezone.utc)
+            revision.id, datetime.now(UTC)
         )
         return await self.gate(updated or revision)
 
@@ -55,7 +55,7 @@ class RevisionLifecycleService:
 
     async def gate(self, revision: Revision) -> Revision | None:
         settings = await self.settings_service.get_sheets_settings()
-        age = int((datetime.now(timezone.utc) - revision.detected_at).total_seconds())
+        age = int((datetime.now(UTC) - revision.detected_at).total_seconds())
         mass = self.is_mass_change(revision)
         if mass:
             self._events.info(

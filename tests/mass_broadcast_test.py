@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import cast
 
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
@@ -21,7 +21,7 @@ from timetabler.infrastructure.database.dao import GroupChatsDAO, StudyGroupsDAO
 from timetabler.presentation.admin_dialogs import build_admin_panel_dialog
 from timetabler.presentation.telegram.mass_sender import TelegramMassSender
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 
 
 def _sg(gid, alias=None) -> StudyGroup:
@@ -295,7 +295,7 @@ def test_job_dedups_repeated_recipients():
 def test_scheduled_job_fires_and_sends():
     async def run():
         svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0))
-        run_at = datetime.now(timezone.utc)
+        run_at = datetime.now(UTC)
         job = svc.schedule(Audience([1, 2], []), 1, [1], "x", run_at)
         assert job.scheduled_for == run_at
         assert svc.active() is None  # ещё не отправляет
@@ -311,7 +311,7 @@ def test_scheduled_job_cancelled_before_fire():
     async def run():
         from datetime import timedelta
         svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0))
-        run_at = datetime.now(timezone.utc) + timedelta(seconds=5)
+        run_at = datetime.now(UTC) + timedelta(seconds=5)
         job = svc.schedule(Audience([1], []), 1, [1], "x", run_at)
         svc.cancel(job.id)
         job.task.cancel()
@@ -330,7 +330,7 @@ def test_task_cancellation_keeps_job_alive_for_restore():
         svc = _service(_Sender())
         job = svc.schedule(
             Audience([1], []), 1, [1], "x",
-            datetime.now(timezone.utc) + timedelta(hours=1),
+            datetime.now(UTC) + timedelta(hours=1),
         )
         job.task.cancel()
         try:

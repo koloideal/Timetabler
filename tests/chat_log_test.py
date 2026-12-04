@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from aiogram.enums import ChatType
@@ -16,7 +16,7 @@ def _stored(mid: int, day: int = 28, kind: str = "text", text: str | None = "hi"
             from_name: str = "Иван", **kw) -> ChatMessage:
     fields: dict[str, Any] = dict(
         id=mid, chat_id=-100, message_id=mid,
-        sent_at=datetime(2026, 11, day, 10, mid % 60, tzinfo=timezone.utc),
+        sent_at=datetime(2026, 11, day, 10, mid % 60, tzinfo=UTC),
         from_user_id=42, from_name=from_name, from_username="ivan",
         kind=kind, text=text, file_id=None, file_name=None, file_size=None,
     )
@@ -98,7 +98,7 @@ def test_render_html_empty():
 def _tg_msg(**kw) -> Message:
     return Message(
         message_id=7,
-        date=datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc),
+        date=datetime(2026, 11, 28, 12, 0, tzinfo=UTC),
         chat=Chat(id=-100, type=ChatType.SUPERGROUP),
         **kw,
     )

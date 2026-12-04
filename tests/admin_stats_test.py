@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from timetabler.application.models import DashboardStats, UserStats
 from timetabler.domain.revisions import Revision
@@ -28,7 +28,7 @@ def revision():
         id=59, for_date=date(2026, 11, 28), weekday=5, header=None, content_hash=None,
         group_hashes={}, base_audiences={}, kind="new", changed_groups=[], diff={},
         parent_revision_id=None, status="published", stable_polls=2,
-        detected_at=datetime(2026, 11, 27, 11, 25, tzinfo=timezone.utc), settled_at=None, published_at=None,
+        detected_at=datetime(2026, 11, 27, 11, 25, tzinfo=UTC), settled_at=None, published_at=None,
     )
 
 

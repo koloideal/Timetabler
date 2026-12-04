@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from timetabler.application.models import SheetSource, SheetsSettings
@@ -61,7 +61,7 @@ def _revision(rev_id: int, status: str, **kw) -> Revision:
         parent_revision_id=None,
         status=status,
         stable_polls=0,
-        detected_at=datetime.now(timezone.utc),
+        detected_at=datetime.now(UTC),
         settled_at=None,
         published_at=None,
     )
