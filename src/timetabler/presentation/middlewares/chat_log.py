@@ -9,7 +9,7 @@ from dishka import AsyncContainer
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from timetabler.application.services.chat_log import ChatLogService
+from timetabler.application.administration.chat_log import ChatLogService
 from timetabler.infrastructure.database.dao import ChatMessagesDAO, GroupChatsDAO
 
 

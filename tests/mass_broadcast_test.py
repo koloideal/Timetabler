@@ -5,9 +5,14 @@ from typing import cast
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.methods import CopyMessage
 
+from timetabler.application.mass_broadcast.audience import (
+    Audience,
+    AudienceMode,
+    AudienceService,
+    AudienceSpec,
+)
+from timetabler.application.mass_broadcast.service import MassBroadcastService
 from timetabler.application.ports.mass_sender import CopyResult
-from timetabler.application.services.audience import Audience, AudienceMode, AudienceService, AudienceSpec
-from timetabler.application.services.mass_broadcast import MassBroadcastService
 from timetabler.domain.groups import StudyGroup, course_of
 from timetabler.domain.recipients import GroupChat
 from timetabler.domain.users import User

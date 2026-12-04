@@ -25,19 +25,19 @@ from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
+from timetabler.application.administration.chat_log import ChatLogService
+from timetabler.application.administration.settings import SettingsService
+from timetabler.application.administration.stats import StatsService
 from timetabler.application.models import DashboardStats
-from timetabler.application.queries.browse import fuzzy_match
-from timetabler.application.services.broadcast import BroadcastService
-from timetabler.application.services.channel import ChannelService
-from timetabler.application.services.chat_log import ChatLogService
-from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.poller import next_study_day, schedule_today
-from timetabler.application.services.revision import RevisionService
-from timetabler.application.services.settings import SettingsService
-from timetabler.application.services.sheets import SheetsService
-from timetabler.application.services.stats import StatsService
-from timetabler.application.services.study_group import StudyGroupService
-from timetabler.application.services.user import UserService
+from timetabler.application.recipients.channel import ChannelService
+from timetabler.application.recipients.group_chat import GroupChatService
+from timetabler.application.recipients.study_group import StudyGroupService
+from timetabler.application.recipients.user import UserService
+from timetabler.application.scheduling.browse import fuzzy_match
+from timetabler.application.scheduling.poller import next_study_day, schedule_today
+from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.revisions import RevisionService
+from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.recipients import ChannelStatus, GroupChatStatus
 from timetabler.domain.revisions import Revision, RevisionStatus
 from timetabler.domain.users import SubgroupMode, User, UserRole

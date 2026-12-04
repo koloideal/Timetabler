@@ -22,11 +22,11 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.models import GroupChatDeliveryResult
-from timetabler.application.services.broadcast import BroadcastService
-from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.manageable_chats import ManageableChatsService, is_chat_admin
-from timetabler.application.services.poller import next_study_day, schedule_today
-from timetabler.application.services.revision import RevisionService
+from timetabler.application.recipients.group_chat import GroupChatService
+from timetabler.application.recipients.manageable_chats import ManageableChatsService, is_chat_admin
+from timetabler.application.scheduling.poller import next_study_day, schedule_today
+from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.infrastructure.config.app import AppConfig
 

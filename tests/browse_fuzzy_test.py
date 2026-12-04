@@ -1,4 +1,4 @@
-from timetabler.application.queries.browse import fuzzy_match
+from timetabler.application.scheduling.browse import fuzzy_match
 
 TEACHERS = [
     "Сучкевич Д.А.",
@@ -41,7 +41,7 @@ def test_initials_not_required():
 
 
 def test_merged_teacher_index_combines_and_filters():
-    from timetabler.application.queries.browse import merged_teacher_index
+    from timetabler.application.scheduling.browse import merged_teacher_index
 
     live = ["Сучкевич Д.А.", "новый П.П."]
     directory = ["Барсегян Д.Р.", "Сучкевич Д.А.", " нет ", "  ", "Винник Р.А."]
@@ -50,7 +50,7 @@ def test_merged_teacher_index_combines_and_filters():
 
 
 def test_merged_teacher_index_empty_inputs():
-    from timetabler.application.queries.browse import merged_teacher_index
+    from timetabler.application.scheduling.browse import merged_teacher_index
 
     assert merged_teacher_index([], []) == []
     assert merged_teacher_index([], [" Иванов  И.И. "]) == ["Иванов  И.И.".strip()]

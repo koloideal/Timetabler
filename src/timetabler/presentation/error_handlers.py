@@ -5,7 +5,7 @@ from aiogram_dialog import DialogManager, StartMode
 from aiogram_dialog.api.exceptions import NoContextError, OutdatedIntent, UnknownIntent, UnknownState
 from dishka import FromDishka
 
-from timetabler.application.services.user import UserService
+from timetabler.application.recipients.user import UserService
 from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.admin_dialogs import AdminPanelSG
 from timetabler.presentation.user_dialogs import UserMenuSG

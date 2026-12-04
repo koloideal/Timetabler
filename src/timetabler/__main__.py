@@ -16,9 +16,9 @@ from dishka import make_async_container
 from dishka.integrations.aiogram import setup_dishka
 from sqlalchemy.exc import SQLAlchemyError
 
-from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.mass_broadcast import MassBroadcastService
-from timetabler.application.services.poller import SheetsPoller
+from timetabler.application.mass_broadcast.service import MassBroadcastService
+from timetabler.application.recipients.group_chat import GroupChatService
+from timetabler.application.scheduling.poller import SheetsPoller
 from timetabler.infrastructure.config import load_config
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.ioc import (

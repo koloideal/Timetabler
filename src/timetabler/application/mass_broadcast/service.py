@@ -7,9 +7,9 @@ from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from timetabler.application.mass_broadcast.audience import Audience
 from timetabler.application.ports import CreatorNotifier, MassSender
 from timetabler.application.ports.mass_sender import CopyResult
-from timetabler.application.services.audience import Audience
 from timetabler.infrastructure.config.app import MassBroadcastConfig
 from timetabler.infrastructure.database.dao.scheduled_broadcasts_dao import ScheduledBroadcastsDAO
 

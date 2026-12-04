@@ -33,7 +33,11 @@ from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.queries.browse import (
+from timetabler.application.recipients.group_chat import GroupChatService
+from timetabler.application.recipients.manageable_chats import ManageableChatsService
+from timetabler.application.recipients.study_group import StudyGroupService
+from timetabler.application.recipients.user import UserService
+from timetabler.application.scheduling.browse import (
     day_audiences,
     day_teachers,
     fuzzy_match,
@@ -43,12 +47,8 @@ from timetabler.application.queries.browse import (
     pe_teacher_name,
     unique_lessons,
 )
-from timetabler.application.services.broadcast import BroadcastService
-from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.manageable_chats import ManageableChatsService
-from timetabler.application.services.poller import next_study_day, schedule_today
-from timetabler.application.services.study_group import StudyGroupService
-from timetabler.application.services.user import UserService
+from timetabler.application.scheduling.poller import next_study_day, schedule_today
+from timetabler.application.scheduling.publishing.broadcast import BroadcastService
 from timetabler.domain.schedule import DaySchedule, LessonKind, ResolvedLesson
 from timetabler.domain.timing import first_event, now_status
 from timetabler.domain.users import SubgroupMode, User, UserRole

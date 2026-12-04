@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
-from timetabler.application.services.sheets import SheetsService
+from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import RevisionsConfig

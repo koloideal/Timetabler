@@ -1,6 +1,6 @@
 from datetime import date
 
-from timetabler.application.services.detection import parse_header_date
+from timetabler.application.scheduling.detection.snapshots import parse_header_date
 
 FORMATS = ("%d.%m.%Y", "%Y-%m-%d")
 

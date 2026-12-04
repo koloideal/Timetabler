@@ -1,7 +1,7 @@
 from collections.abc import Hashable
 
-from timetabler.application.queries.browse import lesson_teacher, lessons_for_teacher
-from timetabler.application.services.schedule_catalog import ScheduleCatalog
+from timetabler.application.scheduling.browse import lesson_teacher, lessons_for_teacher
+from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.domain.revisions import Revision, RevisionKind
 from timetabler.domain.schedule import DaySchedule
 from timetabler.infrastructure.database.dao import RevisionsDAO

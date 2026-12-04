@@ -1,26 +1,23 @@
 import asyncio
 import logging
-from datetime import date, datetime, timezone
-from time import monotonic
+from datetime import date
 from zoneinfo import ZoneInfo
 
-from aiogram.exceptions import TelegramAPIError
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from timetabler.application.models import DeliveryKind, GroupChatDeliveryResult, PublishReport
+from timetabler.application.models import DeliveryKind, GroupChatDeliveryResult
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
-from timetabler.application.services.broadcast_planning import select_broadcast_audience
-from timetabler.application.services.channel_delivery import ChannelDeliveryService
-from timetabler.application.services.direct_message_delivery import DirectMessageDeliveryService
-from timetabler.application.services.group_chat_delivery import GroupChatDeliveryService
-from timetabler.application.services.revision_delivery import RevisionDeliveryExecutor
-from timetabler.application.services.schedule_catalog import ScheduleCatalog
-from timetabler.application.services.sheets import SheetsService
-from timetabler.application.services.teacher_changes import TeacherChangeDetector
-from timetabler.application.services.xlsx_distribution import XlsxDistributionService
+from timetabler.application.scheduling.catalog import ScheduleCatalog
+from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
+from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
+from timetabler.application.scheduling.publishing.group_chat_delivery import GroupChatDeliveryService
+from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
+from timetabler.application.scheduling.publishing.revision_delivery import RevisionDeliveryExecutor
+from timetabler.application.scheduling.publishing.teacher_changes import TeacherChangeDetector
+from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxDistributionService
+from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.recipients import GroupChat
-from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
+from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import DaySchedule
 from timetabler.domain.timing import LessonTimingResolver
 from timetabler.infrastructure.config.app import RevisionsConfig
@@ -36,13 +33,6 @@ from timetabler.infrastructure.database.dao import (
     UsersDAO,
 )
 from timetabler.infrastructure.sheets import GoogleSheetsClient
-
-
-def _changed_groups(revision: Revision, day: DaySchedule) -> set[int]:
-    changed = set(revision.changed_groups)
-    if not changed and revision.kind == RevisionKind.NEW:
-        return set(day.by_group)
-    return changed
 
 
 class BroadcastService:
@@ -120,6 +110,20 @@ class BroadcastService:
             config,
             sheets_service,
         )
+        self.publish_interactor = PublishRevision(
+            session,
+            revisions_dao,
+            channels_dao,
+            group_chats_dao,
+            users_dao,
+            deliveries_dao,
+            self.schedule_catalog,
+            self.teacher_changes,
+            self.delivery_executor,
+            self.xlsx_distribution,
+            notifier,
+            config,
+        )
 
     async def day_schedule(
         self, for_date: date, viewer_id: int | None = None
@@ -180,81 +184,9 @@ class BroadcastService:
             else None,
         )
 
+
     async def _publish(self, revision: Revision, force_all_groups: bool = False) -> None:
-        started = monotonic()
-        day = await self.revision_schedule(revision)
-        if force_all_groups:
-            changed = set(day.by_group)
-        else:
-            changed = _changed_groups(revision, day)
-
-        if force_all_groups:
-            changed_teachers = {
-                lesson.teacher
-                for lessons in day.by_group.values()
-                for lesson in lessons
-                if lesson.teacher
-            }
-        else:
-            changed_teachers = await self.teacher_changes.changed_teachers(revision, day)
-
-        audience = select_broadcast_audience(
-            await self.channels_dao.get_enabled(),
-            await self.group_chats_dao.get_active(),
-            await self.users_dao.get_all(),
-            changed,
-            changed_teachers,
-        )
-        recipients = audience.recipients
-
-        await self.deliveries_dao.ensure(revision.id, recipients)
-        await self.session.commit()
-
-        planned = audience.planned
-        self._events.info(
-            "📬 Ревизия #%s на %s: рассылаю — каналов %s, групповых чатов %s, юзеров %s (группы %s)",
-            revision.id, revision.for_date.strftime("%d.%m.%Y"),
-            planned[DeliveryKind.CHANNEL], planned[DeliveryKind.CHAT], planned[DeliveryKind.DM], sorted(changed),
-        )
-
-        stats = await self.delivery_executor.execute(
-            revision, day, audience, changed, changed_teachers
-        )
-
-        await self.revisions_dao.update_fields(
-            revision.id,
-            status=RevisionStatus.PUBLISHED,
-            published_at=datetime.now(ZoneInfo(self.config.update_timezone)),
-        )
-        await self.session.commit()
-        failed = sum(f for _, f in stats.values())
-        total_age = int((datetime.now(timezone.utc) - revision.detected_at).total_seconds())
-        self._events.info(
-            "📤 Ревизия #%s на %s опубликована: каналов %s, чатов %s, юзеров %s%s — рассылка %.1f с, %s с после обнаружения",
-            revision.id, revision.for_date.strftime("%d.%m.%Y"),
-            stats[DeliveryKind.CHANNEL][0], stats[DeliveryKind.CHAT][0], stats[DeliveryKind.DM][0],
-            f", ошибок {failed} (каналов {stats[DeliveryKind.CHANNEL][1]}, чатов {stats[DeliveryKind.CHAT][1]}, юзеров {stats[DeliveryKind.DM][1]})" if failed else "",
-            monotonic() - started, total_age,
-        )
-        try:
-            await self.notifier.notify_revision_report(
-                PublishReport(
-                    revision=revision,
-                    seconds=monotonic() - started,
-                    age_seconds=total_age,
-                    channels=(stats[DeliveryKind.CHANNEL][0], stats[DeliveryKind.CHANNEL][1]),
-                    chats=(stats[DeliveryKind.CHAT][0], stats[DeliveryKind.CHAT][1]),
-                    users=(stats[DeliveryKind.DM][0], stats[DeliveryKind.DM][1]),
-                )
-            )
-        except TelegramAPIError:
-            self._logger.exception("Cannot send revision report to creator")
-
-        try:
-            await self.xlsx_distribution.send_for_revision(revision)
-        except (TelegramAPIError, SQLAlchemyError, OSError):
-            self._logger.exception("Cannot send schedule xlsx to recipients")
-
+        await self.publish_interactor.execute(revision, force_all_groups)
 
     async def drop_user_group_messages(self, user_id: int, group_id: int) -> None:
         await self.direct_delivery.drop_group_messages(user_id, group_id)

@@ -4,15 +4,15 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import timetabler.application.services.poller as poller_module
+import timetabler.application.scheduling.poller as poller_module
+from timetabler.application.administration.settings import SettingsService
 from timetabler.application.exceptions import TimetableParseError
 from timetabler.application.models import SheetsSettings
 from timetabler.application.ports import CreatorNotifier
-from timetabler.application.services.broadcast import BroadcastService
-from timetabler.application.services.detection import DetectionService
-from timetabler.application.services.poller import SheetsPoller
-from timetabler.application.services.revision import RevisionService
-from timetabler.application.services.settings import SettingsService
+from timetabler.application.scheduling.detection.service import DetectRevision
+from timetabler.application.scheduling.poller import SheetsPoller
+from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import Revision
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.database.dao import DeliveriesDAO, SentMessagesDAO
@@ -51,7 +51,7 @@ class _Detection:
         self.polled: list[date] = []
         self.error = error
 
-    async def poll_day(self, for_date):
+    async def execute(self, for_date):
         self.polled.append(for_date)
         if self.error:
             raise self.error
@@ -131,7 +131,7 @@ class _Container:
         self.services = {
             CreatorNotifier: self.notifier,
             SettingsService: _Settings(),
-            DetectionService: self.detection,
+            DetectRevision: self.detection,
             BroadcastService: self.broadcast,
             RevisionService: _Revisions(settling, session, hidden),
             AsyncSession: session,
@@ -213,7 +213,7 @@ def test_hidden_far_day_is_polled_every_cycle():
 
 
 def test_is_night_wraps_over_midnight():
-    from timetabler.application.services.poller import is_night
+    from timetabler.application.scheduling.poller import is_night
     assert is_night(datetime(2026, 11, 27, 23, 0), 23, 6)
     assert is_night(datetime(2026, 11, 27, 3, 30), 23, 6)
     assert not is_night(datetime(2026, 11, 27, 12, 0), 23, 6)

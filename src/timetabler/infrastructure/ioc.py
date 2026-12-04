@@ -4,21 +4,22 @@ from aiogram import Bot
 from dishka import Provider, Scope, provide
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from timetabler.application.administration.chat_log import ChatLogService
+from timetabler.application.administration.settings import SettingsService
+from timetabler.application.administration.stats import StatsService
+from timetabler.application.mass_broadcast.audience import AudienceService
+from timetabler.application.mass_broadcast.service import MassBroadcastService
 from timetabler.application.ports import CreatorNotifier, MassSender, ScheduleParser, ScheduleSender
-from timetabler.application.services.audience import AudienceService
-from timetabler.application.services.broadcast import BroadcastService
-from timetabler.application.services.channel import ChannelService
-from timetabler.application.services.chat_log import ChatLogService
-from timetabler.application.services.detection import DetectionService
-from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.manageable_chats import ManageableChatsService
-from timetabler.application.services.mass_broadcast import MassBroadcastService
-from timetabler.application.services.revision import RevisionService
-from timetabler.application.services.settings import SettingsService
-from timetabler.application.services.sheets import SheetsService
-from timetabler.application.services.stats import StatsService
-from timetabler.application.services.study_group import StudyGroupService
-from timetabler.application.services.user import UserService
+from timetabler.application.recipients.channel import ChannelService
+from timetabler.application.recipients.group_chat import GroupChatService
+from timetabler.application.recipients.manageable_chats import ManageableChatsService
+from timetabler.application.recipients.study_group import StudyGroupService
+from timetabler.application.recipients.user import UserService
+from timetabler.application.scheduling.detection.service import DetectRevision
+from timetabler.application.scheduling.detection.snapshots import SheetSnapshotReader
+from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.revisions import RevisionService
+from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver
 from timetabler.infrastructure.config.app import (
     AppConfig,
@@ -233,10 +234,10 @@ class ServicesProvider(Provider):
         notifier: CreatorNotifier,
         app_config: AppConfig,
         timing: LessonTimingResolver,
-    ) -> DetectionService:
-        return DetectionService(
-            sheets_client, parser, settings_service, sheets_service,
-            revision_service, notifier, app_config, timing,
+    ) -> DetectRevision:
+        return DetectRevision(
+            SheetSnapshotReader(sheets_client), parser, settings_service,
+            sheets_service, revision_service, notifier, app_config, timing,
         )
 
 

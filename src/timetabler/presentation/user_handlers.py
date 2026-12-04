@@ -7,10 +7,10 @@ from aiogram.types import CallbackQuery, InputRichMessage, Message
 from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
-from timetabler.application.services.broadcast import BroadcastService
-from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.manageable_chats import is_chat_admin
-from timetabler.application.services.user import UserService
+from timetabler.application.recipients.group_chat import GroupChatService
+from timetabler.application.recipients.manageable_chats import is_chat_admin
+from timetabler.application.recipients.user import UserService
+from timetabler.application.scheduling.publishing.broadcast import BroadcastService
 from timetabler.domain.users import SubgroupMode
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config

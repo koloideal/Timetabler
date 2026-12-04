@@ -9,12 +9,12 @@ from dishka import AsyncContainer
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from timetabler.application.administration.settings import SettingsService
 from timetabler.application.exceptions import TimetableParseError
 from timetabler.application.ports import CreatorNotifier
-from timetabler.application.services.broadcast import BroadcastService
-from timetabler.application.services.detection import DetectionService
-from timetabler.application.services.revision import RevisionService
-from timetabler.application.services.settings import SettingsService
+from timetabler.application.scheduling.detection.service import DetectRevision
+from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
 from timetabler.infrastructure.config.app import AppConfig, PollerConfig
 from timetabler.infrastructure.database.dao import DeliveriesDAO, SentMessagesDAO
@@ -83,7 +83,7 @@ class SheetsPoller:
         app_config = await self.container.get(AppConfig)
         async with self.container() as scope:
             settings_service: SettingsService = await scope.get(SettingsService)
-            detection: DetectionService = await scope.get(DetectionService)
+            detection: DetectRevision = await scope.get(DetectRevision)
             broadcast_service: BroadcastService = await scope.get(BroadcastService)
             revision_service: RevisionService = await scope.get(RevisionService)
 
@@ -107,7 +107,7 @@ class SheetsPoller:
                     days.append(hidden_date)
             for for_date in days:
                 try:
-                    revision = await detection.poll_day(for_date)
+                    revision = await detection.execute(for_date)
                 except (SheetAccessError, TimetableParseError) as e:
                     title = (
                         "Ошибка разбора таблицы"

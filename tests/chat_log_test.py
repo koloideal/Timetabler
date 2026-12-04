@@ -6,10 +6,10 @@ from aiogram.enums import ChatType
 from aiogram.types import Chat, Message, PhotoSize
 from aiogram.types import User as TgUser
 
+from timetabler.application.administration.chat_log import ChatLogService
 from timetabler.application.models import ChatMessage
-from timetabler.application.services.chat_log import ChatLogService
 from timetabler.presentation.messages.chat_log import render_chat_html
-from timetabler.presentation.middlewares.chat_log import ChatLogMiddleware, message_fields
+from timetabler.presentation.middlewares.chat_log import message_fields
 
 
 def _stored(mid: int, day: int = 28, kind: str = "text", text: str | None = "hi",

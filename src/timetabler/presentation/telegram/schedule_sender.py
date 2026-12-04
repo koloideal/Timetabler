@@ -21,7 +21,7 @@ from aiogram.types import (
 )
 
 from timetabler.application.ports import ChatDelivery, ScheduleSender
-from timetabler.application.queries.browse import lessons_for_teacher
+from timetabler.application.scheduling.browse import lessons_for_teacher
 from timetabler.domain.revisions import DiffLine
 from timetabler.domain.schedule import DaySchedule
 from timetabler.domain.users import SubgroupMode

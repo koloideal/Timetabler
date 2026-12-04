@@ -5,10 +5,10 @@ from aiogram.types import CallbackQuery, Message, ReplyParameters
 from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
-from timetabler.application.services.broadcast import BroadcastService
-from timetabler.application.services.channel import ChannelService
-from timetabler.application.services.revision import RevisionService
-from timetabler.application.services.user import UserService
+from timetabler.application.recipients.channel import ChannelService
+from timetabler.application.recipients.user import UserService
+from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
 from timetabler.infrastructure.database.dao import FeedbackLinksDAO
 from timetabler.presentation.admin_dialogs.admin_panel import AdminPanelSG

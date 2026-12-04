@@ -5,7 +5,7 @@ from typing import Any
 
 from timetabler.application.models import Delivery, SentMessage
 from timetabler.application.ports import ChatDelivery
-from timetabler.application.services.broadcast import BroadcastService
+from timetabler.application.scheduling.publishing.broadcast import BroadcastService
 from timetabler.domain.recipients import GroupChat
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ResolvedLesson
@@ -511,6 +511,7 @@ async def _test_channel_always_resends_and_deletes_old():
     sender = _ChannelSender()
     service = make_service(users=(), sender=sender, sent=sent)
     service.channels_dao = _ChannelsDAO()
+    service.publish_interactor.channels_dao = service.channels_dao
     await service._publish(_revision())
     assert sender.events == [("send", -500), ("delete", 777)]
     assert [m.message_id for m in sent.rows] == [900]

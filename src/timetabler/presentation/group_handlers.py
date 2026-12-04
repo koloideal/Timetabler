@@ -7,9 +7,9 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.types import ChatMemberUpdated
 from dishka import FromDishka
 
-from timetabler.application.services.channel import ChannelService
-from timetabler.application.services.group_chat import GroupChatService
-from timetabler.application.services.user import UserService
+from timetabler.application.recipients.channel import ChannelService
+from timetabler.application.recipients.group_chat import GroupChatService
+from timetabler.application.recipients.user import UserService
 from timetabler.domain.recipients import GroupChatStatus
 from timetabler.presentation.messages import channel_approval_markup, group_setup_markup
 from timetabler.presentation.telegram import TelegramNotifier

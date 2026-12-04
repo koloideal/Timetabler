@@ -4,7 +4,7 @@ from aiogram import Bot
 from aiogram.enums import ChatMemberStatus
 from aiogram.exceptions import TelegramAPIError
 
-from timetabler.application.services.group_chat import GroupChatService
+from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.domain.recipients import GroupChat
 
 

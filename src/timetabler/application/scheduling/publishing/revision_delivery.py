@@ -6,10 +6,10 @@ from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import DeliveryKind, DeliveryStatus
-from timetabler.application.services.broadcast_planning import BroadcastAudience
-from timetabler.application.services.channel_delivery import ChannelDeliveryService
-from timetabler.application.services.direct_message_delivery import DirectMessageDeliveryService
-from timetabler.application.services.group_chat_delivery import GroupChatDeliveryService
+from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
+from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
+from timetabler.application.scheduling.publishing.group_chat_delivery import GroupChatDeliveryService
+from timetabler.application.scheduling.publishing.planning import BroadcastAudience
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import DaySchedule
 from timetabler.infrastructure.config.app import RevisionsConfig

@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Any
 
-from timetabler.application.queries.browse import (
+from timetabler.application.scheduling.browse import (
     day_audiences,
     day_teachers,
     lessons_for_audience,
@@ -96,7 +96,7 @@ def test_browse_render_smoke():
 
 
 def test_pe_pseudo_teacher_covers_all_pe_lessons():
-    from timetabler.application.queries.browse import lesson_teacher, pe_teacher_name
+    from timetabler.application.scheduling.browse import lesson_teacher, pe_teacher_name
 
     day = _day([
         _lesson(kind="pe", subject="Физическая культура", teacher=None),

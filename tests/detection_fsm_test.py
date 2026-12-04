@@ -3,7 +3,12 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from timetabler.application.models import SheetSource, SheetsSettings
-from timetabler.application.services.detection import DetectionService, _grid_hash, _normalize_cell
+from timetabler.application.scheduling.detection.service import DetectRevision
+from timetabler.application.scheduling.detection.snapshots import (
+    SheetSnapshotReader,
+    grid_hash,
+    normalize_cell,
+)
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ParsedTimetable, ResolvedLesson, TimetableEntry
 from timetabler.infrastructure.config.app import AppConfig
@@ -235,8 +240,8 @@ def make_service(values, parsed, *, published=None, published_entries=None,
     if published is not None:
         rev_service.seed(published, published_entries)
     notifier = FakeNotifier()
-    service = DetectionService(
-        client,
+    service = DetectRevision(
+        SheetSnapshotReader(client),
         FakeParser(parsed),
         FakeSettingsService(require_confirmation),
         FakeSheetsService(last_hash),
@@ -261,13 +266,13 @@ async def _test_new_revision_auto_approved():
     parsed = ParsedTimetable(entries=[_entry("Математика")])
     service, revs, notifier = make_service(values, parsed)
 
-    rev = await service.poll_day(FOR_DATE)
+    rev = await service.execute(FOR_DATE)
 
     assert rev is not None
     assert rev.status == "approved"
     assert rev.kind == "new"
     assert notifier.approvals == []
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
 
 
 def test_edit_settles_after_stable_polls():
@@ -276,9 +281,9 @@ def test_edit_settles_after_stable_polls():
 
 async def _test_edit_settles_after_stable_polls():
     values = grid(["changed"])
-    content_hash = _grid_hash(values)
+    content_hash = grid_hash(values)
     published = _revision(
-        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
     )
     parsed = ParsedTimetable(entries=[_entry("Физика")])
     service, revs, notifier = make_service(
@@ -286,7 +291,7 @@ async def _test_edit_settles_after_stable_polls():
         published_entries=[_lesson("Математика")],
     )
 
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     settling = next(
         r for r in revs.revisions.values() if r.status == "settling"
     )
@@ -294,9 +299,9 @@ async def _test_edit_settles_after_stable_polls():
     assert settling.kind == "edit"
     assert settling.content_hash == content_hash
 
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     assert settling.stable_polls == 1
-    approved = await service.poll_day(FOR_DATE)
+    approved = await service.execute(FOR_DATE)
     assert approved is not None
     assert approved.status == "approved"
 
@@ -309,7 +314,7 @@ async def _test_refresh_resets_stable_polls():
     first = grid(["v1"])
     second = grid(["v2"])
     published = _revision(
-        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
     )
     parsed1 = ParsedTimetable(entries=[_entry("Физика")])
     parsed2 = ParsedTimetable(entries=[_entry("Химия")])
@@ -318,17 +323,17 @@ async def _test_refresh_resets_stable_polls():
         published_entries=[_lesson("Математика")],
     )
 
-    assert await service.poll_day(FOR_DATE) is None
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     settling = next(r for r in revs.revisions.values() if r.status == "settling")
     assert settling.stable_polls == 1
 
-    service.sheets_client.values = second
+    service.sheet_snapshots.sheets_client.values = second
     service.parser.parsed = parsed2
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     settling = next(r for r in revs.revisions.values() if r.status == "settling")
     assert settling.stable_polls == 0
-    assert settling.content_hash == _grid_hash(second)
+    assert settling.content_hash == grid_hash(second)
 
 
 def test_revert_to_published_deletes_candidate():
@@ -338,17 +343,17 @@ def test_revert_to_published_deletes_candidate():
 async def _test_revert_to_published_deletes_candidate():
     values = grid(["v1"])
     published = _revision(
-        1, "published", header=_normalize_cell(MARKER),
-        content_hash=_grid_hash(values),
+        1, "published", header=normalize_cell(MARKER),
+        content_hash=grid_hash(values),
     )
     service, revs, _ = make_service(
         grid(["other"]), ParsedTimetable(entries=[_entry("Физика")]),
         published=published, published_entries=[_lesson("Математика")],
     )
     revs.seed(_revision(2, "settling", content_hash="cand"))
-    service.sheets_client.values = values
+    service.sheet_snapshots.sheets_client.values = values
 
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     assert all(r.status == "published" for r in revs.revisions.values())
 
 
@@ -360,9 +365,9 @@ async def _test_insane_document_skipped():
     service, revs, _ = make_service(
         grid(["x"]), ParsedTimetable(entries=[]),
     )
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     assert revs.revisions == {}
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
 
 
 def test_require_confirmation_goes_to_pending():
@@ -374,7 +379,7 @@ async def _test_require_confirmation_goes_to_pending():
     service, revs, notifier = make_service(
         grid(["row"]), parsed, require_confirmation=True,
     )
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     rev = next(iter(revs.revisions.values()))
     assert rev.status == "pending_approval"
     assert len(notifier.approvals) == 1
@@ -394,7 +399,7 @@ async def _test_header_text_change_with_same_date_is_edit_not_new():
         published_entries=[_lesson("Математика")],
     )
 
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     settling = next(r for r in revs.revisions.values() if r.status == "settling")
     assert settling.kind == "edit"
     assert settling.changed_groups == [2124]
@@ -407,8 +412,8 @@ def test_unparsable_header_is_reported_once():
 async def _test_unparsable_header_is_reported_once():
     values = [["РАСПИСАНИЕ БЕЗ ДАТЫ"], ["row"]]
     service, _, notifier = make_service(values, ParsedTimetable(entries=[_entry("x")]))
-    assert await service.poll_day(FOR_DATE) is None
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     assert len(notifier.errors) == 1
     assert "Не распознана дата" in notifier.errors[0][0]
     assert "БЕЗ ДАТЫ" in notifier.errors[0][1]
@@ -420,20 +425,20 @@ def test_insane_document_is_reported_once():
 
 async def _test_insane_document_is_reported_once():
     service, _, notifier = make_service(grid(["x"]), ParsedTimetable(entries=[]))
-    await service.poll_day(FOR_DATE)
-    await service.poll_day(FOR_DATE)
+    await service.execute(FOR_DATE)
+    await service.execute(FOR_DATE)
     assert len(notifier.errors) == 1
     assert "Подозрительный документ" in notifier.errors[0][0]
 
 
 def _published_with_settling():
     published = _revision(
-        1, "published", header=_normalize_cell(MARKER), content_hash=_grid_hash(grid(["v1"])),
+        1, "published", header=normalize_cell(MARKER), content_hash=grid_hash(grid(["v1"])),
     )
     service, revs, notifier = make_service(
         grid(["v1"]), ParsedTimetable(entries=[_entry("Математика")]),
         published=published, published_entries=[_lesson("Математика")],
-        last_hash=_grid_hash(grid(["v1"])),
+        last_hash=grid_hash(grid(["v1"])),
     )
     revs.seed(_revision(2, "settling", content_hash="cand"))
     return service, revs, notifier
@@ -446,15 +451,15 @@ def test_stale_date_hides_published_day():
 async def _test_stale_date_hides_published_day():
     service, revs, notifier = _published_with_settling()
     stale = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 29.10.2026"], ["v1"]]
-    service.sheets_client.values = stale
+    service.sheet_snapshots.sheets_client.values = stale
 
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     assert {r.id: r.status for r in revs.revisions.values()} == {1: "hidden"}
-    assert service.sheets_service.source.last_hash == _grid_hash(stale)
+    assert service.sheets_service.source.last_hash == grid_hash(stale)
     assert len(notifier.messages) == 1 and "29.10.2026" in notifier.messages[0]
 
-    service.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 29.10.2026"], ["v2"]]
-    assert await service.poll_day(FOR_DATE) is None
+    service.sheet_snapshots.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 29.10.2026"], ["v2"]]
+    assert await service.execute(FOR_DATE) is None
     assert len(notifier.messages) == 1
 
 
@@ -464,8 +469,8 @@ def test_unparsable_date_hides_published_day():
 
 async def _test_unparsable_date_hides_published_day():
     service, revs, _ = _published_with_settling()
-    service.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА ..."], ["v1"]]
-    assert await service.poll_day(FOR_DATE) is None
+    service.sheet_snapshots.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА ..."], ["v1"]]
+    assert await service.execute(FOR_DATE) is None
     assert revs.revisions[1].status == "hidden"
 
 
@@ -475,8 +480,8 @@ def test_next_week_date_does_not_hide():
 
 async def _test_next_week_date_does_not_hide():
     service, revs, notifier = _published_with_settling()
-    service.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 12.11.2026"], ["v1"]]
-    assert await service.poll_day(FOR_DATE) is None
+    service.sheet_snapshots.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 12.11.2026"], ["v1"]]
+    assert await service.execute(FOR_DATE) is None
     assert revs.revisions[1].status == "published"
     assert 2 in revs.revisions
     assert notifier.messages == []
@@ -488,11 +493,11 @@ def test_restored_date_republishes_as_new():
 
 async def _test_restored_date_republishes_as_new():
     service, revs, _ = _published_with_settling()
-    service.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 29.10.2026"], ["v1"]]
-    await service.poll_day(FOR_DATE)
+    service.sheet_snapshots.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 29.10.2026"], ["v1"]]
+    await service.execute(FOR_DATE)
 
-    service.sheets_client.values = grid(["v1"])
-    approved = await service.poll_day(FOR_DATE)
+    service.sheet_snapshots.sheets_client.values = grid(["v1"])
+    approved = await service.execute(FOR_DATE)
     assert approved is not None
     assert approved.kind == "new" and approved.status == "approved"
     assert revs.revisions[1].status == "hidden"
@@ -527,7 +532,7 @@ def test_mass_edit_requires_approval_even_without_confirmation():
 async def _test_mass_edit_requires_approval_even_without_confirmation():
     values = grid(["mass"])
     published = _revision(
-        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
     )
     parsed = ParsedTimetable(entries=_entries_multi(GROUPS10, "Физика"))
     service, revs, notifier = make_service(
@@ -535,9 +540,9 @@ async def _test_mass_edit_requires_approval_even_without_confirmation():
         published_entries=_lessons_multi(GROUPS10),
     )
 
-    assert await service.poll_day(FOR_DATE) is None
-    assert await service.poll_day(FOR_DATE) is None
-    assert await service.poll_day(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
     settling_or_pending = [
         r for r in revs.revisions.values() if r.id != 1
     ]
@@ -552,7 +557,7 @@ def test_small_edit_auto_approved_despite_ratio():
 async def _test_small_edit_auto_approved_despite_ratio():
     values = grid(["small"])
     published = _revision(
-        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
     )
     changed = GROUPS10[:2]
     unchanged = GROUPS10[2:]
@@ -566,7 +571,7 @@ async def _test_small_edit_auto_approved_despite_ratio():
 
     approved = None
     for _ in range(4):
-        result = await service.poll_day(FOR_DATE)
+        result = await service.execute(FOR_DATE)
         approved = approved or result
     assert approved is not None
     assert approved.status == "approved"
@@ -580,7 +585,7 @@ def test_kur_only_document_is_reported():
 async def _test_kur_only_document_is_reported():
     values = grid(["kur"])
     published = _revision(
-        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
     )
     parsed = ParsedTimetable(entries=[
         TimetableEntry(group_id=2124, date=FOR_DATE, position=None, subject="Кураторский час"),
@@ -590,7 +595,7 @@ async def _test_kur_only_document_is_reported():
         values, parsed, published=published,
         published_entries=_lessons_multi([2124, 2125]),
     )
-    await service.poll_day(FOR_DATE)
+    await service.execute(FOR_DATE)
     titles = [t for t, _ in notifier.errors]
     assert any("ураторск" in t for t in titles)
 
@@ -602,7 +607,7 @@ def test_mixed_document_no_kur_alert():
 async def _test_mixed_document_no_kur_alert():
     values = grid(["mix"])
     published = _revision(
-        1, "published", header=_normalize_cell(MARKER), content_hash="old"
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
     )
     parsed = ParsedTimetable(entries=[
         TimetableEntry(group_id=2124, date=FOR_DATE, position=1, subject="Математика"),
@@ -612,6 +617,6 @@ async def _test_mixed_document_no_kur_alert():
         values, parsed, published=published,
         published_entries=_lessons_multi([2124], "Физика"),
     )
-    await service.poll_day(FOR_DATE)
+    await service.execute(FOR_DATE)
     titles = [t for t, _ in notifier.errors]
     assert not any("ураторск" in t for t in titles)

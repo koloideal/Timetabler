@@ -2,7 +2,7 @@
 import asyncio
 from datetime import datetime, timezone
 
-from timetabler.application.services.user import UserService
+from timetabler.application.recipients.user import UserService
 from timetabler.domain.users import User
 
 
