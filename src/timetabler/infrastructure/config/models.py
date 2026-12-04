@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import quote
 
 
@@ -7,7 +7,7 @@ class PostgresConfig:
     host: str
     port: int
     user: str
-    password: str
+    password: str = field(repr=False)
     name: str
 
     @property
@@ -20,7 +20,7 @@ class PostgresConfig:
 
 @dataclass
 class BotConfig:
-    token: str
+    token: str = field(repr=False)
     creator_id: int
 
 

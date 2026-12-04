@@ -2,8 +2,10 @@ import asyncio
 import logging
 from collections.abc import Callable
 
+import httplib2
 from google.auth.exceptions import DefaultCredentialsError
 from google.oauth2 import service_account
+from google_auth_httplib2 import AuthorizedHttp
 from googleapiclient.discovery import Resource, build
 from googleapiclient.errors import HttpError
 from httplib2 import HttpLib2Error
@@ -41,11 +43,17 @@ class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):
             credentials = creds_factory(
                 self.credentials_path, scopes=self.config.scopes
             )
+            def authorized_http() -> AuthorizedHttp:
+                return AuthorizedHttp(
+                    credentials,
+                    http=httplib2.Http(timeout=self.config.request_timeout_seconds),
+                )
+
             self._values = build(
-                "sheets", "v4", credentials=credentials, cache_discovery=False
+                "sheets", "v4", http=authorized_http(), cache_discovery=False, num_retries=0
             ).spreadsheets().values()
             self._files = build(
-                "drive", "v3", credentials=credentials, cache_discovery=False
+                "drive", "v3", http=authorized_http(), cache_discovery=False, num_retries=0
             ).files()
         except FileNotFoundError as e:
             raise SheetAccessError(f"файл ключа не найден: {self.credentials_path}") from e

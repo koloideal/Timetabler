@@ -29,3 +29,12 @@ def test_postgres_dsn_escapes_credentials():
     assert config.dsn == (
         "postgresql+asyncpg://user%40example:p%40ss%2Fword@db:5432/timetabler"
     )
+
+
+def test_secret_config_fields_are_not_exposed_in_repr():
+    from timetabler.infrastructure.config.models import BotConfig, PostgresConfig
+
+    postgres = PostgresConfig("db", 5432, "user", "super-secret-password", "db")
+    bot = BotConfig("super-secret-token", 1)
+    assert "super-secret-password" not in repr(postgres)
+    assert "super-secret-token" not in repr(bot)
