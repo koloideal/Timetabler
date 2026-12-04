@@ -9,6 +9,11 @@ from timetabler.application.recipients.study_group import GroupAliasTooLongError
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 
 
+class _Usage:
+    async def get_usage(self, group_id):
+        raise AssertionError("usage is not needed in alias tests")
+
+
 class _StudyGroupsDAO:
     def __init__(self):
         self.alias = None
@@ -23,7 +28,7 @@ class _StudyGroupsDAO:
 def test_study_group_alias_is_normalized_before_persistence():
     async def run():
         dao = _StudyGroupsDAO()
-        service = StudyGroupService(dao, 5)
+        service = StudyGroupService(dao, _Usage(), 5)
         await service.set_alias(2124, "  abc  ")
         await service.set_alias(2124, "   ")
         return dao.calls
@@ -34,7 +39,7 @@ def test_study_group_alias_is_normalized_before_persistence():
 def test_study_group_alias_length_is_application_invariant():
     async def run():
         dao = _StudyGroupsDAO()
-        service = StudyGroupService(dao, 3)
+        service = StudyGroupService(dao, _Usage(), 3)
         with pytest.raises(GroupAliasTooLongError):
             await service.set_alias(2124, "abcd")
         return dao.calls
@@ -151,3 +156,28 @@ def test_prune_dead_chats_removes_unreachable_and_linked_discussions():
         return pruned, service.removed
 
     assert asyncio.run(run()) == (2, [1, 3])
+
+
+def test_study_group_delete_is_rejected_when_group_is_used():
+    from timetabler.application.models import StudyGroupUsage
+    from timetabler.application.recipients.study_group import StudyGroupInUseError
+
+    class Usage:
+        async def get_usage(self, group_id):
+            return StudyGroupUsage(
+                revision_entries=1,
+                user_subscriptions=0,
+                main_group_users=0,
+                group_chats=0,
+            )
+
+    class Groups:
+        async def remove(self, group_id):
+            raise AssertionError("must not remove a used group")
+
+    async def run():
+        service = StudyGroupService(Groups(), Usage(), 5)
+        with pytest.raises(StudyGroupInUseError):
+            await service.delete_group(2124)
+
+    asyncio.run(run())

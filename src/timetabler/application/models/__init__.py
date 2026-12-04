@@ -8,6 +8,7 @@ from .broadcasting import ScheduledBroadcast as ScheduledBroadcast
 from .broadcasting import SentMessage as SentMessage
 from .chat_log import ChatMessage as ChatMessage
 from .recipients import ChatInspection as ChatInspection
+from .recipients import StudyGroupUsage as StudyGroupUsage
 from .sheets import SheetSource as SheetSource
 from .sheets import SheetsSettings as SheetsSettings
 from .stats import DashboardStats as DashboardStats

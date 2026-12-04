@@ -18,6 +18,7 @@ from timetabler.application.ports.repositories import (
     RevisionRepository,
     SentMessageRepository,
     StudyGroupRepository,
+    StudyGroupUsageRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.recipients.channel import ChannelService
@@ -173,9 +174,12 @@ class ServicesProvider(Provider):
 
     @provide
     def get_study_group_service(
-        self, study_groups: StudyGroupRepository, app_config: AppConfig
+        self,
+        study_groups: StudyGroupRepository,
+        usage: StudyGroupUsageRepository,
+        app_config: AppConfig,
     ) -> StudyGroupService:
-        return StudyGroupService(study_groups, app_config.max_alias_length)
+        return StudyGroupService(study_groups, usage, app_config.max_alias_length)
 
     @provide
     def get_schedule_catalog(

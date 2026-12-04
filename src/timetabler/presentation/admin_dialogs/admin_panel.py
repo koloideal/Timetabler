@@ -32,7 +32,7 @@ from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.models import DashboardStats, UserAccount
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatNotConfigurableError, GroupChatService
-from timetabler.application.recipients.study_group import GroupAliasTooLongError, StudyGroupService
+from timetabler.application.recipients.study_group import GroupAliasTooLongError, StudyGroupInUseError, StudyGroupService
 from timetabler.application.recipients.user import UserService
 from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.scheduling.browse import fuzzy_match
@@ -1187,7 +1187,17 @@ async def on_group_delete_confirm(
         await call.answer("❌ Группа не выбрана", show_alert=True)
         return
 
-    removed = await study_group_service.delete_group(group_id)
+    try:
+        removed = await study_group_service.delete_group(group_id)
+    except StudyGroupInUseError as e:
+        usage = e.usage
+        await call.answer(
+            "❌ Группа используется: "
+            f"ревизии {usage.revision_entries}, подписки {usage.user_subscriptions}, "
+            f"основная у {usage.main_group_users}, чаты {usage.group_chats}",
+            show_alert=True,
+        )
+        return
     await call.answer("🗑 Группа удалена" if removed else "❌ Не удалось удалить", show_alert=True)
     await manager.switch_to(AdminPanelSG.groups_list)
 

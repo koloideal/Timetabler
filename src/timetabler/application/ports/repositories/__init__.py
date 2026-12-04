@@ -6,6 +6,7 @@ from .administration import SettingsRepository as SettingsRepository
 from .recipients import ChannelRepository as ChannelRepository
 from .recipients import GroupChatRepository as GroupChatRepository
 from .recipients import StudyGroupRepository as StudyGroupRepository
+from .recipients import StudyGroupUsageRepository as StudyGroupUsageRepository
 from .scheduling import DeliveryRepository as DeliveryRepository
 from .scheduling import RevisionRepository as RevisionRepository
 from .scheduling import SentMessageRepository as SentMessageRepository

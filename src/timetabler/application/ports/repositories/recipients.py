@@ -1,5 +1,6 @@
 from typing import Protocol
 
+from timetabler.application.models import StudyGroupUsage
 from timetabler.domain.groups import StudyGroup
 from timetabler.domain.recipients import Channel, ChannelStatus, GroupChat, GroupChatStatus
 
@@ -58,3 +59,7 @@ class StudyGroupRepository(Protocol):
     async def set_alias(self, group_id: int, alias: str | None) -> StudyGroup | None: ...
 
     async def remove(self, group_id: int) -> bool: ...
+
+
+class StudyGroupUsageRepository(Protocol):
+    async def get_usage(self, group_id: int) -> StudyGroupUsage: ...
