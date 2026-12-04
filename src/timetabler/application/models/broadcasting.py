@@ -1,7 +1,20 @@
 from dataclasses import dataclass
 from datetime import date, datetime
+from enum import StrEnum
 
 from timetabler.domain.revisions import Revision
+
+
+class DeliveryKind(StrEnum):
+    CHANNEL = "channel"
+    CHAT = "chat"
+    DM = "dm"
+
+
+class DeliveryStatus(StrEnum):
+    PENDING = "pending"
+    SENT = "sent"
+    FAILED = "failed"
 
 
 @dataclass
@@ -25,7 +38,7 @@ class SentMessage:
     for_date: date
     chat_id: int
     message_id: int
-    kind: str
+    kind: DeliveryKind
     groups: list[str]
     sent_at: datetime
 
@@ -34,9 +47,9 @@ class SentMessage:
 class Delivery:
     id: int
     revision_id: int
-    kind: str
+    kind: DeliveryKind
     chat_id: int
-    status: str
+    status: DeliveryStatus
     sent_at: datetime | None
     error: str | None = None
 
@@ -44,7 +57,7 @@ class Delivery:
 @dataclass
 class FailedDelivery:
     id: int
-    kind: str
+    kind: DeliveryKind
     chat_id: int
     error: str | None
     sent_at: datetime | None

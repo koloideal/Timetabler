@@ -4,7 +4,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.application.models import SentMessage
+from timetabler.application.models import DeliveryKind, SentMessage
 from timetabler.infrastructure.database.models import SentMessage as OrmSentMessage
 
 
@@ -57,7 +57,7 @@ class SentMessagesDAO:
         for_date: date,
         chat_id: int,
         message_id: int,
-        kind: str,
+        kind: DeliveryKind,
         groups: list[str],
     ) -> SentMessage:
         orm_message = OrmSentMessage(
@@ -65,7 +65,7 @@ class SentMessagesDAO:
             for_date=for_date,
             chat_id=chat_id,
             message_id=message_id,
-            kind=kind,
+            kind=kind.value,
             groups=groups,
         )
         self.session.add(orm_message)
@@ -101,7 +101,7 @@ class SentMessagesDAO:
             for_date=orm_message.for_date,
             chat_id=orm_message.chat_id,
             message_id=orm_message.message_id,
-            kind=orm_message.kind,
+            kind=DeliveryKind(orm_message.kind),
             groups=list(orm_message.groups),
             sent_at=orm_message.sent_at,
         )

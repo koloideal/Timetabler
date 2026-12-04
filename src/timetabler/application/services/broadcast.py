@@ -2,7 +2,6 @@ import asyncio
 import logging
 import traceback
 from collections.abc import Hashable
-from dataclasses import replace
 from datetime import date, datetime, timezone
 from time import monotonic
 from zoneinfo import ZoneInfo
@@ -11,13 +10,14 @@ from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from timetabler.application.models import PublishReport
+from timetabler.application.models import DeliveryKind, DeliveryStatus, PublishReport
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
 from timetabler.application.queries.browse import lesson_teacher, lessons_for_teacher
+from timetabler.application.services.schedule_catalog import ScheduleCatalog
 from timetabler.application.services.sheets import SheetsService
 from timetabler.domain.recipients import ChannelStatus, GroupChat, GroupChatStatus
-from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
-from timetabler.domain.schedule import DaySchedule, ParsedTimetable, ResolvedLesson, TimetableEntry
+from timetabler.domain.revisions import Revision, RevisionKind
+from timetabler.domain.schedule import DaySchedule
 from timetabler.domain.timing import LessonTimingResolver
 from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import RevisionsConfig
@@ -87,74 +87,21 @@ class BroadcastService:
         self.sheets_service = sheets_service
         self._logger = logging.getLogger(__name__)
         self._events = logging.getLogger("events")
-
-    async def _build_day(
-        self,
-        entries: list[ResolvedLesson],
-        base_audiences: dict[int, str],
-        updated_at: datetime | None = None,
-    ) -> DaySchedule:
-        aliases = {
-            g.group_id: g.alias for g in await self.study_groups_dao.get_all()
-        }
-
-        by_group: dict[int, list[ResolvedLesson]] = {}
-        for entry in entries:
-            by_group.setdefault(entry.group_id, []).append(entry)
-
-        group_aliases = {}
-        split: set[int] = set()
-        for group_id, group_entries in by_group.items():
-            alias = aliases.get(group_id)
-            group_aliases[group_id] = alias
-            if any(e.subgroup is not None for e in group_entries):
-                split.add(group_id)
-
-        return DaySchedule(
-            by_group=by_group,
-            audiences=base_audiences,
-            group_aliases=group_aliases,
-            split=split,
-            updated_at=updated_at,
+        self.schedule_catalog = ScheduleCatalog(
+            revisions_dao,
+            study_groups_dao,
+            timing,
+            ZoneInfo(config.update_timezone),
+            creator_id,
         )
 
     async def day_schedule(
         self, for_date: date, viewer_id: int | None = None
     ) -> DaySchedule:
-        revision = await self.revisions_dao.get_published(for_date)
-        if revision is None and viewer_id == self.creator_id:
-            revision = await self.revisions_dao.get_hidden(for_date)
-        if revision is None:
-            return await self._build_day([], {})
-        day = await self.revision_schedule(revision)
-        if revision.status == RevisionStatus.HIDDEN:
-            return replace(day, hidden=True)
-        return day
+        return await self.schedule_catalog.day_schedule(for_date, viewer_id)
 
     async def revision_schedule(self, revision: Revision) -> DaySchedule:
-        entries = await self.revisions_dao.get_entries(revision.id)
-        if entries and all(l.ordinal == 0 for l in entries):
-            parsed = ParsedTimetable(
-                entries=[
-                    TimetableEntry(
-                        group_id=l.group_id,
-                        date=revision.for_date,
-                        position=l.position,
-                        subject=l.subject,
-                        teacher=l.teacher,
-                        audience=l.audience,
-                        starts_at=l.source_time,
-                        subgroup=l.subgroup,
-                    )
-                    for l in entries
-                ]
-            )
-            entries = self.timing.resolve(parsed, revision.for_date)
-        return await self._build_day(
-            entries,
-            revision.base_audiences,
-            updated_at=revision.published_at or datetime.now(ZoneInfo(self.config.update_timezone)),
-        )
+        return await self.schedule_catalog.revision_schedule(revision)
 
     async def publish_revision(self, revision: Revision) -> None:
         async with self.session_maker() as session:
@@ -166,7 +113,7 @@ class BroadcastService:
             revision = await service.revisions_dao.get_published(for_date)
             if revision is None:
                 return None
-            await service.deliveries_dao.reset_for_revision(revision.id, ("dm", "chat"))
+            await service.deliveries_dao.reset_for_revision(revision.id, (DeliveryKind.DM, DeliveryKind.CHAT))
             await session.commit()
             await service._publish(revision, force_all_groups=True)
             return revision.id
@@ -242,9 +189,9 @@ class BroadcastService:
         else:
             changed = _changed_groups(revision, day)
 
-        recipients: list[tuple[str, int]] = []
+        recipients: list[tuple[DeliveryKind, int]] = []
         recipients += [
-            ("channel", c.chat_id) for c in await self.channels_dao.get_enabled()
+            (DeliveryKind.CHANNEL, c.chat_id) for c in await self.channels_dao.get_enabled()
         ]
 
         chats = {
@@ -252,7 +199,7 @@ class BroadcastService:
             for c in await self.group_chats_dao.get_active()
             if {g for g in c.study_groups if g in changed}
         }
-        recipients += [("chat", chat_id) for chat_id in chats]
+        recipients += [(DeliveryKind.CHAT, chat_id) for chat_id in chats]
 
         if force_all_groups:
             changed_teachers = {
@@ -264,7 +211,7 @@ class BroadcastService:
         else:
             changed_teachers = await self._changed_teachers(revision, day)
         recipients += [
-            ("dm", u.user_id)
+            (DeliveryKind.DM, u.user_id)
             for u in await self.users_dao.get_all()
             if not u.is_banned
             and not u.bot_blocked
@@ -274,24 +221,24 @@ class BroadcastService:
         await self.deliveries_dao.ensure(revision.id, recipients)
         await self.session.commit()
 
-        planned = {k: sum(1 for kind, _ in recipients if kind == k) for k in ("channel", "chat", "dm")}
+        planned = {k: sum(1 for kind, _ in recipients if kind == k) for k in DeliveryKind}
         self._events.info(
             "📬 Ревизия #%s на %s: рассылаю — каналов %s, групповых чатов %s, юзеров %s (группы %s)",
             revision.id, revision.for_date.strftime("%d.%m.%Y"),
-            planned["channel"], planned["chat"], planned["dm"], sorted(changed),
+            planned[DeliveryKind.CHANNEL], planned[DeliveryKind.CHAT], planned[DeliveryKind.DM], sorted(changed),
         )
 
         stats = {k: [0, 0] for k in planned}
         pending = await self.deliveries_dao.get_pending(revision.id)
-        pending.sort(key=lambda d: d.kind != "channel")
+        pending.sort(key=lambda d: d.kind != DeliveryKind.CHANNEL)
         for delivery in pending:
             try:
                 error: str | None = None
-                if delivery.kind == "channel":
+                if delivery.kind == DeliveryKind.CHANNEL:
                     ok, error = await self._publish_channel(
                         delivery.chat_id, revision, day
                     )
-                elif delivery.kind == "chat":
+                elif delivery.kind == DeliveryKind.CHAT:
                     chat = chats.get(delivery.chat_id) or await self.group_chats_dao.get_by_id(
                         delivery.chat_id
                     )
@@ -322,7 +269,7 @@ class BroadcastService:
                 ok, error = False, f"{type(e).__name__}: {e}\n{tail}"
             stats[delivery.kind][0 if ok else 1] += 1
             await self.deliveries_dao.set_status(
-                delivery.id, "sent" if ok else "failed", error if not ok else None
+                delivery.id, DeliveryStatus.SENT if ok else DeliveryStatus.FAILED, error if not ok else None
             )
             await self.session.commit()
             await asyncio.sleep(self.config.send_delay_seconds)
@@ -338,8 +285,8 @@ class BroadcastService:
         self._events.info(
             "📤 Ревизия #%s на %s опубликована: каналов %s, чатов %s, юзеров %s%s — рассылка %.1f с, %s с после обнаружения",
             revision.id, revision.for_date.strftime("%d.%m.%Y"),
-            stats["channel"][0], stats["chat"][0], stats["dm"][0],
-            f", ошибок {failed} (каналов {stats['channel'][1]}, чатов {stats['chat'][1]}, юзеров {stats['dm'][1]})" if failed else "",
+            stats[DeliveryKind.CHANNEL][0], stats[DeliveryKind.CHAT][0], stats[DeliveryKind.DM][0],
+            f", ошибок {failed} (каналов {stats[DeliveryKind.CHANNEL][1]}, чатов {stats[DeliveryKind.CHAT][1]}, юзеров {stats[DeliveryKind.DM][1]})" if failed else "",
             monotonic() - started, total_age,
         )
         try:
@@ -348,9 +295,9 @@ class BroadcastService:
                     revision=revision,
                     seconds=monotonic() - started,
                     age_seconds=total_age,
-                    channels=(stats["channel"][0], stats["channel"][1]),
-                    chats=(stats["chat"][0], stats["chat"][1]),
-                    users=(stats["dm"][0], stats["dm"][1]),
+                    channels=(stats[DeliveryKind.CHANNEL][0], stats[DeliveryKind.CHANNEL][1]),
+                    chats=(stats[DeliveryKind.CHAT][0], stats[DeliveryKind.CHAT][1]),
+                    users=(stats[DeliveryKind.DM][0], stats[DeliveryKind.DM][1]),
                 )
             )
         except TelegramAPIError:
@@ -432,7 +379,7 @@ class BroadcastService:
             return False, "send failed, channel disabled"
         await self.sent_messages_dao.add(
             revision.id, revision.for_date, chat_id, message_id,
-            "channel", [str(g) for g in day.by_group],
+            DeliveryKind.CHANNEL, [str(g) for g in day.by_group],
         )
         for stale in prev:
             await self.sender.delete_message(chat_id, stale.message_id)
@@ -538,7 +485,7 @@ class BroadcastService:
             sent_now.append(message_id)
             await self.sent_messages_dao.add(
                 revision.id, revision.for_date, user_id, message_id,
-                "dm", [str(group_id)],
+                DeliveryKind.DM, [str(group_id)],
             )
             await drop_old(group_id)
 
@@ -574,7 +521,7 @@ class BroadcastService:
             sent_now.append(delivery.message_id)
             await self.sent_messages_dao.add(
                 revision.id, revision.for_date, user_id, delivery.message_id,
-                "dm", [key],
+                DeliveryKind.DM, [key],
             )
             await drop_old_key(key)
 
@@ -636,7 +583,7 @@ class BroadcastService:
             await self.sent_messages_dao.add(
                 revision.id if revision else None,
                 for_date, chat.chat_id, delivery.message_id,
-                "chat", [str(group_id)],
+                DeliveryKind.CHAT, [str(group_id)],
             )
             if revision is not None:
                 await self._drop_old_chat_messages(
