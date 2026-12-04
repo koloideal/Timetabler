@@ -27,6 +27,9 @@ from timetabler.application.ports.repositories import (
     SettingsRepository,
     SheetSourceRepository,
     StudyGroupRepository,
+    UserAccountRepository,
+    UserActivityRepository,
+    UserDeliveryStateRepository,
     UserRepository,
 )
 from timetabler.application.ports.scheduled_broadcast_store import ScheduledBroadcastStore
@@ -37,6 +40,7 @@ from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
 from timetabler.application.recipients.study_group import StudyGroupService
 from timetabler.application.recipients.user import UserService
+from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.detection.service import DetectRevision
 from timetabler.application.scheduling.detection.snapshots import SheetSnapshotReader
@@ -93,6 +97,11 @@ class DatabaseProvider(Provider):
     scope = Scope.REQUEST
 
     user_repository = alias(source=UsersDAO, provides=UserRepository)
+    user_delivery_state_repository = alias(
+        source=UsersDAO, provides=UserDeliveryStateRepository
+    )
+    user_activity_repository = alias(source=UsersDAO, provides=UserActivityRepository)
+    user_account_repository = alias(source=UsersDAO, provides=UserAccountRepository)
     channel_repository = alias(source=ChannelsDAO, provides=ChannelRepository)
     group_chat_repository = alias(source=GroupChatsDAO, provides=GroupChatRepository)
     study_group_repository = alias(source=StudyGroupsDAO, provides=StudyGroupRepository)
@@ -147,6 +156,7 @@ class ServicesProvider(Provider):
 
     services = provide_all(
         UserService,
+        UserDirectory,
         ChannelService,
         GroupChatService,
         ChatLogService,

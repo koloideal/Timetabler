@@ -234,7 +234,6 @@ async def get_user_menu_data(
             else main or "не выбрана"
         )
     enabled = user.notifications_enabled if user else True
-    pin_enabled = user.pin_enabled if user else False
     now_info = await _now_info(user, schedule_catalog, app_config)
     today = schedule_today(app_config.revisions.update_timezone)
     next_date = next_study_day(today)
@@ -255,7 +254,6 @@ async def get_user_menu_data(
         "notifications_btn": (
             "🔔 Рассылка со звуком" if enabled else "🔕 Рассылка без звука"
         ),
-        "pin_btn": "✅ Закреп 📌" if pin_enabled else "❌ Закреп 📌",
         "now_block": f"\n\n{now_info}" if now_info else "",
     }
 

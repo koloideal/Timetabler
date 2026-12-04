@@ -29,11 +29,12 @@ from timetabler.application.administration.chat_log import ChatLogService
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.administration.stats import StatsService
 from timetabler.application.exceptions import SheetAccessError
-from timetabler.application.models import DashboardStats
+from timetabler.application.models import DashboardStats, UserAccount
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatNotConfigurableError, GroupChatService
 from timetabler.application.recipients.study_group import GroupAliasTooLongError, StudyGroupService
 from timetabler.application.recipients.user import UserService
+from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.scheduling.browse import fuzzy_match
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
@@ -230,13 +231,13 @@ async def get_admin_main_data(
     }
 
 
-def _user_icons(user: User, creator_id: int) -> str:
+def _user_icons(user: User, creator_id: int, bot_blocked: bool = False) -> str:
     if user.user_id == creator_id:
         return "👑 "
     icons = ""
     if user.is_banned:
         icons += "🔴"
-    if user.bot_blocked:
+    if bot_blocked:
         icons += "🚫"
     if not user.notifications_enabled:
         icons += "🔕"
@@ -247,6 +248,17 @@ def _user_rows(users: list[User], creator_id: int) -> list[tuple[str, str]]:
     return [
         (f"{_user_icons(u, creator_id)}{_user_button_label(u)}", str(u.user_id))
         for u in users
+    ]
+
+
+def _account_rows(accounts: list[UserAccount], creator_id: int) -> list[tuple[str, str]]:
+    return [
+        (
+            f"{_user_icons(account.user, creator_id, account.delivery.bot_blocked)}"
+            f"{_user_button_label(account.user)}",
+            str(account.user.user_id),
+        )
+        for account in accounts
     ]
 
 
@@ -271,7 +283,8 @@ def _user_filters() -> tuple[tuple[str, str], ...]:
     )
 
 
-def _user_filter_match(user: User, flt: str) -> bool:
+def _user_filter_match(account: UserAccount, flt: str) -> bool:
+    user = account.user
     if flt == "student":
         return user.role == UserRole.STUDENT
     if flt == "teacher":
@@ -281,7 +294,7 @@ def _user_filter_match(user: User, flt: str) -> bool:
     if flt == "banned":
         return user.is_banned
     if flt == "blocked":
-        return user.bot_blocked
+        return account.delivery.bot_blocked
     return True
 
 
@@ -305,48 +318,48 @@ def _cycle_option(
 @inject
 async def get_users_list_data(
     dialog_manager: DialogManager,
-    user_service: FromDishka[UserService],
+    user_directory: FromDishka[UserDirectory],
     config: FromDishka[Config],
     **kwargs: Any,
 ) -> dict[str, Any]:
     query = (dialog_manager.dialog_data.get("user_query") or "").lower()
     sort = str(dialog_manager.dialog_data.get("users_sort") or "active")
     flt = str(dialog_manager.dialog_data.get("users_filter") or "all")
-    users = await user_service.list_users()
-    total = len(users)
+    accounts = await user_directory.list_accounts()
+    total = len(accounts)
     if flt != "all":
-        users = [u for u in users if _user_filter_match(u, flt)]
-    filtered = len(users)
+        accounts = [a for a in accounts if _user_filter_match(a, flt)]
+    filtered = len(accounts)
     if query:
         matched_names = set(
-            fuzzy_match(query, [u.username for u in users if u.username])
+            fuzzy_match(query, [a.user.username for a in accounts if a.user.username])
         )
-        users = [
-            u for u in users
-            if (u.username in matched_names) or query in str(u.user_id)
+        accounts = [
+            a for a in accounts
+            if (a.user.username in matched_names) or query in str(a.user.user_id)
         ]
     epoch = datetime(1970, 1, 1, tzinfo=ZoneInfo("UTC"))
     if sort == "reg":
-        users.sort(key=lambda u: u.created_at or epoch, reverse=True)
+        accounts.sort(key=lambda a: a.user.created_at or epoch, reverse=True)
     elif sort == "groups":
-        users.sort(
-            key=lambda u: len(u.groups) + (1 if u.main_group else 0),
+        accounts.sort(
+            key=lambda a: len(a.user.groups) + (1 if a.user.main_group else 0),
             reverse=True,
         )
     elif sort == "clicks":
-        users.sort(
-            key=lambda u: (u.button_clicks, u.start_count), reverse=True
+        accounts.sort(
+            key=lambda a: (a.activity.button_clicks, a.activity.start_count), reverse=True
         )
     elif sort == "name":
-        users.sort(key=lambda u: (u.username or "я").lower())
+        accounts.sort(key=lambda a: (a.user.username or "я").lower())
     else:
-        users.sort(
-            key=lambda u: u.last_seen_at or u.created_at or epoch,
+        accounts.sort(
+            key=lambda a: a.activity.last_seen_at or a.user.created_at or epoch,
             reverse=True,
         )
     return {
-        "users": _user_rows(users, config.bot.creator_id),
-        "total_users": len(users),
+        "users": _account_rows(accounts, config.bot.creator_id),
+        "total_users": len(accounts),
         "all_users": total,
         "has_query": bool(query),
         "query": query,
@@ -396,7 +409,7 @@ async def on_user_selected(
 @inject
 async def get_user_detail_data(
     dialog_manager: DialogManager,
-    user_service: FromDishka[UserService],
+    user_directory: FromDishka[UserDirectory],
     config: FromDishka[Config],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
@@ -405,10 +418,11 @@ async def get_user_detail_data(
     if not user_id:
         return {}
 
-    user = await user_service.get_by_id(user_id)
-    if not user:
+    account = await user_directory.get_account(user_id)
+    if account is None:
         return {}
 
+    user = account.user
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     is_self = bool(event_from_user and event_from_user.id == user.user_id)
     target_is_creator = user.user_id == config.bot.creator_id
@@ -424,22 +438,22 @@ async def get_user_detail_data(
         role += f" ({user.self_teacher})"
     tz = ZoneInfo(app_config.revisions.update_timezone)
     ban_status = "🔴 Заблокирован" if user.is_banned else "🟢 Активен"
-    if user.bot_blocked:
+    if account.delivery.bot_blocked:
         ban_status += " · 🚫 заблокировал бота"
     return {
         "user_id": user.user_id,
         "username": f"@{user.username}" if user.username else "—",
         "registered_at": user.created_at.strftime("%d.%m.%Y %H:%M"),
         "last_seen": (
-            user.last_seen_at.astimezone(tz).strftime("%d.%m.%Y %H:%M")
-            if user.last_seen_at
+            account.activity.last_seen_at.astimezone(tz).strftime("%d.%m.%Y %H:%M")
+            if account.activity.last_seen_at
             else "—"
         ),
         "notify_status": (
             "🔔 включены" if user.notifications_enabled else "🔕 без звука"
         ),
-        "button_clicks": user.button_clicks,
-        "start_count": user.start_count,
+        "button_clicks": account.activity.button_clicks,
+        "start_count": account.activity.start_count,
         "groups": _format_groups(user.groups),
         "role": role,
         "teachers": _format_teachers(user.teachers),

@@ -4,6 +4,7 @@ from timetabler.application.models import DeliveryKind, SentMessage
 from timetabler.application.ports import ScheduleSender
 from timetabler.application.ports.repositories import (
     SentMessageRepository,
+    UserDeliveryStateRepository,
     UserRepository,
 )
 from timetabler.application.scheduling.browse import lessons_for_teacher
@@ -16,10 +17,12 @@ class DirectMessageDeliveryService:
         self,
         sender: ScheduleSender,
         users_dao: UserRepository,
+        delivery_states: UserDeliveryStateRepository,
         sent_messages_dao: SentMessageRepository,
     ) -> None:
         self.sender = sender
         self.users_dao = users_dao
+        self.delivery_states = delivery_states
         self.sent_messages_dao = sent_messages_dao
         self._events = logging.getLogger("events")
 
@@ -157,7 +160,7 @@ class DirectMessageDeliveryService:
             await self.sent_messages_dao.remove(old.id)
 
     async def mark_blocked(self, user_id: int) -> None:
-        await self.users_dao.set_bot_blocked(user_id, True)
+        await self.delivery_states.set_bot_blocked(user_id, True)
         self._events.info(
             "🚫 Юзер %s заблокировал бота — исключён из рассылок", user_id
         )

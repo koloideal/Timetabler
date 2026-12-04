@@ -1,12 +1,19 @@
-from datetime import datetime
 
-from timetabler.application.ports.repositories import UserRepository
+from timetabler.application.ports.repositories import (
+    UserDeliveryStateRepository,
+    UserRepository,
+)
 from timetabler.domain.users import SubgroupMode, User, UserRole
 
 
 class UserService:
-    def __init__(self, users_dao: UserRepository) -> None:
+    def __init__(
+        self,
+        users_dao: UserRepository,
+        delivery_states: UserDeliveryStateRepository,
+    ) -> None:
         self.users_dao = users_dao
+        self.delivery_states = delivery_states
 
     async def get_or_create(self, user_id: int, username: str | None) -> tuple[User, bool]:
         user = await self.users_dao.get_by_id(user_id)
@@ -15,9 +22,9 @@ class UserService:
                 user = await self.users_dao.update_username(user_id, username)
             if user is None:
                 raise RuntimeError(f"update_username returned None for {user_id}")
-            if user.bot_blocked:
-                await self.users_dao.set_bot_blocked(user_id, False)
-                user.bot_blocked = False
+            state = await self.delivery_states.get_state(user_id)
+            if state is not None and state.bot_blocked:
+                await self.delivery_states.set_bot_blocked(user_id, False)
             return user, False
 
         user = await self.users_dao.create(user_id, username)
@@ -133,17 +140,6 @@ class UserService:
             teachers = sorted({*user.teachers, teacher}, key=str.lower)
             await self.users_dao.update_teachers(user_id, teachers)
         return await self.users_dao.set_self_teacher(user_id, teacher)
-
-    async def set_pin(self, user_id: int, enabled: bool) -> User | None:
-        return await self.users_dao.set_pin_enabled(user_id, enabled)
-
-    async def set_pinned_messages(
-        self, user_id: int, message_ids: list[int]
-    ) -> User | None:
-        return await self.users_dao.set_pinned_messages(user_id, message_ids)
-
-    async def touch_last_seen(self, user_id: int, now: datetime) -> None:
-        await self.users_dao.touch_last_seen(user_id, now)
 
     async def set_banned(self, user_id: int, is_banned: bool) -> User | None:
         return await self.users_dao.set_banned(user_id, is_banned)

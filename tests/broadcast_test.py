@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from timetabler.application.models import Delivery, SentMessage
+from timetabler.application.models import Delivery, SentMessage, UserDeliveryState
 from timetabler.application.ports import ChatDelivery
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
@@ -75,8 +75,6 @@ def _user(groups=(2124,), **kw) -> User:
         notifications_enabled=True,
         groups=list(groups),
         created_at=datetime.now(UTC),
-        pin_enabled=False,
-        pinned_message_ids=[],
         main_group=None,
     )
     base.update(kw)
@@ -149,20 +147,31 @@ class FakeSession:
 class FakeUsersDAO:
     def __init__(self, users):
         self.users = {u.user_id: u for u in users}
-        self.pinned: dict[int, list[int]] = {}
+        self.blocked: dict[int, bool] = {}
 
     async def get_all(self):
         return list(self.users.values())
 
+    async def get_delivery_candidates(self):
+        return [
+            user for user in self.users.values()
+            if not user.is_banned and not self.blocked.get(user.user_id, False)
+        ]
+
+    async def get_state(self, user_id):
+        if user_id not in self.users:
+            return None
+        return UserDeliveryState(
+            user_id=user_id,
+            bot_blocked=self.blocked.get(user_id, False),
+        )
+
     async def get_by_id(self, user_id):
         return self.users.get(user_id)
 
-    async def set_pinned_messages(self, user_id, message_ids):
-        self.pinned[user_id] = list(message_ids)
-
     async def set_bot_blocked(self, user_id, blocked):
         if user_id in self.users:
-            self.users[user_id].bot_blocked = blocked
+            self.blocked[user_id] = blocked
 
     async def get_xlsx_recipients(self):
         return []
@@ -376,7 +385,7 @@ class PublishingHarness:
             self.notifier, self.config,
         )
         self.direct_delivery = DirectMessageDeliveryService(
-            self.sender, self.users_dao, self.sent_messages_dao
+            self.sender, self.users_dao, self.users_dao, self.sent_messages_dao
         )
         self.delivery_executor = RevisionDeliveryExecutor(
             self.session,
@@ -390,6 +399,7 @@ class PublishingHarness:
         self.xlsx_distribution = XlsxDistributionService(
             self.sender,
             self.session,
+            self.users_dao,
             self.users_dao,
             self.revisions_dao,
             self.notifier,
@@ -740,7 +750,7 @@ async def _test_dm_forbidden_marks_user_bot_blocked():
         deliveries_dao=deliveries,
     )
     await service._publish(_revision(kind="edit"))
-    assert users.users[42].bot_blocked is True
+    assert users.blocked[42] is True
     failed = [d for d in deliveries.rows if d.kind == "dm"]
     assert failed and all(d.status == "failed" for d in failed)
     assert any("blocked" in (d.error or "") for d in failed)
@@ -752,11 +762,13 @@ def test_bot_blocked_user_not_in_recipients():
 
 async def _test_bot_blocked_user_not_in_recipients():
     user = User(user_id=42, username=None, is_banned=False, notifications_enabled=True,
-                groups=[2124], created_at=datetime.now(UTC), bot_blocked=True)
+                groups=[2124], created_at=datetime.now(UTC))
     sender = FakeSender()
     deliveries = FakeDeliveriesDAO()
+    blocked_users = FakeUsersDAO([user])
+    blocked_users.blocked[42] = True
     service = make_service(
-        users=(), sender=sender, users_dao=FakeUsersDAO([user]),
+        users=(), sender=sender, users_dao=blocked_users,
         deliveries_dao=deliveries,
     )
     await service._publish(_revision(kind="edit"))
@@ -989,5 +1001,5 @@ async def _test_deliver_xlsx_blocked():
         sender=sender, users=(user,), revisions=[prev, rev]
     )
     await service.xlsx_distribution.deliver(rev, [user], b"x")
-    assert user.bot_blocked is True
+    assert service.users_dao.blocked[user.user_id] is True
     assert sender.documents == []

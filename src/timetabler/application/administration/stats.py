@@ -5,7 +5,7 @@ from timetabler.application.ports.repositories import (
     DeliveryRepository,
     RevisionRepository,
     SettingsRepository,
-    UserRepository,
+    UserActivityRepository,
 )
 from timetabler.infrastructure.config.app import PollerConfig
 
@@ -13,7 +13,7 @@ from timetabler.infrastructure.config.app import PollerConfig
 class StatsService:
     def __init__(
         self,
-        users_dao: UserRepository,
+        users_dao: UserActivityRepository,
         deliveries_dao: DeliveryRepository,
         revisions_dao: RevisionRepository,
         settings_dao: SettingsRepository,

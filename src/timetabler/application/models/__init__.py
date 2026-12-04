@@ -11,3 +11,6 @@ from .sheets import SheetSource as SheetSource
 from .sheets import SheetsSettings as SheetsSettings
 from .stats import DashboardStats as DashboardStats
 from .stats import UserStats as UserStats
+from .users import UserAccount as UserAccount
+from .users import UserActivity as UserActivity
+from .users import UserDeliveryState as UserDeliveryState

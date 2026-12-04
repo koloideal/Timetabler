@@ -49,6 +49,9 @@ class CheckBanMiddleware(BaseMiddleware):
                     dao = UsersDAO(session)
                     user = await dao.get_by_id(user_id)
                     banned = user.is_banned if user else False
+                    state = await dao.get_state(user_id)
+                    if state is not None and state.bot_blocked:
+                        await dao.set_bot_blocked(user_id, False)
                     await dao.touch_last_seen(user_id, datetime.now(UTC))
             self._cache[user_id] = (banned, monotonic() + self._TTL_SECONDS)
 

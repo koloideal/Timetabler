@@ -37,8 +37,6 @@ def select_broadcast_audience(
     recipients += [
         (DeliveryKind.DM, user.user_id)
         for user in users
-        if not user.is_banned
-        and not user.bot_blocked
-        and (changed & set(user.groups) or changed_teachers & set(user.teachers))
+        if changed & set(user.groups) or changed_teachers & set(user.teachers)
     ]
     return BroadcastAudience(recipients=recipients, group_chats=relevant_chats)

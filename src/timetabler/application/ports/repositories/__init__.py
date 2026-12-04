@@ -8,4 +8,7 @@ from .scheduling import DeliveryRepository as DeliveryRepository
 from .scheduling import RevisionRepository as RevisionRepository
 from .scheduling import SentMessageRepository as SentMessageRepository
 from .scheduling import SheetSourceRepository as SheetSourceRepository
+from .users import UserAccountRepository as UserAccountRepository
+from .users import UserActivityRepository as UserActivityRepository
+from .users import UserDeliveryStateRepository as UserDeliveryStateRepository
 from .users import UserRepository as UserRepository

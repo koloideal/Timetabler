@@ -7,6 +7,7 @@ from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
 from timetabler.application.ports.repositories import (
     RevisionRepository,
+    UserDeliveryStateRepository,
     UserRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
@@ -22,6 +23,7 @@ class XlsxDistributionService:
         sender: ScheduleSender,
         uow: UnitOfWork,
         users_dao: UserRepository,
+        delivery_states: UserDeliveryStateRepository,
         revisions_dao: RevisionRepository,
         notifier: CreatorNotifier,
         config: RevisionsConfig,
@@ -30,6 +32,7 @@ class XlsxDistributionService:
         self.sender = sender
         self.uow = uow
         self.users_dao = users_dao
+        self.delivery_states = delivery_states
         self.revisions_dao = revisions_dao
         self.notifier = notifier
         self.config = config
@@ -73,7 +76,7 @@ class XlsxDistributionService:
                 user.user_id, content, filename, caption
             )
             if delivery.forbidden:
-                await self.users_dao.set_bot_blocked(user.user_id, True)
+                await self.delivery_states.set_bot_blocked(user.user_id, True)
                 await self.uow.commit()
             elif delivery.message_id is not None:
                 sent += 1

@@ -5,7 +5,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.application.models import UserStats
+from timetabler.application.models import (
+    UserAccount,
+    UserActivity,
+    UserDeliveryState,
+    UserStats,
+)
 from timetabler.domain.users import SubgroupMode, User, UserRole
 from timetabler.infrastructure.database.models import User as OrmUser
 
@@ -52,6 +57,14 @@ class UsersDAO:
 
     async def get_all(self) -> list[User]:
         query = select(OrmUser)
+        result = await self.session.execute(query)
+        return [self._map_to_domain(u) for u in result.scalars().all()]
+
+    async def get_delivery_candidates(self) -> list[User]:
+        query = select(OrmUser).where(
+            OrmUser.is_banned.is_(False),
+            OrmUser.bot_blocked.is_(False),
+        )
         result = await self.session.execute(query)
         return [self._map_to_domain(u) for u in result.scalars().all()]
 
@@ -174,32 +187,6 @@ class UsersDAO:
             return None
         return self._map_to_domain(orm_user)
 
-    async def set_pin_enabled(self, user_id: int, enabled: bool) -> User | None:
-        stmt = (
-            update(OrmUser)
-            .where(OrmUser.user_id == user_id)
-            .values(pin_enabled=enabled)
-            .returning(OrmUser)
-        )
-        result = await self.session.execute(stmt)
-        orm_user = result.scalar_one_or_none()
-        if not orm_user:
-            return None
-        return self._map_to_domain(orm_user)
-
-    async def set_pinned_messages(self, user_id: int, message_ids: list[int]) -> User | None:
-        stmt = (
-            update(OrmUser)
-            .where(OrmUser.user_id == user_id)
-            .values(pinned_message_ids=message_ids)
-            .returning(OrmUser)
-        )
-        result = await self.session.execute(stmt)
-        orm_user = result.scalar_one_or_none()
-        if not orm_user:
-            return None
-        return self._map_to_domain(orm_user)
-
     async def set_main_group(self, user_id: int, group_id: int | None) -> User | None:
         stmt = (
             update(OrmUser)
@@ -253,6 +240,13 @@ class UsersDAO:
         )
         result = await self.session.execute(query)
         return [self._map_to_domain(u) for u in result.scalars().all()]
+
+    async def get_state(self, user_id: int) -> UserDeliveryState | None:
+        query = select(OrmUser.bot_blocked).where(OrmUser.user_id == user_id)
+        blocked = await self.session.scalar(query)
+        if blocked is None:
+            return None
+        return UserDeliveryState(user_id=user_id, bot_blocked=blocked)
 
     async def set_bot_blocked(self, user_id: int, blocked: bool) -> None:
         stmt = (
@@ -349,6 +343,19 @@ class UsersDAO:
             ],
         )
 
+    async def get_account(self, user_id: int) -> UserAccount | None:
+        query = select(OrmUser).where(OrmUser.user_id == user_id)
+        result = await self.session.execute(query)
+        orm_user = result.scalar_one_or_none()
+        if not orm_user:
+            return None
+        return self._map_to_account(orm_user)
+
+    async def list_accounts(self) -> list[UserAccount]:
+        query = select(OrmUser)
+        result = await self.session.execute(query)
+        return [self._map_to_account(u) for u in result.scalars().all()]
+
     async def delete(self, user_id: int) -> bool:
         stmt = delete(OrmUser).where(OrmUser.user_id == user_id)
         result = await self.session.execute(stmt)
@@ -371,13 +378,22 @@ class UsersDAO:
             },
             role=UserRole(orm_user.role) if orm_user.role else None,
             self_teacher=orm_user.self_teacher,
-            pin_enabled=orm_user.pin_enabled,
-            pinned_message_ids=list(orm_user.pinned_message_ids),
             main_group=orm_user.main_group,
-            last_seen_at=orm_user.last_seen_at,
-            bot_blocked=orm_user.bot_blocked,
             teachers=list(orm_user.teachers),
             xlsx_recipient=orm_user.xlsx_recipient,
-            button_clicks=orm_user.button_clicks,
-            start_count=orm_user.start_count,
+        )
+
+    def _map_to_account(self, orm_user: OrmUser) -> UserAccount:
+        return UserAccount(
+            user=self._map_to_domain(orm_user),
+            delivery=UserDeliveryState(
+                user_id=orm_user.user_id,
+                bot_blocked=orm_user.bot_blocked,
+            ),
+            activity=UserActivity(
+                user_id=orm_user.user_id,
+                last_seen_at=orm_user.last_seen_at,
+                button_clicks=orm_user.button_clicks,
+                start_count=orm_user.start_count,
+            ),
         )

@@ -22,6 +22,14 @@ class _FakeDAO:
         return self.user
 
 
+class _FakeDeliveryStates:
+    async def get_state(self, user_id):
+        return None
+
+    async def set_bot_blocked(self, user_id, blocked):
+        pass
+
+
 def _user(groups, main):
     return User(
         user_id=1, username=None, is_banned=False, notifications_enabled=True,
@@ -32,7 +40,7 @@ def _user(groups, main):
 def test_switching_main_group_drops_previous_from_subscriptions():
     async def run():
         user = _user([2123, 2124], 2123)
-        service = UserService(_FakeDAO(user))
+        service = UserService(_FakeDAO(user), _FakeDeliveryStates())
         await service.set_main_group(1, 2124)
         assert sorted(user.groups) == [2124]
         assert user.main_group == 2124
@@ -42,7 +50,7 @@ def test_switching_main_group_drops_previous_from_subscriptions():
 def test_clearing_main_group_drops_it_from_subscriptions():
     async def run():
         user = _user([2123, 2124], 2123)
-        service = UserService(_FakeDAO(user))
+        service = UserService(_FakeDAO(user), _FakeDeliveryStates())
         await service.set_main_group(1, None)
         assert sorted(user.groups) == [2124]
         assert user.main_group is None
@@ -52,7 +60,7 @@ def test_clearing_main_group_drops_it_from_subscriptions():
 def test_same_main_group_keeps_subscriptions():
     async def run():
         user = _user([2123, 2124], 2123)
-        service = UserService(_FakeDAO(user))
+        service = UserService(_FakeDAO(user), _FakeDeliveryStates())
         await service.set_main_group(1, 2123)
         assert sorted(user.groups) == [2123, 2124]
     asyncio.run(run())

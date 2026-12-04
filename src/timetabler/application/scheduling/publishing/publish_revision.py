@@ -82,7 +82,7 @@ class PublishRevision:
         audience = select_broadcast_audience(
             await self.channels_dao.get_enabled(),
             await self.group_chats_dao.get_active(),
-            await self.users_dao.get_all(),
+            await self.users_dao.get_delivery_candidates(),
             changed,
             changed_teachers,
         )
