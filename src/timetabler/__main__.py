@@ -7,7 +7,7 @@ def main() -> None:
     try:
         asyncio.run(run_application())
     except KeyboardInterrupt:
-        pass
+        raise SystemExit(130) from None
 
 
 if __name__ == '__main__':
