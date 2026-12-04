@@ -6,11 +6,16 @@ from zoneinfo import ZoneInfo
 from aiogram.types import InlineKeyboardMarkup, InputRichBlockUnion, RichTextItalic, RichTextUnion
 
 from timetabler.domain.schedule import DaySchedule
+from timetabler.domain.users import SubgroupMode
 from timetabler.infrastructure.config.app import AppConfig
-from timetabler.presentation.messages.timetable_text import (build_broadcast_blocks, build_channel_blocks,
-                                                             format_group_schedule,
-                                                             format_group_schedule_body, note_blocks,
-                                                             subgroup_markup)
+from timetabler.presentation.messages.timetable_text import (
+    build_broadcast_blocks,
+    build_channel_blocks,
+    format_group_schedule,
+    format_group_schedule_body,
+    note_blocks,
+    subgroup_markup,
+)
 
 
 def group_display_name(day: DaySchedule, group_id: int) -> str:
@@ -45,7 +50,7 @@ def _part(
     day: DaySchedule,
     group_id: int,
     config: AppConfig,
-    mode: str = "a",
+    mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> list[InputRichBlockUnion]:
     return format_group_schedule(
@@ -63,7 +68,7 @@ def group_messages(
     for_date: date,
     groups: Iterable[int],
     config: AppConfig,
-    mode: str = "a",
+    mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]]:
     messages = []
@@ -84,7 +89,7 @@ def group_content(
     day: DaySchedule,
     for_date: date,
     group_id: int,
-    mode: str,
+    mode: SubgroupMode,
     config: AppConfig,
     is_compact: bool = False,
 ) -> tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None] | None:
@@ -104,7 +109,7 @@ def preview(
     for_date: date,
     config: AppConfig,
     group_id: int | None = None,
-    mode: str = "a",
+    mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> SchedulePreview | None:
     group_ids = [group_id] if group_id is not None else sorted(day.by_group)

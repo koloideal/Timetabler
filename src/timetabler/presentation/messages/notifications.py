@@ -1,19 +1,25 @@
 import html
 
-from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup, InputRichBlockDetails,
-                           InputRichBlockDivider, InputRichBlockParagraph, InputRichBlockSectionHeading,
-                           InputRichBlockTable, InputRichBlockUnion, RichBlockTableCell, RichTextBold,
-                           RichTextStrikethrough, RichTextUnion)
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputRichBlockDetails,
+    InputRichBlockDivider,
+    InputRichBlockParagraph,
+    InputRichBlockSectionHeading,
+    InputRichBlockTable,
+    InputRichBlockUnion,
+    RichBlockTableCell,
+    RichTextBold,
+    RichTextStrikethrough,
+    RichTextUnion,
+)
 
 from timetabler.application.models import PublishReport
 from timetabler.domain.revisions import DiffLine, Revision, RevisionKind
-from timetabler.domain.users import User
+from timetabler.domain.users import User, UserRole
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.presentation.messages.diff import render_diff_line
-
-_MAX_DIFF_GROUPS = 10
-_MAX_DIFF_ROWS = 40
-_OPEN_DIFF_ROWS = 12
 
 
 def revision_approval_markup(revision_id: int) -> InlineKeyboardMarkup:
@@ -48,8 +54,8 @@ def group_setup_markup(chat_id: int) -> InlineKeyboardMarkup:
 def new_user_text(user: User) -> str:
     username = f"@{user.username}" if user.username else "—"
     role = (
-        "преподаватель" if user.role == "teacher"
-        else "учащийся" if user.role == "student"
+        "преподаватель" if user.role == UserRole.TEACHER
+        else "учащийся" if user.role == UserRole.STUDENT
         else "—"
     )
     extra = (
@@ -88,13 +94,14 @@ def _diff_table(lines: list[DiffLine]) -> InputRichBlockTable:
             RichBlockTableCell(align="left", valign="middle", text="Стало", is_header=True),
         ]
     ]
-    shown = lines[:_MAX_DIFF_ROWS]
+    max_rows = 40
+    shown = lines[:max_rows]
     cells += [_diff_row(line) for line in shown]
-    if len(lines) > _MAX_DIFF_ROWS:
+    if len(lines) > max_rows:
         cells.append([
             RichBlockTableCell(
                 align="left", valign="middle",
-                text=f"… и ещё {len(lines) - _MAX_DIFF_ROWS}", colspan=3,
+                text=f"… и ещё {len(lines) - max_rows}", colspan=3,
             )
         ])
     return InputRichBlockTable(
@@ -108,8 +115,9 @@ def _field(label: str, value: str) -> InputRichBlockParagraph:
 
 def _diff_blocks(revision: Revision, is_open: bool) -> list[InputRichBlockUnion]:
     blocks: list[InputRichBlockUnion] = []
+    max_groups = 10
     groups = sorted(revision.diff)
-    for index, group_id in enumerate(groups[:_MAX_DIFF_GROUPS]):
+    for index, group_id in enumerate(groups[:max_groups]):
         blocks.append(
             InputRichBlockDetails(
                 summary=f"🎓 Группа {group_id}",
@@ -117,10 +125,10 @@ def _diff_blocks(revision: Revision, is_open: bool) -> list[InputRichBlockUnion]
                 is_open=is_open or index == 0,
             )
         )
-    if len(groups) > _MAX_DIFF_GROUPS:
+    if len(groups) > max_groups:
         blocks.append(
             InputRichBlockParagraph(
-                text=f"… и ещё {len(groups) - _MAX_DIFF_GROUPS} групп"
+                text=f"… и ещё {len(groups) - max_groups} групп"
             )
         )
     return blocks
@@ -184,7 +192,7 @@ def revision_report_blocks(
         )
     if rev.diff and not is_new:
         total_rows = sum(len(lines) for lines in rev.diff.values())
-        blocks += _diff_blocks(rev, total_rows <= _OPEN_DIFF_ROWS)
+        blocks += _diff_blocks(rev, total_rows <= 12)
     return blocks
 
 

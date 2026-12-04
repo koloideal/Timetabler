@@ -13,18 +13,40 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from timetabler.application.models import PublishReport
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
+from timetabler.application.queries.browse import lesson_teacher, lessons_for_teacher
 from timetabler.application.services.sheets import SheetsService
-from timetabler.domain.browse import lesson_teacher, lessons_for_teacher
-from timetabler.domain.recipients import GroupChat
+from timetabler.domain.recipients import ChannelStatus, GroupChat, GroupChatStatus
 from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
 from timetabler.domain.schedule import DaySchedule, ParsedTimetable, ResolvedLesson, TimetableEntry
 from timetabler.domain.timing import LessonTimingResolver
 from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import RevisionsConfig
-from timetabler.infrastructure.database.dao import (ChannelsDAO, DeliveriesDAO, GroupChatsDAO,
-                                                    KnownTeachersDAO, RevisionsDAO, SentMessagesDAO,
-                                                    SheetSourcesDAO, StudyGroupsDAO, UsersDAO)
+from timetabler.infrastructure.database.dao import (
+    ChannelsDAO,
+    DeliveriesDAO,
+    GroupChatsDAO,
+    KnownTeachersDAO,
+    RevisionsDAO,
+    SentMessagesDAO,
+    SheetSourcesDAO,
+    StudyGroupsDAO,
+    UsersDAO,
+)
 from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
+
+
+def _changed_groups(revision: Revision, day: DaySchedule) -> set[int]:
+    changed = set(revision.changed_groups)
+    if not changed and revision.kind == RevisionKind.NEW:
+        return set(day.by_group)
+    return changed
+
+
+def _teacher_keys(day: DaySchedule, teacher: str) -> frozenset[tuple[Hashable, ...]]:
+    return frozenset(
+        (l.group_id, l.position, l.subgroup, l.subject, l.audience, l.start, l.end)
+        for l in lessons_for_teacher(day, teacher)
+    )
 
 
 class BroadcastService:
@@ -185,20 +207,6 @@ class BroadcastService:
             else None,
         )
 
-    @staticmethod
-    def _changed_groups(revision: Revision, day: DaySchedule) -> set[int]:
-        changed = set(revision.changed_groups)
-        if not changed and revision.kind == RevisionKind.NEW:
-            return set(day.by_group)
-        return changed
-
-    @staticmethod
-    def _teacher_keys(day: DaySchedule, teacher: str) -> frozenset[tuple[Hashable, ...]]:
-        return frozenset(
-            (l.group_id, l.position, l.subgroup, l.subject, l.audience, l.start, l.end)
-            for l in lessons_for_teacher(day, teacher)
-        )
-
     async def _changed_teachers(self, revision: Revision, day: DaySchedule) -> set[str]:
         teachers = {
             t
@@ -222,7 +230,7 @@ class BroadcastService:
         }
         changed: set[str] = set()
         for teacher in teachers | old_teachers:
-            if self._teacher_keys(day, teacher) != self._teacher_keys(old_day, teacher):
+            if _teacher_keys(day, teacher) != _teacher_keys(old_day, teacher):
                 changed.add(teacher)
         return changed
 
@@ -232,7 +240,7 @@ class BroadcastService:
         if force_all_groups:
             changed = set(day.by_group)
         else:
-            changed = self._changed_groups(revision, day)
+            changed = _changed_groups(revision, day)
 
         recipients: list[tuple[str, int]] = []
         recipients += [
@@ -417,7 +425,7 @@ class BroadcastService:
             chat_id, revision.for_date, day
         )
         if message_id is None:
-            await self.channels_dao.set_status(chat_id, "disabled")
+            await self.channels_dao.set_status(chat_id, ChannelStatus.DISABLED)
             await self.notifier.notify_creator(
                 self.config.channel_send_failed_text.format(chat_id=chat_id)
             )
@@ -434,7 +442,7 @@ class BroadcastService:
     async def _publish_group_chat(
         self, chat: GroupChat, revision: Revision, day: DaySchedule
     ) -> tuple[bool, str | None]:
-        changed = self._changed_groups(revision, day)
+        changed = _changed_groups(revision, day)
         relevant = [g for g in chat.study_groups if g in changed]
         if not relevant:
             return True, None
@@ -695,7 +703,7 @@ class BroadcastService:
             )
 
     async def _disable_chat(self, chat: GroupChat) -> None:
-        await self.group_chats_dao.set_status(chat.chat_id, "disabled")
+        await self.group_chats_dao.set_status(chat.chat_id, GroupChatStatus.DISABLED)
         notify_id = chat.configured_by_user_id or chat.added_by_user_id
         if notify_id:
             await self.sender.send_text(

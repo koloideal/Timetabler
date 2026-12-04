@@ -5,12 +5,10 @@ from typing import cast
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.methods import CopyMessage
 
-from timetabler.application.ports.mass_sender import COPY_BLOCKED, COPY_FAILED, COPY_OK
-from timetabler.application.services.audience import (MODE_ALL, MODE_COURSES, MODE_GROUPS, MODE_MIN_GROUPS,
-                                                      MODE_SPECIALTIES, Audience, AudienceService,
-                                                      AudienceSpec)
+from timetabler.application.ports.mass_sender import CopyResult
+from timetabler.application.services.audience import Audience, AudienceMode, AudienceService, AudienceSpec
 from timetabler.application.services.mass_broadcast import MassBroadcastService
-from timetabler.domain.groups import StudyGroup, course_of, specialty_labels
+from timetabler.domain.groups import StudyGroup, course_of
 from timetabler.domain.recipients import GroupChat
 from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import MassBroadcastConfig
@@ -81,54 +79,51 @@ def _resolve(**kw) -> Audience:
 
 def test_course_and_specialty_helpers():
     assert [course_of(g) for g in GROUPS] == [3, 1, 3, 1, 2]
-    assert specialty_labels(GROUPS) == {
-        "1": "БУАиК", "2": "РиСПОИС", "3": "Спец. 3",
-    }
 
 
 def test_all_skips_banned_but_keeps_groupless_users_and_all_chats():
-    a = _resolve(mode=MODE_ALL)
+    a = _resolve(mode=AudienceMode.ALL)
     assert a.user_ids == [1, 2, 3, 5]
     assert a.chat_ids == [-1, -2, -3]
 
 
 def test_without_chats_never_includes_chats():
-    assert _resolve(mode=MODE_ALL, include_chats=False).chat_ids == []
+    assert _resolve(mode=AudienceMode.ALL, include_chats=False).chat_ids == []
 
 
 def test_courses_filter_users_and_chats():
-    a = _resolve(mode=MODE_COURSES, values=["1"])
+    a = _resolve(mode=AudienceMode.COURSES, values=["1"])
     assert a.user_ids == [2, 5]
     assert a.chat_ids == [-2]
 
 
 def test_specialties_filter():
-    a = _resolve(mode=MODE_SPECIALTIES, values=["1"])
+    a = _resolve(mode=AudienceMode.SPECIALTIES, values=["1"])
     assert a.user_ids == [1, 5]
     assert a.chat_ids == [-1]
 
 
 def test_groups_filter():
-    a = _resolve(mode=MODE_GROUPS, values=["2124"])
+    a = _resolve(mode=AudienceMode.GROUPS, values=["2124"])
     assert a.user_ids == [5]
     assert a.chat_ids == []
 
 
 def test_options_per_mode():
     svc = _audience()
-    assert asyncio.run(svc.options(MODE_COURSES)) == [
+    assert asyncio.run(svc.options(AudienceMode.COURSES)) == [
         ("1 курс", "1"), ("2 курс", "2"), ("3 курс", "3"),
     ]
-    assert asyncio.run(svc.options(MODE_SPECIALTIES))[0] == ("БУАиК", "1")
+    assert asyncio.run(svc.options(AudienceMode.SPECIALTIES))[0] == ("БУАиК", "1")
 
 
 def test_min_groups_counts_watched_plus_main():
-    a = _resolve(mode=MODE_MIN_GROUPS, values=["1"])
+    a = _resolve(mode=AudienceMode.MIN_GROUPS, values=["1"])
     # u5: 2 группы > 1; остальные: 0-1
     assert a.user_ids == [5]
     assert a.chat_ids == []
 
-    a = _resolve(mode=MODE_MIN_GROUPS, values=["0"])
+    a = _resolve(mode=AudienceMode.MIN_GROUPS, values=["0"])
     # все не-баненные с хотя бы одной подпиской
     assert a.user_ids == [1, 2, 5]
     assert a.chat_ids == [-1, -2]
@@ -140,7 +135,7 @@ def test_min_groups_main_group_counts_as_subscription():
             return [_user(1, [], main=2124), _user(2, ["1124"], main=2126)]
 
     svc = AudienceService(UsersDAO(), _ChatsDAO(), _GroupsDAO())
-    a = asyncio.run(svc.resolve(AudienceSpec(mode=MODE_MIN_GROUPS, values=["1"])))
+    a = asyncio.run(svc.resolve(AudienceSpec(mode=AudienceMode.MIN_GROUPS, values=["1"])))
     # u1: 0+main=1 не проходит; u2: 1+main=2 проходит
     assert a.user_ids == [2]
 
@@ -154,7 +149,7 @@ class _Sender:
     async def copy_to(self, chat_id, from_chat_id, message_ids):
         self.calls.append((chat_id, from_chat_id, message_ids))
         await asyncio.sleep(self.delay)
-        return self.results.get(chat_id, COPY_OK)
+        return self.results.get(chat_id, CopyResult.OK)
 
 
 class _Notifier:
@@ -174,7 +169,7 @@ def _service(sender, notifier=None):
 def test_job_runs_in_background_and_reports():
     async def run():
         notifier = _Notifier()
-        sender = _Sender({2: COPY_BLOCKED, -1: COPY_FAILED})
+        sender = _Sender({2: CopyResult.BLOCKED, -1: CopyResult.FAILED})
         svc = _service(sender, notifier)
         job = svc.start(Audience([1, 2], [-1]), 99, [7], "все")
         assert job.running and svc.active() is job
@@ -251,20 +246,20 @@ def test_flood_wait_is_retried_not_failed():
         TelegramRetryAfter(_method(), "flood", 0),
         TelegramRetryAfter(_method(), "flood", 0),
     )
-    assert asyncio.run(sender.copy_to(1, 2, [3])) == COPY_OK
+    assert asyncio.run(sender.copy_to(1, 2, [3])) == CopyResult.OK
     assert bot.calls == 3
 
 
 def test_forbidden_is_blocked_and_bad_request_failed():
     s1, _ = _sender(TelegramForbiddenError(_method(), "blocked"))
-    assert asyncio.run(s1.copy_to(1, 2, [3])) == COPY_BLOCKED
+    assert asyncio.run(s1.copy_to(1, 2, [3])) == CopyResult.BLOCKED
     s2, _ = _sender(TelegramBadRequest(_method(), "chat not found"))
-    assert asyncio.run(s2.copy_to(1, 2, [3])) == COPY_FAILED
+    assert asyncio.run(s2.copy_to(1, 2, [3])) == CopyResult.FAILED
 
 
 def test_album_uses_copy_messages():
     sender, bot = _sender()
-    assert asyncio.run(sender.copy_to(1, 2, [3, 4, 5])) == COPY_OK
+    assert asyncio.run(sender.copy_to(1, 2, [3, 4, 5])) == CopyResult.OK
     assert bot.album_calls == 1
 
 
@@ -273,9 +268,9 @@ def test_admin_dialog_with_broadcast_windows_builds():
 
 
 def test_user_in_several_selected_groups_is_counted_once():
-    a = _resolve(mode=MODE_GROUPS, values=["1126", "2124"])
+    a = _resolve(mode=AudienceMode.GROUPS, values=["1126", "2124"])
     assert a.user_ids == [5]
-    a = _resolve(mode=MODE_COURSES, values=["1", "3"])
+    a = _resolve(mode=AudienceMode.COURSES, values=["1", "3"])
     assert a.user_ids.count(5) == 1 and len(a.user_ids) == len(set(a.user_ids))
 
 

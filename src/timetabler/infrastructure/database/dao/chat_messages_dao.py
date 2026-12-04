@@ -69,8 +69,7 @@ class ChatMessagesDAO:
         )
         return int((await self.session.execute(query)).scalar_one())
 
-    @staticmethod
-    def _map_to_domain(orm: OrmChatMessage) -> ChatMessage:
+    def _map_to_domain(self, orm: OrmChatMessage) -> ChatMessage:
         return ChatMessage(
             id=orm.id,
             chat_id=orm.chat_id,

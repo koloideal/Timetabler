@@ -3,8 +3,16 @@ from time import monotonic
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
-from aiogram.types import (BotCommand, BotCommandScopeChat, BotCommandScopeDefault, InlineKeyboardMarkup,
-                           InputRichBlockUnion, InputRichMessage, Message, ReplyParameters)
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeChat,
+    BotCommandScopeDefault,
+    InlineKeyboardMarkup,
+    InputRichBlockUnion,
+    InputRichMessage,
+    Message,
+    ReplyParameters,
+)
 
 from timetabler.application.models import PublishReport
 from timetabler.application.ports import CreatorNotifier
@@ -12,10 +20,13 @@ from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
-from timetabler.presentation.messages import (error_text, new_user_text, revision_approval_blocks,
-                                              revision_approval_markup, revision_report_blocks)
-
-_ERROR_TTL = 1800
+from timetabler.presentation.messages import (
+    error_text,
+    new_user_text,
+    revision_approval_blocks,
+    revision_approval_markup,
+    revision_report_blocks,
+)
 
 
 class TelegramNotifier(CreatorNotifier):
@@ -25,6 +36,7 @@ class TelegramNotifier(CreatorNotifier):
         self.app_config = app_config
         self._logger = logging.getLogger(__name__)
         self._recent_errors: dict[str, float] = {}
+        self._error_ttl = 1800
 
     async def process_set_commands(self) -> None:
         user_commands = [
@@ -110,7 +122,7 @@ class TelegramNotifier(CreatorNotifier):
         text = error_text(title, details)
         now = monotonic()
         self._recent_errors = {
-            t: at for t, at in self._recent_errors.items() if now - at < _ERROR_TTL
+            t: at for t, at in self._recent_errors.items() if now - at < self._error_ttl
         }
         if text in self._recent_errors:
             return

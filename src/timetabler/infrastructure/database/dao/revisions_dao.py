@@ -6,10 +6,24 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.revisions import (BaseAudienceDiffLine, DiffLine, GroupDiffLine, LessonDiffFacts,
-                                         LessonDiffLine, Revision, RevisionKind, RevisionStatus)
-from timetabler.domain.schedule import (LessonFlag, LessonHalf, LessonKind, ResolvedLesson, ResolvedTimetable,
-                                        TimetableEntry)
+from timetabler.domain.revisions import (
+    BaseAudienceDiffLine,
+    DiffLine,
+    GroupDiffLine,
+    LessonDiffFacts,
+    LessonDiffLine,
+    Revision,
+    RevisionKind,
+    RevisionStatus,
+)
+from timetabler.domain.schedule import (
+    LessonFlag,
+    LessonHalf,
+    LessonKind,
+    ResolvedLesson,
+    ResolvedTimetable,
+    TimetableEntry,
+)
 from timetabler.infrastructure.database.dao.known_teachers_dao import KnownTeachersDAO
 from timetabler.infrastructure.database.models import TimetableRevision as OrmRevision
 from timetabler.infrastructure.database.models import TimetableRevisionEntry as OrmEntry
@@ -451,8 +465,7 @@ class RevisionsDAO:
                 )
             )
 
-    @staticmethod
-    def _map_to_domain(orm_rev: OrmRevision) -> Revision:
+    def _map_to_domain(self, orm_rev: OrmRevision) -> Revision:
         return Revision(
             id=orm_rev.id,
             for_date=orm_rev.for_date,

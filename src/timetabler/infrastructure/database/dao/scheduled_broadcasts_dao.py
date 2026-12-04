@@ -10,8 +10,6 @@ from timetabler.infrastructure.database.models import ScheduledBroadcast as OrmS
 
 
 class ScheduledBroadcastsDAO:
-    """Запланированные массовые рассылки, поднимаемые после рестарта."""
-
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

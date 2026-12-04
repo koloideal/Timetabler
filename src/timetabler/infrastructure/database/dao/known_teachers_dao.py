@@ -10,8 +10,6 @@ from timetabler.infrastructure.database.models import KnownTeacher
 
 
 class KnownTeachersDAO:
-    """Постоянная директория преподавателей, пополняемая из ревизий."""
-
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

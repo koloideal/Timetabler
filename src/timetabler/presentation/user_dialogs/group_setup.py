@@ -6,8 +6,16 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ChatMemberAdministrator, ChatMemberOwner, User
 from aiogram_dialog import Dialog, DialogManager, StartMode, Window
-from aiogram_dialog.widgets.kbd import (Button, Column, ManagedMultiselect, Multiselect, Row, ScrollingGroup,
-                                        Select, SwitchTo)
+from aiogram_dialog.widgets.kbd import (
+    Button,
+    Column,
+    ManagedMultiselect,
+    Multiselect,
+    Row,
+    ScrollingGroup,
+    Select,
+    SwitchTo,
+)
 from aiogram_dialog.widgets.text import Const, Format
 from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
@@ -18,7 +26,7 @@ from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.manageable_chats import ManageableChatsService, is_chat_admin
 from timetabler.application.services.poller import next_study_day, schedule_today
 from timetabler.application.services.revision import RevisionService
-from timetabler.domain.recipients import GroupChat
+from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.infrastructure.config.app import AppConfig
 
 
@@ -119,7 +127,7 @@ async def get_settings_data(
         "status": labels.get(chat.status, chat.status),
         "pin": "🟢 вкл" if chat.pin_enabled else "🔴 выкл",
         "pin_toggle": "📌 Выключить закреп" if chat.pin_enabled else "📌 Включить закреп",
-        "active_toggle": "🔴 Отключить рассылку" if chat.status == "active" else "🟢 Включить рассылку",
+        "active_toggle": "🔴 Отключить рассылку" if chat.status == GroupChatStatus.ACTIVE else "🟢 Включить рассылку",
         "configured": bool(chat.study_groups),
         "single_chat": single_chat,
     }
@@ -183,7 +191,7 @@ async def on_groups_save(
         await callback.answer("❌ Выберите хотя бы одну группу", show_alert=True)
         return
 
-    was_active = chat.status == "active"
+    was_active = chat.status == GroupChatStatus.ACTIVE
     updated = await group_chat_service.select_groups(
         chat.chat_id, group_ids, callback.from_user.id
     )
@@ -292,7 +300,7 @@ async def on_toggle_active(
     if not await is_chat_admin(bot, chat.chat_id, callback.from_user.id):
         await callback.answer("❌ Нужны права администратора чата", show_alert=True)
         return
-    enabled = chat.status != "active"
+    enabled = chat.status != GroupChatStatus.ACTIVE
     await group_chat_service.set_enabled(chat.chat_id, enabled)
     await callback.answer(
         "🟢 Рассылка включена" if enabled else "🔴 Рассылка выключена"

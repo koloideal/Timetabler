@@ -10,8 +10,6 @@ from .base import Base
 
 
 class ScheduledBroadcast(Base):
-    """Запланированная массовая рассылка — переживает рестарт бота."""
-
     __tablename__ = "scheduled_broadcasts"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

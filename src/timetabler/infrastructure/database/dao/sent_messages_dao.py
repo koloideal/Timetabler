@@ -94,8 +94,7 @@ class SentMessagesDAO:
         )
         await self.session.flush()
 
-    @staticmethod
-    def _map_to_domain(orm_message: OrmSentMessage) -> SentMessage:
+    def _map_to_domain(self, orm_message: OrmSentMessage) -> SentMessage:
         return SentMessage(
             id=orm_message.id,
             revision_id=orm_message.revision_id,

@@ -1,45 +1,12 @@
 import base64
 import html
 import logging
-from types import MappingProxyType
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 
 from timetabler.application.models import ChatMessage
-
-_EMBED_MAX_FILE_BYTES = 5 * 1024 * 1024
-_EMBED_MAX_TOTAL_BYTES = 20 * 1024 * 1024
-_EMBED_MAX_IMAGES = 60
-
-_KIND_LABELS = MappingProxyType({
-    "photo": "🖼 Фото",
-    "video": "🎥 Видео",
-    "document": "📎 Документ",
-    "sticker": "🏷 Стикер",
-    "voice": "🎤 Голосовое",
-    "audio": "🎵 Аудио",
-    "video_note": "📹 Кружок",
-    "animation": "🎞 GIF",
-    "location": "📍 Локация",
-    "venue": "📍 Место",
-    "contact": "👤 Контакт",
-    "poll": "📊 Опрос",
-    "dice": "🎲 Дайс",
-    "new_chat_members": "➕ Вступил в чат",
-    "left_chat_member": "➖ Вышел из чата",
-    "new_chat_title": "✏️ Новое название чата",
-    "new_chat_photo": "🖼 Новое фото чата",
-    "pinned_message": "📌 Закреплено сообщение",
-    "migrate_to_chat_id": "↗️ Чат мигрирован в супергруппу",
-    "migrate_from_chat_id": "↗️ Чат мигрирован из группы",
-    "group_chat_created": "🎉 Чат создан",
-})
-
-_EMBEDDABLE_MIME = MappingProxyType({"photo": "image/jpeg", "sticker": "image/webp"})
-
-_logger = logging.getLogger(__name__)
 
 
 def _fmt_size(size: int | None) -> str:
@@ -58,9 +25,10 @@ def _sender(msg: ChatMessage) -> str:
 
 
 async def _embed_image(bot: Bot, msg: ChatMessage) -> str | None:
-    if msg.file_id is None or msg.kind not in _EMBEDDABLE_MIME:
+    embeddable_mime = {"photo": "image/jpeg", "sticker": "image/webp"}
+    if msg.file_id is None or msg.kind not in embeddable_mime:
         return None
-    if msg.file_size is not None and msg.file_size > _EMBED_MAX_FILE_BYTES:
+    if msg.file_size is not None and msg.file_size > 5 * 1024 * 1024:
         return None
     try:
         tg_file = await bot.get_file(msg.file_id)
@@ -68,19 +36,42 @@ async def _embed_image(bot: Bot, msg: ChatMessage) -> str | None:
             return None
         buf = await bot.download_file(tg_file.file_path)
     except TelegramAPIError:
-        _logger.warning("Cannot download %s for chat log export", msg.file_id)
+        logging.getLogger(__name__).warning("Cannot download %s for chat log export", msg.file_id)
         return None
     if buf is None:
         return None
     data = buf.read()
-    if len(data) > _EMBED_MAX_FILE_BYTES:
+    if len(data) > 5 * 1024 * 1024:
         return None
-    mime = _EMBEDDABLE_MIME[msg.kind]
+    mime = embeddable_mime[msg.kind]
     return f"data:{mime};base64,{base64.b64encode(data).decode()}"
 
 
 def _media_line(msg: ChatMessage) -> str:
-    label = _KIND_LABELS.get(msg.kind, msg.kind)
+    labels = {
+        "photo": "🖼 Фото",
+        "video": "🎥 Видео",
+        "document": "📎 Документ",
+        "sticker": "🏷 Стикер",
+        "voice": "🎤 Голосовое",
+        "audio": "🎵 Аудио",
+        "video_note": "📹 Кружок",
+        "animation": "🎞 GIF",
+        "location": "📍 Локация",
+        "venue": "📍 Место",
+        "contact": "👤 Контакт",
+        "poll": "📊 Опрос",
+        "dice": "🎲 Дайс",
+        "new_chat_members": "➕ Вступил в чат",
+        "left_chat_member": "➖ Вышел из чата",
+        "new_chat_title": "✏️ Новое название чата",
+        "new_chat_photo": "🖼 Новое фото чата",
+        "pinned_message": "📌 Закреплено сообщение",
+        "migrate_to_chat_id": "↗️ Чат мигрирован в супергруппу",
+        "migrate_from_chat_id": "↗️ Чат мигрирован из группы",
+        "group_chat_created": "🎉 Чат создан",
+    }
+    label = labels.get(msg.kind, msg.kind)
     parts = [html.escape(label)]
     if msg.file_name:
         parts.append(html.escape(msg.file_name))
@@ -114,8 +105,8 @@ async def render_chat_html(
         image_html = ""
         if (
             msg.file_id is not None
-            and embedded < _EMBED_MAX_IMAGES
-            and embedded_bytes < _EMBED_MAX_TOTAL_BYTES
+            and embedded < 60
+            and embedded_bytes < 20 * 1024 * 1024
         ):
             uri = await _embed_image(bot, msg)
             if uri is not None:

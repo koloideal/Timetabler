@@ -6,7 +6,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from timetabler.application.models import UserStats
-from timetabler.domain.users import SubgroupMode, User
+from timetabler.domain.users import SubgroupMode, User, UserRole
 from timetabler.infrastructure.database.models import User as OrmUser
 
 
@@ -146,11 +146,11 @@ class UsersDAO:
 
         return self._map_to_domain(orm_user)
 
-    async def set_role(self, user_id: int, role: str | None) -> User | None:
+    async def set_role(self, user_id: int, role: UserRole | None) -> User | None:
         stmt = (
             update(OrmUser)
             .where(OrmUser.user_id == user_id)
-            .values(role=role)
+            .values(role=role.value if role else None)
             .returning(OrmUser)
         )
         result = await self.session.execute(stmt)
@@ -356,8 +356,7 @@ class UsersDAO:
         await self.session.flush()
         return bool(result.rowcount)
 
-    @staticmethod
-    def _map_to_domain(orm_user: OrmUser) -> User:
+    def _map_to_domain(self, orm_user: OrmUser) -> User:
         return User(
             user_id=orm_user.user_id,
             username=orm_user.username,
@@ -370,7 +369,7 @@ class UsersDAO:
                 for g, mode in (orm_user.subgroup_modes or {}).items()
                 if str(g).isdigit()
             },
-            role=orm_user.role,
+            role=UserRole(orm_user.role) if orm_user.role else None,
             self_teacher=orm_user.self_teacher,
             pin_enabled=orm_user.pin_enabled,
             pinned_message_ids=list(orm_user.pinned_message_ids),

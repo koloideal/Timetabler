@@ -1,10 +1,17 @@
-import logging
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 
-from timetabler.domain.schedule import (LessonFlag, LessonHalf, LessonKind, NowStatus, NowStatusKind,
-                                        ParsedTimetable, ResolvedLesson, TimetableEntry)
+from timetabler.domain.schedule import (
+    LessonFlag,
+    LessonHalf,
+    LessonKind,
+    NowStatus,
+    NowStatusKind,
+    ParsedTimetable,
+    ResolvedLesson,
+    TimetableEntry,
+)
 
 
 @dataclass(frozen=True)
@@ -14,19 +21,21 @@ class LessonSlotConfig:
     half_b_start: str | None = None
 
 
-_WEEKDAY_SLOTS: tuple[LessonSlotConfig, ...] = (
-    LessonSlotConfig("09:00", "10:35", "09:50"),
-    LessonSlotConfig("10:45", "12:20", "11:35"),
-    LessonSlotConfig("13:20", "14:55", "14:10"),
-    LessonSlotConfig("15:05", "16:40", "15:55"),
-    LessonSlotConfig("16:50", "18:25", "17:40"),
-    LessonSlotConfig("18:35", "20:10", "19:25"),
-)
-_SATURDAY_SLOTS: tuple[LessonSlotConfig, ...] = (
-    LessonSlotConfig("09:00", "10:25"),
-    LessonSlotConfig("10:35", "12:00"),
-    LessonSlotConfig("12:10", "13:35"),
-)
+def _default_weekday_slots() -> tuple[tuple[LessonSlotConfig, ...], ...]:
+    weekday = (
+        LessonSlotConfig("09:00", "10:35", "09:50"),
+        LessonSlotConfig("10:45", "12:20", "11:35"),
+        LessonSlotConfig("13:20", "14:55", "14:10"),
+        LessonSlotConfig("15:05", "16:40", "15:55"),
+        LessonSlotConfig("16:50", "18:25", "17:40"),
+        LessonSlotConfig("18:35", "20:10", "19:25"),
+    )
+    saturday = (
+        LessonSlotConfig("09:00", "10:25"),
+        LessonSlotConfig("10:35", "12:00"),
+        LessonSlotConfig("12:10", "13:35"),
+    )
+    return (weekday, weekday, weekday, weekday, weekday, saturday, ())
 
 
 @dataclass(frozen=True)
@@ -34,15 +43,7 @@ class LessonTimingConfig:
     pe_markers: tuple[str, ...] = ("физическая культура", "физическая культура и здоровье")
     kur_markers: tuple[str, ...] = ("кураторск", "кур. час", "кур час")
     half_len: tuple[int | None, ...] = (2700, 2700, 2700, 2700, 2700, None, None)
-    weekday_slots: tuple[tuple[LessonSlotConfig, ...], ...] = (
-        _WEEKDAY_SLOTS,
-        _WEEKDAY_SLOTS,
-        _WEEKDAY_SLOTS,
-        _WEEKDAY_SLOTS,
-        _WEEKDAY_SLOTS,
-        _SATURDAY_SLOTS,
-        (),
-    )
+    weekday_slots: tuple[tuple[LessonSlotConfig, ...], ...] = field(default_factory=_default_weekday_slots)
 
 def parse_time(text: str) -> int | None:
     m = re.search(r"(\d{1,2})[:.](\d{2})", text)
@@ -122,10 +123,40 @@ def first_event(
     return start, subjects, auds
 
 
+def _lesson(
+    group_id: int,
+    for_date: date,
+    subgroup: int | None,
+    entry: TimetableEntry,
+    kind: LessonKind,
+    slot: int | None,
+    half: LessonHalf,
+    start: int | None,
+    end: int | None,
+    flags: frozenset[LessonFlag],
+) -> ResolvedLesson:
+    return ResolvedLesson(
+        group_id=group_id,
+        date=for_date,
+        position=entry.position,
+        subgroup=subgroup,
+        ordinal=0,
+        slot=slot,
+        half=half,
+        start=start,
+        end=end,
+        kind=kind,
+        subject=entry.subject,
+        teacher=entry.teacher,
+        audience=entry.audience,
+        flags=flags,
+        source_time=entry.starts_at,
+    )
+
+
 class LessonTimingResolver:
     def __init__(self, config: LessonTimingConfig) -> None:
         self.config = config
-        self._logger = logging.getLogger(__name__)
 
     def resolve(self, parsed: ParsedTimetable, for_date: date) -> list[ResolvedLesson]:
         slots = self.config.weekday_slots[for_date.weekday()]
@@ -231,10 +262,6 @@ class LessonTimingResolver:
                 for b in group[i + 1:]
             )
             if conflicted:
-                self._logger.warning(
-                    "Slot conflict: group %s %s slot %s — %d lessons",
-                    group_id, subgroup, slot, len(group),
-                )
                 conflicted_ids.update(id(l) for l in group)
         lessons = [
             replace(l, flags=l.flags | {LessonFlag.CONFLICT})
@@ -266,13 +293,13 @@ class LessonTimingResolver:
                 if is_half:
                     half = LessonHalf.A if t == slot_start else LessonHalf.B
                     taken_halves.setdefault(i, set()).add(half)
-                    return self._lesson(
+                    return _lesson(
                         group_id, for_date, subgroup, entry, kind,
                         i + 1, half,
                         t, t + self._half_len(weekday, slot), frozenset(),
                     )
                 full_slots.add(i)
-                return self._lesson(
+                return _lesson(
                     group_id, for_date, subgroup, entry, kind,
                     i + 1, LessonHalf.FULL, slot_start, slot_end, frozenset(),
                 )
@@ -280,7 +307,7 @@ class LessonTimingResolver:
         dur = self._half_len(weekday, nominal) if is_half and nominal else (
             (_slot_seconds(nominal)[1] - _slot_seconds(nominal)[0]) if nominal else 0
         )
-        return self._lesson(
+        return _lesson(
             group_id, for_date, subgroup, entry, kind,
             None, LessonHalf.A if is_half else LessonHalf.FULL, t, t + dur,
             frozenset({LessonFlag.OFF_GRID}),
@@ -315,7 +342,7 @@ class LessonTimingResolver:
                 s += 1
         if s >= len(slots) or nominal < 0:
             flags.add(LessonFlag.NO_SLOT)
-            return self._lesson(
+            return _lesson(
                 group_id, for_date, subgroup, entry, kind,
                 None, LessonHalf.A if is_half else LessonHalf.FULL, None, None, frozenset(flags),
             )
@@ -332,45 +359,14 @@ class LessonTimingResolver:
                 start if half == LessonHalf.A
                 else half_b or (start + self._half_len(weekday, slot))
             )
-            return self._lesson(
+            return _lesson(
                 group_id, for_date, subgroup, entry, kind,
                 s + 1, half, h_start,
                 h_start + self._half_len(weekday, slots[s]),
                 frozenset(flags),
             )
         full_slots.add(s)
-        return self._lesson(
+        return _lesson(
             group_id, for_date, subgroup, entry, kind,
             s + 1, LessonHalf.FULL, start, end, frozenset(flags),
-        )
-
-    @staticmethod
-    def _lesson(
-        group_id: int,
-        for_date: date,
-        subgroup: int | None,
-        entry: TimetableEntry,
-        kind: LessonKind,
-        slot: int | None,
-        half: LessonHalf,
-        start: int | None,
-        end: int | None,
-        flags: frozenset[LessonFlag],
-    ) -> ResolvedLesson:
-        return ResolvedLesson(
-            group_id=group_id,
-            date=for_date,
-            position=entry.position,
-            subgroup=subgroup,
-            ordinal=0,
-            slot=slot,
-            half=half,
-            start=start,
-            end=end,
-            kind=kind,
-            subject=entry.subject,
-            teacher=entry.teacher,
-            audience=entry.audience,
-            flags=flags,
-            source_time=entry.starts_at,
         )

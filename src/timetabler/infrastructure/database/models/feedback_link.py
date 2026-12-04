@@ -10,8 +10,6 @@ from .base import Base
 
 
 class FeedbackLink(Base):
-    """Копия фидбек-сообщения в чате креатора → автор и исходное сообщение."""
-
     __tablename__ = "feedback_links"
 
     copy_message_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

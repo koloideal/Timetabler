@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.recipients import GroupChat
+from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.infrastructure.database.models import GroupChat as OrmGroupChat
 
 
@@ -33,7 +33,7 @@ class GroupChatsDAO:
                     "title": title,
                     "added_by_user_id": added_by_user_id,
                     "status": case(
-                        (OrmGroupChat.status == "disabled", "not_configured"),
+                        (OrmGroupChat.status == GroupChatStatus.DISABLED.value, GroupChatStatus.NOT_CONFIGURED.value),
                         else_=OrmGroupChat.status,
                     ),
                 },
@@ -50,20 +50,20 @@ class GroupChatsDAO:
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
     async def get_active(self) -> list[GroupChat]:
-        query = select(OrmGroupChat).where(OrmGroupChat.status == "active")
+        query = select(OrmGroupChat).where(OrmGroupChat.status == GroupChatStatus.ACTIVE.value)
         result = await self.session.execute(query)
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
     async def get_pending_for_user(self, user_id: int) -> list[GroupChat]:
         query = select(OrmGroupChat).where(
-            OrmGroupChat.status == "not_configured",
+            OrmGroupChat.status == GroupChatStatus.NOT_CONFIGURED.value,
             OrmGroupChat.added_by_user_id == user_id,
         )
         result = await self.session.execute(query)
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
-    async def set_status(self, chat_id: int, status: str) -> GroupChat | None:
-        return await self._update(chat_id, status=status)
+    async def set_status(self, chat_id: int, status: GroupChatStatus) -> GroupChat | None:
+        return await self._update(chat_id, status=status.value)
 
     async def set_study_groups(
         self, chat_id: int, study_groups: list[int], configured_by_user_id: int
@@ -72,7 +72,7 @@ class GroupChatsDAO:
             chat_id,
             study_groups=study_groups,
             configured_by_user_id=configured_by_user_id,
-            status="active",
+            status=GroupChatStatus.ACTIVE.value,
         )
 
     async def set_pin_enabled(self, chat_id: int, enabled: bool) -> GroupChat | None:
@@ -117,12 +117,11 @@ class GroupChatsDAO:
 
         return self._map_to_domain(orm_chat)
 
-    @staticmethod
-    def _map_to_domain(orm_chat: OrmGroupChat) -> GroupChat:
+    def _map_to_domain(self, orm_chat: OrmGroupChat) -> GroupChat:
         return GroupChat(
             chat_id=orm_chat.chat_id,
             title=orm_chat.title,
-            status=orm_chat.status,
+            status=GroupChatStatus(orm_chat.status),
             study_groups=list(orm_chat.study_groups),
             pin_enabled=orm_chat.pin_enabled,
             pinned_message_ids=list(orm_chat.pinned_message_ids),

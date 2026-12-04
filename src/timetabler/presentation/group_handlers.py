@@ -10,6 +10,7 @@ from dishka import FromDishka
 from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.application.services.user import UserService
+from timetabler.domain.recipients import GroupChatStatus
 from timetabler.presentation.messages import channel_approval_markup, group_setup_markup
 from timetabler.presentation.telegram import TelegramNotifier
 
@@ -72,7 +73,7 @@ def new_group_router() -> Router:
             chat = await group_chat_service.register(event.chat.id, event.chat.title, added_by)
             logger.info("Bot added to chat %s (%s)", event.chat.id, event.chat.title)
 
-            if chat is not None and chat.status == "not_configured" and event.bot is not None:
+            if chat is not None and chat.status == GroupChatStatus.NOT_CONFIGURED and event.bot is not None:
                 title = event.chat.title or str(event.chat.id)
                 invited = False
                 if (

@@ -1,7 +1,6 @@
 import re
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
-from types import MappingProxyType
 from typing import Any, Protocol, cast
 from zoneinfo import ZoneInfo
 
@@ -15,32 +14,35 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.services.audience import (MODE_ALL, MODE_COURSES, MODE_GROUPS, MODE_MIN_GROUPS,
-                                                      MODE_SPECIALTIES, Audience, AudienceService,
-                                                      AudienceSpec)
+from timetabler.application.services.audience import Audience, AudienceMode, AudienceService, AudienceSpec
 from timetabler.application.services.mass_broadcast import BroadcastJob, MassBroadcastService
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import fmt_age, section
 
-_MODE_TITLES = MappingProxyType({
-    MODE_ALL: "🌐 Все",
-    MODE_COURSES: "📚 По курсам",
-    MODE_SPECIALTIES: "🎓 По специальностям",
-    MODE_GROUPS: "👥 По группам",
-    MODE_MIN_GROUPS: "🔢 Больше N групп",
-})
-_PICK_HINTS = MappingProxyType({
-    MODE_COURSES: "Выберите курсы:",
-    MODE_SPECIALTIES: "Выберите специальности:",
-    MODE_GROUPS: "Выберите группы:",
-})
+
+def _mode_titles() -> dict[AudienceMode, str]:
+    return {
+        AudienceMode.ALL: "🌐 Все",
+        AudienceMode.COURSES: "📚 По курсам",
+        AudienceMode.SPECIALTIES: "🎓 По специальностям",
+        AudienceMode.GROUPS: "👥 По группам",
+        AudienceMode.MIN_GROUPS: "🔢 Больше N групп",
+    }
+
+
+def _pick_hints() -> dict[AudienceMode, str]:
+    return {
+        AudienceMode.COURSES: "Выберите курсы:",
+        AudienceMode.SPECIALTIES: "Выберите специальности:",
+        AudienceMode.GROUPS: "Выберите группы:",
+    }
 
 
 def _spec(manager: DialogManager) -> AudienceSpec:
     data = manager.dialog_data
     return AudienceSpec(
-        mode=data.get("bc_mode", MODE_ALL),
+        mode=AudienceMode(data.get("bc_mode", AudienceMode.ALL)),
         values=list(data.get("bc_values", [])),
         include_chats=bool(data.get("bc_chats", True)),
     )
@@ -48,16 +50,16 @@ def _spec(manager: DialogManager) -> AudienceSpec:
 
 async def _label(spec: AudienceSpec, audience_service: AudienceService) -> str:
     chats = "с чатами" if spec.include_chats else "без чатов"
-    if spec.mode == MODE_ALL:
+    if spec.mode == AudienceMode.ALL:
         return f"все ({chats})"
-    if spec.mode == MODE_MIN_GROUPS:
+    if spec.mode == AudienceMode.MIN_GROUPS:
         n = spec.values[0] if spec.values else "?"
         return f"больше {n} групп в подписках ({chats})"
     names = dict((v, n) for n, v in await audience_service.options(spec.mode))
     picked = ", ".join(
-        v if spec.mode == MODE_GROUPS else names.get(v, v) for v in spec.values
+        v if spec.mode == AudienceMode.GROUPS else names.get(v, v) for v in spec.values
     )
-    kind = {MODE_COURSES: "курсы", MODE_SPECIALTIES: "специальности", MODE_GROUPS: "группы"}[spec.mode]
+    kind = {AudienceMode.COURSES: "курсы", AudienceMode.SPECIALTIES: "специальности", AudienceMode.GROUPS: "группы"}[spec.mode]
     return f"{kind}: {picked} ({chats})"
 
 
@@ -131,10 +133,10 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         ) -> None:
             manager.dialog_data["bc_mode"] = mode
             manager.dialog_data["bc_values"] = []
-            if mode == MODE_ALL:
+            if mode == AudienceMode.ALL:
                 await manager.switch_to(sg.bc_compose)
                 return
-            if mode == MODE_MIN_GROUPS:
+            if mode == AudienceMode.MIN_GROUPS:
                 await manager.switch_to(sg.bc_min_input)
                 return
             ms_reset = cast(ManagedMultiselect[str], manager.find("bc_pick_ms"))
@@ -170,13 +172,13 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         audience_service: FromDishka[AudienceService],
         **kwargs: Any,
     ) -> dict[str, Any]:
-        mode = dialog_manager.dialog_data.get("bc_mode", MODE_GROUPS)
+        mode = dialog_manager.dialog_data.get("bc_mode", AudienceMode.GROUPS)
         options = await audience_service.options(mode)
         return {
-            "pick_hint": _PICK_HINTS.get(mode, "Выберите:"),
+            "pick_hint": _pick_hints().get(mode, "Выберите:"),
             "options": options,
             "has_options": bool(options),
-            "is_courses": mode == MODE_COURSES,
+            "is_courses": mode == AudienceMode.COURSES,
         }
 
     async def on_pick_next(
@@ -371,6 +373,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
     ) -> None:
         await call.answer("🔄")
 
+    mode_titles = _mode_titles()
     return [
         Window(
             Const(
@@ -379,13 +382,13 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
                 "(любого типа) в личку и групповые чаты. Каналы не затрагиваются."
             ),
             Row(
-                Button(Const(_MODE_TITLES[MODE_ALL]), id="bc_all", on_click=mode_handler(MODE_ALL)),
-                Button(Const(_MODE_TITLES[MODE_COURSES]), id="bc_courses", on_click=mode_handler(MODE_COURSES)),
+                Button(Const(mode_titles[AudienceMode.ALL]), id="bc_all", on_click=mode_handler(AudienceMode.ALL)),
+                Button(Const(mode_titles[AudienceMode.COURSES]), id="bc_courses", on_click=mode_handler(AudienceMode.COURSES)),
             ),
-            Button(Const(_MODE_TITLES[MODE_SPECIALTIES]), id="bc_specs", on_click=mode_handler(MODE_SPECIALTIES)),
+            Button(Const(mode_titles[AudienceMode.SPECIALTIES]), id="bc_specs", on_click=mode_handler(AudienceMode.SPECIALTIES)),
             Row(
-                Button(Const(_MODE_TITLES[MODE_GROUPS]), id="bc_groups", on_click=mode_handler(MODE_GROUPS)),
-                Button(Const(_MODE_TITLES[MODE_MIN_GROUPS]), id="bc_min", on_click=mode_handler(MODE_MIN_GROUPS)),
+                Button(Const(mode_titles[AudienceMode.GROUPS]), id="bc_groups", on_click=mode_handler(AudienceMode.GROUPS)),
+                Button(Const(mode_titles[AudienceMode.MIN_GROUPS]), id="bc_min", on_click=mode_handler(AudienceMode.MIN_GROUPS)),
             ),
             Button(Format("{chats_btn}"), id="bc_chats", on_click=on_toggle_chats),
             Button(Format("{job_btn}"), id="bc_job", on_click=on_status_open, when=F["has_job"]),

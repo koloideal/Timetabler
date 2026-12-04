@@ -4,6 +4,7 @@ from typing import Protocol
 
 from timetabler.domain.revisions import DiffLine
 from timetabler.domain.schedule import DaySchedule
+from timetabler.domain.users import SubgroupMode
 
 
 @dataclass
@@ -18,7 +19,7 @@ class ChatDelivery:
 class ScheduleSender(Protocol):
     async def send_group_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
-        mode: str = "a", silent: bool = False,
+        mode: SubgroupMode = SubgroupMode.ALL, silent: bool = False,
         diff_lines: list[DiffLine] | None = None,
     ) -> ChatDelivery: ...
 

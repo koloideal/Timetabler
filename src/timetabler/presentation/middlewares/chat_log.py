@@ -28,13 +28,6 @@ class _MessageFields(TypedDict):
 
 
 class ChatLogMiddleware(BaseMiddleware):
-    """Пишет каждое сообщение групповых чатов в chat_messages для админского экспорта.
-
-    Отдельная короткая транзакция на собственном коннекте пула — та же схема,
-    что и в CheckBanMiddleware: request-scope сессию не трогаем, чтобы инсерт
-    не жил в транзакции обработки апдейта и не держал локи.
-    """
-
     async def __call__(
         self,
         handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
@@ -64,41 +57,41 @@ class ChatLogMiddleware(BaseMiddleware):
                 if await GroupChatsDAO(session).get_by_id(message.chat.id) is None:
                     return
                 await ChatLogService(ChatMessagesDAO(session)).record(
-                    **self._fields(message)
+                    **message_fields(message)
                 )
 
-    @staticmethod
-    def _fields(message: Message) -> _MessageFields:
-        kind = str(getattr(message.content_type, "value", message.content_type))
-        text = message.html_text or None
-        file_id = file_name = file_size = None
 
-        media = getattr(message, kind, None)
-        if kind == "photo" and message.photo:
-            media = message.photo[-2] if len(message.photo) > 1 else message.photo[-1]
-        if media is not None and hasattr(media, "file_id"):
-            file_id = media.file_id
-            file_size = getattr(media, "file_size", None)
-            file_name = getattr(media, "file_name", None)
+def message_fields(message: Message) -> _MessageFields:
+    kind = str(getattr(message.content_type, "value", message.content_type))
+    text = message.html_text or None
+    file_id = file_name = file_size = None
 
-        from_user = message.from_user
-        sender_chat = message.sender_chat
-        return {
-            "chat_id": message.chat.id,
-            "message_id": message.message_id,
-            "sent_at": message.date,
-            "from_user_id": from_user.id if from_user else None,
-            "from_name": (
-                (from_user.full_name if from_user else None)
-                or (sender_chat.title if sender_chat else None)
-            ),
-            "from_username": (
-                (from_user.username if from_user else None)
-                or (sender_chat.username if sender_chat else None)
-            ),
-            "kind": kind,
-            "text": text,
-            "file_id": file_id,
-            "file_name": file_name,
-            "file_size": file_size,
-        }
+    media = getattr(message, kind, None)
+    if kind == "photo" and message.photo:
+        media = message.photo[-2] if len(message.photo) > 1 else message.photo[-1]
+    if media is not None and hasattr(media, "file_id"):
+        file_id = media.file_id
+        file_size = getattr(media, "file_size", None)
+        file_name = getattr(media, "file_name", None)
+
+    from_user = message.from_user
+    sender_chat = message.sender_chat
+    return {
+        "chat_id": message.chat.id,
+        "message_id": message.message_id,
+        "sent_at": message.date,
+        "from_user_id": from_user.id if from_user else None,
+        "from_name": (
+            (from_user.full_name if from_user else None)
+            or (sender_chat.title if sender_chat else None)
+        ),
+        "from_username": (
+            (from_user.username if from_user else None)
+            or (sender_chat.username if sender_chat else None)
+        ),
+        "kind": kind,
+        "text": text,
+        "file_id": file_id,
+        "file_name": file_name,
+        "file_size": file_size,
+    }

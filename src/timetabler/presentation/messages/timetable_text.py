@@ -1,19 +1,30 @@
 from collections.abc import Hashable
 from datetime import date
 
-from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup, InputRichBlockDetails,
-                           InputRichBlockDivider, InputRichBlockParagraph, InputRichBlockSectionHeading,
-                           InputRichBlockTable, InputRichBlockUnion, RichBlockTableCell, RichTextBold,
-                           RichTextItalic, RichTextUnion)
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputRichBlockDetails,
+    InputRichBlockDivider,
+    InputRichBlockParagraph,
+    InputRichBlockSectionHeading,
+    InputRichBlockTable,
+    InputRichBlockUnion,
+    RichBlockTableCell,
+    RichTextBold,
+    RichTextItalic,
+    RichTextUnion,
+)
 
-from timetabler.domain.schedule import DaySchedule, NowStatus, ResolvedLesson
+from timetabler.domain.schedule import DaySchedule, LessonKind, NowStatus, NowStatusKind, ResolvedLesson
+from timetabler.domain.users import SubgroupMode
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.presentation.messages.formatting import format_range, format_time
 
 
 def _details_text(lesson: ResolvedLesson, base_audience: str | None) -> RichTextUnion:
     aud = (
-        "—" if lesson.kind == "pe"
+        "—" if lesson.kind == LessonKind.PE
         else lesson.audience or base_audience
     )
     rng = format_range(lesson.start, lesson.end) if lesson.start is not None else None
@@ -90,7 +101,7 @@ def _lesson_row(
         _cell(RichTextBold(text=label) if label else ""),
         _cell(subject, align="left"),
         _cell(
-            "—" if lesson.kind == "pe"
+            "—" if lesson.kind == LessonKind.PE
             else lesson.audience or base_audience or "—"
         ),
         _cell(RichTextItalic(text=format_range(lesson.start, lesson.end))),
@@ -105,10 +116,10 @@ def _pos_label(lesson: ResolvedLesson) -> str:
 
 
 def _display_rows(
-    lessons: list[ResolvedLesson], mode: str
+    lessons: list[ResolvedLesson], mode: SubgroupMode
 ) -> list[tuple[str, ResolvedLesson, str]]:
-    if mode != "a":
-        sub = int(mode)
+    if mode != SubgroupMode.ALL:
+        sub = 1 if mode == SubgroupMode.FIRST else 2
         return [
             (_pos_label(l), l, "normal")
             for l in sorted(
@@ -172,7 +183,7 @@ def schedule_table(
     lessons: list[ResolvedLesson],
     base_audience: str | None,
     config: AppConfig,
-    mode: str = "a",
+    mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> InputRichBlockTable:
     cells = [_header_cells(is_compact)]
@@ -197,7 +208,7 @@ def format_group_schedule_body(
     base_audience: str | None,
     lessons: list[ResolvedLesson],
     config: AppConfig,
-    mode: str = "a",
+    mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> list[InputRichBlockUnion]:
     return [schedule_table(lessons, base_audience, config, mode, is_compact)]
@@ -208,7 +219,7 @@ def format_group_schedule(
     base_audience: str | None,
     lessons: list[ResolvedLesson],
     config: AppConfig,
-    mode: str = "a",
+    mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> list[InputRichBlockUnion]:
     num, sep, alias = group_label.partition(" — ")
@@ -333,7 +344,7 @@ def now_status_text(
     next_first: tuple[int, list[str], dict[str, str]] | None = None,
     next_label: str = "завтра",
 ) -> str:
-    if status.kind == "lesson":
+    if status.kind == NowStatusKind.LESSON:
         if status.current_end is None or status.last_end is None:
             raise RuntimeError("inconsistent NowStatus for lesson")
         slot = f" ({status.current_slot}-я)" if status.current_slot else ""
@@ -348,7 +359,7 @@ def now_status_text(
             )
         lines.append(f"🏁 <b>Конец пар:</b> <i>{format_time(status.last_end)}</i>")
         return "\n".join(lines)
-    if status.kind == "break":
+    if status.kind == NowStatusKind.BREAK:
         if status.next_start is None or status.last_end is None:
             raise RuntimeError("inconsistent NowStatus for break")
         return (
@@ -356,7 +367,7 @@ def now_status_text(
             f"➡️ <b>Дальше:</b> {_subjects_line(status.next_subjects, status.next_audiences)}\n"
             f"🏁 <b>Конец пар:</b> <i>{format_time(status.last_end)}</i>"
         )
-    if status.kind == "before":
+    if status.kind == NowStatusKind.BEFORE:
         if status.next_start is None or status.last_end is None:
             raise RuntimeError("inconsistent NowStatus for before")
         return (
@@ -367,7 +378,7 @@ def now_status_text(
         )
     head = (
         "✅ <b>Пары на сегодня закончились</b>"
-        if status.kind == "done"
+        if status.kind == NowStatusKind.DONE
         else "🛌 <b>Сегодня пар нет</b>"
     )
     if next_first is None:
@@ -385,7 +396,7 @@ def subgroup_callback(group_id: int, for_date: date, mode: str) -> str:
 
 
 def subgroup_markup(
-    group_id: int, for_date: date, mode: str = "a"
+    group_id: int, for_date: date, mode: SubgroupMode = SubgroupMode.ALL
 ) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -410,14 +421,11 @@ def subgroup_markup_mode(markup: InlineKeyboardMarkup | None) -> str | None:
     return None
 
 
-HOME_CALLBACK = "view:home"
-
-
 def has_home_button(markup: InlineKeyboardMarkup | None) -> bool:
     if markup is None:
         return False
     return any(
-        button.callback_data == HOME_CALLBACK
+        button.callback_data == "view:home"
         for row in markup.inline_keyboard
         for button in row
     )
@@ -426,9 +434,9 @@ def has_home_button(markup: InlineKeyboardMarkup | None) -> bool:
 def with_home_button(markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup:
     rows = [list(row) for row in markup.inline_keyboard] if markup else []
     if not any(
-        button.callback_data == HOME_CALLBACK for row in rows for button in row
+        button.callback_data == "view:home" for row in rows for button in row
     ):
         rows.append([
-            InlineKeyboardButton(text="◀️ Меню", callback_data=HOME_CALLBACK)
+            InlineKeyboardButton(text="◀️ Меню", callback_data="view:home")
         ])
     return InlineKeyboardMarkup(inline_keyboard=rows)

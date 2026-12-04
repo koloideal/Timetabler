@@ -126,10 +126,7 @@ class DeliveriesDAO:
         await self.session.flush()
         return bool(result.rowcount)
 
-    @staticmethod
-    def _map_failed(
-        row: Row[Any]
-    ) -> FailedDelivery:
+    def _map_failed(self, row: Row[Any]) -> FailedDelivery:
         return FailedDelivery(
             id=row.id,
             kind=row.kind,
@@ -139,8 +136,7 @@ class DeliveriesDAO:
             for_date=row.for_date,
         )
 
-    @staticmethod
-    def _map_to_domain(orm_delivery: OrmDelivery) -> Delivery:
+    def _map_to_domain(self, orm_delivery: OrmDelivery) -> Delivery:
         return Delivery(
             id=orm_delivery.id,
             revision_id=orm_delivery.revision_id,

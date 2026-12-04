@@ -9,6 +9,11 @@ class SubgroupMode(StrEnum):
     SECOND = "2"
 
 
+class UserRole(StrEnum):
+    STUDENT = "student"
+    TEACHER = "teacher"
+
+
 @dataclass
 class User:
     user_id: int
@@ -18,11 +23,8 @@ class User:
     groups: list[int]
     created_at: datetime
     subgroup_modes: dict[int, SubgroupMode] = field(default_factory=dict)
-    role: str | None = None
+    role: UserRole | None = None
     self_teacher: str | None = None
-
-    def mode_for(self, group_id: int) -> SubgroupMode:
-        return self.subgroup_modes.get(group_id, SubgroupMode.ALL)
     pin_enabled: bool = False
     pinned_message_ids: list[int] = field(default_factory=list)
     main_group: int | None = None
@@ -32,3 +34,6 @@ class User:
     xlsx_recipient: bool = False
     button_clicks: int = 0
     start_count: int = 0
+
+    def mode_for(self, group_id: int) -> SubgroupMode:
+        return self.subgroup_modes.get(group_id, SubgroupMode.ALL)

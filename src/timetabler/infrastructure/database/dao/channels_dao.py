@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.domain.recipients import Channel
+from timetabler.domain.recipients import Channel, ChannelStatus
 from timetabler.infrastructure.database.models import Channel as OrmChannel
 
 
@@ -28,17 +28,17 @@ class ChannelsDAO:
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
     async def get_enabled(self) -> list[Channel]:
-        query = select(OrmChannel).where(OrmChannel.status == "approved")
+        query = select(OrmChannel).where(OrmChannel.status == ChannelStatus.APPROVED.value)
         result = await self.session.execute(query)
         return [self._map_to_domain(c) for c in result.scalars().all()]
 
     async def upsert_pending(self, chat_id: int, title: str | None) -> Channel | None:
         stmt = (
             insert(OrmChannel)
-            .values(chat_id=chat_id, title=title, status="pending")
+            .values(chat_id=chat_id, title=title, status=ChannelStatus.PENDING.value)
             .on_conflict_do_update(
                 index_elements=["chat_id"],
-                set_={"title": title, "status": "pending"},
+                set_={"title": title, "status": ChannelStatus.PENDING.value},
             )
         )
         await self.session.execute(stmt)
@@ -46,11 +46,11 @@ class ChannelsDAO:
 
         return await self.get_by_id(chat_id)
 
-    async def set_status(self, chat_id: int, status: str) -> Channel | None:
+    async def set_status(self, chat_id: int, status: ChannelStatus) -> Channel | None:
         stmt = (
             update(OrmChannel)
             .where(OrmChannel.chat_id == chat_id)
-            .values(status=status)
+            .values(status=status.value)
             .returning(OrmChannel)
         )
         result = await self.session.execute(stmt)
@@ -67,11 +67,10 @@ class ChannelsDAO:
         assert isinstance(result, CursorResult)
         return result.rowcount > 0
 
-    @staticmethod
-    def _map_to_domain(orm_channel: OrmChannel) -> Channel:
+    def _map_to_domain(self, orm_channel: OrmChannel) -> Channel:
         return Channel(
             chat_id=orm_channel.chat_id,
             title=orm_channel.title,
-            status=orm_channel.status,
+            status=ChannelStatus(orm_channel.status),
             created_at=orm_channel.created_at,
         )

@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from timetabler.application.ports import CreatorNotifier, MassSender
-from timetabler.application.ports.mass_sender import COPY_BLOCKED, COPY_OK
+from timetabler.application.ports.mass_sender import CopyResult
 from timetabler.application.services.audience import Audience
 from timetabler.infrastructure.config.app import MassBroadcastConfig
 from timetabler.infrastructure.database.dao.scheduled_broadcasts_dao import ScheduledBroadcastsDAO
@@ -150,7 +150,6 @@ class MassBroadcastService:
             self._logger.exception("Cannot delete scheduled broadcast row %s", row_id)
 
     async def restore(self) -> None:
-        """Поднимает запланированные рассылки из БД после рестарта."""
         if self._session_maker is None:
             return
         try:
@@ -249,9 +248,9 @@ class MassBroadcastService:
                 result = await self.sender.copy_to(
                     chat_id, job.from_chat_id, job.message_ids
                 )
-                if result == COPY_OK:
+                if result == CopyResult.OK:
                     job.sent += 1
-                elif result == COPY_BLOCKED:
+                elif result == CopyResult.BLOCKED:
                     job.blocked += 1
                 else:
                     job.failed += 1

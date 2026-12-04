@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from timetabler.application.models import UserStats
-from timetabler.domain.users import SubgroupMode, User
+from timetabler.domain.users import SubgroupMode, User, UserRole
 from timetabler.infrastructure.database.dao import UsersDAO
 
 
@@ -38,7 +38,7 @@ class UserService:
         username: str | None,
         main_group: int | None,
         groups: list[int],
-        role: str | None = None,
+        role: UserRole | None = None,
         self_teacher: str | None = None,
     ) -> User | None:
         user, _ = await self.get_or_create(user_id, username)
@@ -121,7 +121,7 @@ class UserService:
     ) -> User | None:
         return await self.users_dao.set_subgroup_mode(user_id, group_id, mode)
 
-    async def set_role(self, user_id: int, role: str | None) -> User | None:
+    async def set_role(self, user_id: int, role: UserRole | None) -> User | None:
         return await self.users_dao.set_role(user_id, role)
 
     async def set_self_teacher(

@@ -1,5 +1,4 @@
 from time import monotonic
-from typing import Final
 
 from aiogram import Bot
 from aiogram.enums import ChatMemberStatus
@@ -7,8 +6,6 @@ from aiogram.exceptions import TelegramAPIError
 
 from timetabler.application.services.group_chat import GroupChatService
 from timetabler.domain.recipients import GroupChat
-
-_CACHE_TTL: Final = 60.0
 
 
 async def is_chat_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
@@ -20,8 +17,9 @@ async def is_chat_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
 
 
 class ManageableChatsService:
-    def __init__(self, bot: Bot) -> None:
+    def __init__(self, bot: Bot, cache_ttl: float = 60.0) -> None:
         self._bot = bot
+        self._cache_ttl = cache_ttl
         self._cache: dict[int, tuple[list[GroupChat], float]] = {}
 
     async def manageable_chats(
@@ -45,5 +43,5 @@ class ManageableChatsService:
                 continue
             if await is_chat_admin(self._bot, chat.chat_id, user_id):
                 manageable.append(chat)
-        self._cache[user_id] = (manageable, monotonic() + _CACHE_TTL)
+        self._cache[user_id] = (manageable, monotonic() + self._cache_ttl)
         return manageable

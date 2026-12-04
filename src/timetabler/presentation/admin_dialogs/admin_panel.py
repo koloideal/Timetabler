@@ -2,7 +2,6 @@ import logging
 import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import date, datetime
-from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -12,14 +11,22 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from aiogram_dialog import Dialog, DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.input import MessageInput
-from aiogram_dialog.widgets.kbd import (Button, Calendar, ManagedCalendar, Row, ScrollingGroup, Select,
-                                        SwitchTo)
+from aiogram_dialog.widgets.kbd import (
+    Button,
+    Calendar,
+    ManagedCalendar,
+    Row,
+    ScrollingGroup,
+    Select,
+    SwitchTo,
+)
 from aiogram_dialog.widgets.text import Const, Format
 from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.models import DashboardStats
+from timetabler.application.queries.browse import fuzzy_match
 from timetabler.application.services.broadcast import BroadcastService
 from timetabler.application.services.channel import ChannelService
 from timetabler.application.services.chat_log import ChatLogService
@@ -31,17 +38,16 @@ from timetabler.application.services.sheets import SheetsService
 from timetabler.application.services.stats import StatsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
-from timetabler.domain.browse import fuzzy_match
+from timetabler.domain.recipients import ChannelStatus, GroupChatStatus
 from timetabler.domain.revisions import Revision, RevisionStatus
-from timetabler.domain.users import User
+from timetabler.domain.users import SubgroupMode, User, UserRole
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.dao import DeliveriesDAO
 from timetabler.infrastructure.sheets import GoogleSheetsClient, SheetAccessError
 from timetabler.presentation.admin_dialogs.broadcast import build_broadcast_windows
-from timetabler.presentation.messages import fmt_age
+from timetabler.presentation.messages import fmt_age, section, subgroup_markup
 from timetabler.presentation.messages import preview as schedule_preview
-from timetabler.presentation.messages import section, subgroup_markup
 from timetabler.presentation.messages.chat_log import render_chat_html
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.telegram import TelegramNotifier, TelegramScheduleSender
@@ -207,8 +213,8 @@ async def get_admin_main_data(
     channels = await channel_service.list_channels()
     stats = await stats_service.dashboard(datetime.now(ZoneInfo("UTC")))
     last_revision = await revision_service.get_latest_published()
-    active_chats = sum(1 for c in chats if c.status == "active")
-    enabled_channels = sum(1 for c in channels if c.status == "approved")
+    active_chats = sum(1 for c in chats if c.status == GroupChatStatus.ACTIVE)
+    enabled_channels = sum(1 for c in channels if c.status == ChannelStatus.APPROVED)
     return {
         "total_users": len(users),
         "total_chats": len(chats),
@@ -222,7 +228,6 @@ async def get_admin_main_data(
 
 
 def _user_icons(user: User, creator_id: int) -> str:
-    """Строка статус-эмодзи для кнопки юзера."""
     if user.user_id == creator_id:
         return "👑 "
     icons = ""
@@ -242,29 +247,32 @@ def _user_rows(users: list[User], creator_id: int) -> list[tuple[str, str]]:
     ]
 
 
-_USER_SORTS = (
-    ("active", "🕐 по активности"),
-    ("reg", "📅 по регистрации"),
-    ("groups", "🎓 по кол-ву групп"),
-    ("clicks", "🖱 по нажатиям"),
-    ("name", "🔤 по имени"),
-)
+def _user_sorts() -> tuple[tuple[str, str], ...]:
+    return (
+        ("active", "🕐 по активности"),
+        ("reg", "📅 по регистрации"),
+        ("groups", "🎓 по кол-ву групп"),
+        ("clicks", "🖱 по нажатиям"),
+        ("name", "🔤 по имени"),
+    )
 
-_USER_FILTERS = (
-    ("all", "👥 все"),
-    ("student", "🎓 студенты"),
-    ("teacher", "👨‍🏫 преподаватели"),
-    ("muted", "🔕 без звука"),
-    ("banned", "🔴 забанены"),
-    ("blocked", "🚫 заблокировали бота"),
-)
+
+def _user_filters() -> tuple[tuple[str, str], ...]:
+    return (
+        ("all", "👥 все"),
+        ("student", "🎓 студенты"),
+        ("teacher", "👨‍🏫 преподаватели"),
+        ("muted", "🔕 без звука"),
+        ("banned", "🔴 забанены"),
+        ("blocked", "🚫 заблокировали бота"),
+    )
 
 
 def _user_filter_match(user: User, flt: str) -> bool:
     if flt == "student":
-        return user.role == "student"
+        return user.role == UserRole.STUDENT
     if flt == "teacher":
-        return user.role == "teacher"
+        return user.role == UserRole.TEACHER
     if flt == "muted":
         return not user.notifications_enabled
     if flt == "banned":
@@ -339,9 +347,9 @@ async def get_users_list_data(
         "all_users": total,
         "has_query": bool(query),
         "query": query,
-        "sort_btn": f"⇅ Сортировка: {dict(_USER_SORTS).get(sort, sort)}",
+        "sort_btn": f"⇅ Сортировка: {dict(_user_sorts()).get(sort, sort)}",
         "filter_btn": (
-            f"🗂 Фильтр: {dict(_USER_FILTERS).get(flt, flt)} "
+            f"🗂 Фильтр: {dict(_user_filters()).get(flt, flt)} "
             f"({filtered} из {total})"
         ),
     }
@@ -405,8 +413,8 @@ async def get_user_detail_data(
     can_ban = not is_self and not target_is_creator
 
     role = (
-        "преподаватель" if user.role == "teacher"
-        else "учащийся" if user.role == "student"
+        "преподаватель" if user.role == UserRole.TEACHER
+        else "учащийся" if user.role == UserRole.STUDENT
         else "—"
     )
     if user.self_teacher:
@@ -563,7 +571,8 @@ async def on_user_delete(
     await manager.switch_to(AdminPanelSG.users_list)
 
 
-_ERROR_KIND_ICONS = MappingProxyType({"dm": "👤", "chat": "💬", "channel": "📢"})
+def _error_kind_icons() -> dict[str, str]:
+    return {"dm": "👤", "chat": "💬", "channel": "📢"}
 
 
 def _is_blocked_error(error: str | None) -> bool:
@@ -596,7 +605,7 @@ async def get_delivery_errors_data(
             if r.sent_at
             else "—"
         )
-        icon = _ERROR_KIND_ICONS.get(r.kind, "❓")
+        icon = _error_kind_icons().get(r.kind, "❓")
         day = f"{r.for_date.strftime('%d.%m')} · " if r.for_date else ""
         user = users.get(r.chat_id)
         who = (
@@ -658,7 +667,7 @@ async def get_error_detail_data(
     if row is None:
         return {}
     tz = ZoneInfo(app_config.revisions.update_timezone)
-    icon = _ERROR_KIND_ICONS.get(row.kind, "❓")
+    icon = _error_kind_icons().get(row.kind, "❓")
     user = await user_service.get_by_id(row.chat_id) if row.kind == "dm" else None
     user_label = (
         f"@{user.username} ({user.user_id})" if user and user.username
@@ -759,11 +768,9 @@ async def get_chat_detail_data(
         "groups": ", ".join(map(str, chat.study_groups)) or "—",
         "pin": "🟢 вкл" if chat.pin_enabled else "🔴 выкл",
         "added_at": chat.created_at.strftime("%d.%m.%Y %H:%M"),
-        "is_active": chat.status == "active",
-        "can_enable": chat.status != "active" and bool(chat.study_groups),
+        "is_active": chat.status == GroupChatStatus.ACTIVE,
+        "can_enable": chat.status != GroupChatStatus.ACTIVE and bool(chat.study_groups),
     }
-
-
 
 
 @inject
@@ -780,7 +787,7 @@ async def on_chat_toggle(
     if chat is None:
         await call.answer("❌ Чат не найден", show_alert=True)
         return
-    enable = chat.status != "active"
+    enable = chat.status != GroupChatStatus.ACTIVE
     await group_chat_service.set_enabled(chat_id, enable)
     await call.answer("🟢 Чат включён" if enable else "🔴 Чат выключен")
     await manager.update({})
@@ -930,9 +937,9 @@ async def get_channel_detail_data(
         "title": channel.title or "—",
         "status": labels.get(channel.status, channel.status),
         "added_at": channel.created_at.strftime("%d.%m.%Y %H:%M"),
-        "is_pending": channel.status == "pending",
-        "is_approved": channel.status == "approved",
-        "is_disabled": channel.status == "disabled",
+        "is_pending": channel.status == ChannelStatus.PENDING,
+        "is_approved": channel.status == ChannelStatus.APPROVED,
+        "is_disabled": channel.status == ChannelStatus.DISABLED,
     }
 
 
@@ -1450,7 +1457,7 @@ async def _send_schedule_preview(
     target = _picked_schedule_date(manager, app_config)
     day = await broadcast_service.day_schedule(target, call.from_user.id)
     user = await user_service.get_by_id(call.from_user.id)
-    mode = user.mode_for(group_id) if user and group_id is not None else "a"
+    mode = user.mode_for(group_id) if user and group_id is not None else SubgroupMode.ALL
     preview = schedule_preview(
         day, target, app_config, group_id, mode=mode, is_compact=True
     )
@@ -1729,12 +1736,12 @@ def build_admin_panel_dialog() -> Dialog:
             Button(
                 Format("{sort_btn}"),
                 id="users_sort",
-                on_click=_cycle_option("users_sort", _USER_SORTS),
+                on_click=_cycle_option("users_sort", _user_sorts()),
             ),
             Button(
                 Format("{filter_btn}"),
                 id="users_filter",
-                on_click=_cycle_option("users_filter", _USER_FILTERS),
+                on_click=_cycle_option("users_filter", _user_filters()),
             ),
             Button(
                 Const("✖️ Сброс поиска"),

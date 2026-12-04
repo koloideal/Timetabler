@@ -14,8 +14,13 @@ from timetabler.application.services.user import UserService
 from timetabler.domain.users import SubgroupMode
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
-from timetabler.presentation.messages import (group_content, group_setup_markup, has_home_button,
-                                              subgroup_markup_mode, with_home_button)
+from timetabler.presentation.messages import (
+    group_content,
+    group_setup_markup,
+    has_home_button,
+    subgroup_markup_mode,
+    with_home_button,
+)
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.user_dialogs import GroupSetupSG, UserMenuSG
 
@@ -113,7 +118,9 @@ def new_user_router() -> Router:
         except (ValueError, AttributeError):
             await call.answer()
             return
-        if mode not in {"a", "1", "2"}:
+        try:
+            selected_mode = SubgroupMode(mode)
+        except ValueError:
             await call.answer()
             return
 
@@ -126,7 +133,7 @@ def new_user_router() -> Router:
 
         day = await broadcast_service.day_schedule(for_date, call.from_user.id)
         content = group_content(
-            day, for_date, group_id, mode, app_config, is_compact=True
+            day, for_date, group_id, selected_mode, app_config, is_compact=True
         )
         if content is None or not isinstance(call.message, Message):
             await call.answer("❌ Нет расписания за этот день", show_alert=True)
@@ -153,7 +160,7 @@ def new_user_router() -> Router:
                     rich_message=InputRichMessage(blocks=blocks),
                     reply_markup=markup,
                 )
-        await user_service.set_subgroup_mode(call.from_user.id, group_id, SubgroupMode(mode))
+        await user_service.set_subgroup_mode(call.from_user.id, group_id, selected_mode)
         await call.answer()
 
     return router

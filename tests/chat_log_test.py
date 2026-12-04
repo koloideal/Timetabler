@@ -9,7 +9,7 @@ from aiogram.types import User as TgUser
 from timetabler.application.models import ChatMessage
 from timetabler.application.services.chat_log import ChatLogService
 from timetabler.presentation.messages.chat_log import render_chat_html
-from timetabler.presentation.middlewares.chat_log import ChatLogMiddleware
+from timetabler.presentation.middlewares.chat_log import ChatLogMiddleware, message_fields
 
 
 def _stored(mid: int, day: int = 28, kind: str = "text", text: str | None = "hi",
@@ -109,7 +109,7 @@ def test_fields_text_message():
         text="привет",
         from_user=TgUser(id=5, is_bot=False, first_name="Иван"),
     )
-    f = ChatLogMiddleware._fields(m)
+    f = message_fields(m)
     assert f["kind"] == "text"
     assert f["text"] == "привет"
     assert f["from_user_id"] == 5
@@ -127,7 +127,7 @@ def test_fields_photo_picks_second_largest_size():
         for i in range(3)
     ]
     m = _tg_msg(photo=sizes, caption="смотри")
-    f = ChatLogMiddleware._fields(m)
+    f = message_fields(m)
     assert f["kind"] == "photo"
     assert f["file_id"] == "p1"
     assert f["file_size"] == 2000
@@ -136,6 +136,6 @@ def test_fields_photo_picks_second_largest_size():
 
 def test_fields_sender_chat_fallback():
     m = _tg_msg(text="пост", sender_chat=Chat(id=-200, type=ChatType.CHANNEL, title="Канал"))
-    f = ChatLogMiddleware._fields(m)
+    f = message_fields(m)
     assert f["from_user_id"] is None
     assert f["from_name"] == "Канал"

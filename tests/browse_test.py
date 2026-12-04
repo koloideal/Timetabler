@@ -1,7 +1,12 @@
 from datetime import date
 from typing import Any
 
-from timetabler.domain.browse import day_audiences, day_teachers, lessons_for_audience, lessons_for_teacher
+from timetabler.application.queries.browse import (
+    day_audiences,
+    day_teachers,
+    lessons_for_audience,
+    lessons_for_teacher,
+)
 from timetabler.domain.schedule import DaySchedule, ResolvedLesson
 
 D = date(2026, 11, 17)
@@ -91,18 +96,18 @@ def test_browse_render_smoke():
 
 
 def test_pe_pseudo_teacher_covers_all_pe_lessons():
-    from timetabler.domain.browse import PE_TEACHER_NAME, lesson_teacher
+    from timetabler.application.queries.browse import lesson_teacher, pe_teacher_name
 
     day = _day([
         _lesson(kind="pe", subject="Физическая культура", teacher=None),
         _lesson(kind="pe", group_id=2125, position=2, subject="ФК", teacher=None),
         _lesson(teacher="Винник Р.А.", position=3),
     ])
-    assert lesson_teacher(day.by_group[2124][0]) == PE_TEACHER_NAME
-    pe = lessons_for_teacher(day, PE_TEACHER_NAME)
+    assert lesson_teacher(day.by_group[2124][0]) == pe_teacher_name()
+    pe = lessons_for_teacher(day, pe_teacher_name())
     assert len(pe) == 2
     assert all(l.kind == "pe" for l in pe)
-    assert PE_TEACHER_NAME in day_teachers(day)
+    assert pe_teacher_name() in day_teachers(day)
     assert lessons_for_teacher(day, "Винник Р.А.") != pe
 
 

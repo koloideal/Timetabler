@@ -21,8 +21,14 @@ from timetabler.application.services.mass_broadcast import MassBroadcastService
 from timetabler.application.services.poller import SheetsPoller
 from timetabler.infrastructure.config import load_config
 from timetabler.infrastructure.config.models import Config
-from timetabler.infrastructure.ioc import (AppConfigProvider, DatabaseProvider, ParsersProvider,
-                                           PresentationProvider, ServicesProvider, SheetsProvider)
+from timetabler.infrastructure.ioc import (
+    AppConfigProvider,
+    DatabaseProvider,
+    ParsersProvider,
+    PresentationProvider,
+    ServicesProvider,
+    SheetsProvider,
+)
 from timetabler.infrastructure.logging.logger import setup_logging
 from timetabler.presentation.middlewares.activity_stats import ActivityStatsMiddleware
 from timetabler.presentation.middlewares.chat_log import ChatLogMiddleware
@@ -63,7 +69,6 @@ async def _startup_call(
 async def _prune_dead_chats(
     bot: Bot, group_chat_service: GroupChatService, logger: Logger
 ) -> None:
-    """Чистит group_chats: обсуждения каналов и чаты, куда бот потерял доступ."""
     for chat in await group_chat_service.list_chats():
         try:
             full = await bot.get_chat(chat.chat_id)

@@ -1,5 +1,10 @@
-from timetabler.domain.revisions import (BaseAudienceDiffLine, DiffLine, GroupDiffLine, LessonDiffFacts,
-                                         LessonDiffLine)
+from timetabler.domain.revisions import (
+    BaseAudienceDiffLine,
+    DiffLine,
+    GroupDiffLine,
+    LessonDiffFacts,
+    LessonDiffLine,
+)
 from timetabler.presentation.messages.formatting import format_range
 
 

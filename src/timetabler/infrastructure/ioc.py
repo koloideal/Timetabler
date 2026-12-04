@@ -20,14 +20,31 @@ from timetabler.application.services.stats import StatsService
 from timetabler.application.services.study_group import StudyGroupService
 from timetabler.application.services.user import UserService
 from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver
-from timetabler.infrastructure.config.app import (AppConfig, MassBroadcastConfig, PollerConfig,
-                                                  RevisionsConfig, SheetsClientConfig, SheetsSettingsConfig)
+from timetabler.infrastructure.config.app import (
+    AppConfig,
+    MassBroadcastConfig,
+    PollerConfig,
+    RevisionsConfig,
+    SheetsClientConfig,
+    SheetsSettingsConfig,
+)
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.config import new_session_maker
-from timetabler.infrastructure.database.dao import (ChannelsDAO, ChatMessagesDAO, DeliveriesDAO,
-                                                    FeedbackLinksDAO, GroupChatsDAO, KnownTeachersDAO,
-                                                    RevisionsDAO, ScheduledBroadcastsDAO, SentMessagesDAO,
-                                                    SettingsDAO, SheetSourcesDAO, StudyGroupsDAO, UsersDAO)
+from timetabler.infrastructure.database.dao import (
+    ChannelsDAO,
+    ChatMessagesDAO,
+    DeliveriesDAO,
+    FeedbackLinksDAO,
+    GroupChatsDAO,
+    KnownTeachersDAO,
+    RevisionsDAO,
+    ScheduledBroadcastsDAO,
+    SentMessagesDAO,
+    SettingsDAO,
+    SheetSourcesDAO,
+    StudyGroupsDAO,
+    UsersDAO,
+)
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 from timetabler.infrastructure.sheets import GoogleSheetsClient
 from timetabler.presentation.telegram import TelegramMassSender, TelegramNotifier, TelegramScheduleSender

@@ -55,8 +55,7 @@ class StudyGroupsDAO:
         assert isinstance(result, CursorResult)
         return result.rowcount > 0
 
-    @staticmethod
-    def _map_to_domain(orm_group: OrmStudyGroup) -> StudyGroup:
+    def _map_to_domain(self, orm_group: OrmStudyGroup) -> StudyGroup:
         return StudyGroup(
             group_id=orm_group.group_id,
             alias=orm_group.alias,

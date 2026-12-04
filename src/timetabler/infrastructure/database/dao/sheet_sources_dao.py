@@ -55,8 +55,7 @@ class SheetSourcesDAO:
         await self.session.execute(stmt)
         await self.session.flush()
 
-    @staticmethod
-    def _map_to_domain(orm_source: OrmSheetSource) -> SheetSource:
+    def _map_to_domain(self, orm_source: OrmSheetSource) -> SheetSource:
         return SheetSource(
             weekday=orm_source.weekday,
             spreadsheet_id=orm_source.spreadsheet_id,

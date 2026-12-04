@@ -1,4 +1,4 @@
-from timetabler.domain.recipients import Channel
+from timetabler.domain.recipients import Channel, ChannelStatus
 from timetabler.infrastructure.database.dao import ChannelsDAO
 
 
@@ -19,10 +19,10 @@ class ChannelService:
         return await self.channels_dao.get_enabled()
 
     async def approve(self, chat_id: int) -> Channel | None:
-        return await self.channels_dao.set_status(chat_id, "approved")
+        return await self.channels_dao.set_status(chat_id, ChannelStatus.APPROVED)
 
     async def disable(self, chat_id: int) -> Channel | None:
-        return await self.channels_dao.set_status(chat_id, "disabled")
+        return await self.channels_dao.set_status(chat_id, ChannelStatus.DISABLED)
 
     async def remove(self, chat_id: int) -> bool:
         return await self.channels_dao.remove(chat_id)

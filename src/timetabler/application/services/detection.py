@@ -124,6 +124,13 @@ def parse_header_date(marker: str, formats: tuple[str, ...]) -> date | None:
     return None
 
 
+def _group_hashes(snapshot: ResolvedTimetable) -> dict[int, str]:
+    by_group: dict[int, list[TimetableEntry]] = {}
+    for e in snapshot.source_entries:
+        by_group.setdefault(e.group_id, []).append(e)
+    return {g: _group_hash(entries) for g, entries in by_group.items()}
+
+
 class DetectionService:
     def __init__(
         self,
@@ -321,7 +328,7 @@ class DetectionService:
             for_date=for_date,
             header=marker or None,
             content_hash=content_hash,
-            group_hashes=self._group_hashes(snapshot),
+            group_hashes=_group_hashes(snapshot),
             kind=kind,
             changed_groups=changed,
             diff=diff,
@@ -369,7 +376,7 @@ class DetectionService:
             settling,
             header=marker or None,
             content_hash=content_hash,
-            group_hashes=self._group_hashes(snapshot),
+            group_hashes=_group_hashes(snapshot),
             kind=kind,
             changed_groups=changed,
             diff=diff,
@@ -465,13 +472,6 @@ class DetectionService:
         old_groups = {e.group_id for e in parent_entries}
         new_groups = {e.group_id for e in snapshot.source_entries}
         return len(new_groups) >= len(old_groups) * 2 / 3
-
-    @staticmethod
-    def _group_hashes(snapshot: ResolvedTimetable) -> dict[int, str]:
-        by_group: dict[int, list[TimetableEntry]] = {}
-        for e in snapshot.source_entries:
-            by_group.setdefault(e.group_id, []).append(e)
-        return {g: _group_hash(entries) for g, entries in by_group.items()}
 
     async def _read_marker(self, spreadsheet_id: str, date_cell: str) -> str:
         values: list[list[CellValue]] = await self.sheets_client.read_values(

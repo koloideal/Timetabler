@@ -42,7 +42,6 @@ class ChatLogService:
     async def page(
         self, chat_id: int, page: int, page_size: int | None = None
     ) -> tuple[list[ChatMessage], int]:
-        """page=0 — самые свежие сообщения, page=1 — предыдущая порция и т.д."""
         size = page_size or self.PAGE_SIZE
         total = await self.chat_messages_dao.count(chat_id)
         end = max(0, total - page * size)

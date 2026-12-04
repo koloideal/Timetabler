@@ -8,8 +8,6 @@ from timetabler.infrastructure.database.models import FeedbackLink
 
 
 class FeedbackLinksDAO:
-    """Связка «копия фидбек-сообщения → автор», переживает рестарт бота."""
-
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
@@ -26,7 +24,6 @@ class FeedbackLinksDAO:
         )
 
     async def get(self, copy_message_id: int) -> tuple[int, int] | None:
-        """(user_id, original_message_id) по id копии в чате креатора."""
         query = select(FeedbackLink.user_id, FeedbackLink.original_message_id).where(
             FeedbackLink.copy_message_id == copy_message_id
         )

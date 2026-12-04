@@ -13,16 +13,15 @@ def effective_audience(day: DaySchedule, lesson: ResolvedLesson) -> str | None:
     return lesson.audience or day.audiences.get(lesson.group_id)
 
 
-PE_TEACHER_NAME = "🏃 Физкультура"
+def pe_teacher_name() -> str:
+    return "🏃 Физкультура"
 
 
 def lesson_teacher(lesson: ResolvedLesson) -> str | None:
-    """Преподаватель урока; пары физры без препода в таблице
-    приписываются общему псевдо-преподу."""
     if lesson.teacher:
         return lesson.teacher
     if lesson.kind == LessonKind.PE:
-        return PE_TEACHER_NAME
+        return pe_teacher_name()
     return None
 
 
@@ -41,7 +40,7 @@ def day_audiences(day: DaySchedule) -> list[str]:
     )
 
 
-def _uniq_sorted(lessons: Iterable[ResolvedLesson]) -> list[ResolvedLesson]:
+def unique_lessons(lessons: Iterable[ResolvedLesson]) -> list[ResolvedLesson]:
     out: list[ResolvedLesson] = []
     seen: set[tuple[Hashable, ...]] = set()
     for l in sorted(
@@ -57,18 +56,15 @@ def _uniq_sorted(lessons: Iterable[ResolvedLesson]) -> list[ResolvedLesson]:
 
 
 def lessons_for_teacher(day: DaySchedule, teacher: str) -> list[ResolvedLesson]:
-    return _uniq_sorted(
+    return unique_lessons(
         l for l in _all_lessons(day) if lesson_teacher(l) == teacher
     )
 
 
 def lessons_for_audience(day: DaySchedule, audience: str) -> list[ResolvedLesson]:
-    return _uniq_sorted(
+    return unique_lessons(
         l for l in _all_lessons(day) if effective_audience(day, l) == audience
     )
-
-
-MAX_TEACHER_NAME_BYTES = 39
 
 
 def merged_teacher_index(
@@ -76,8 +72,6 @@ def merged_teacher_index(
     directory: Iterable[str],
     excluded: Iterable[str] = (),
 ) -> list[str]:
-    """Индекс преподавателей = живые дни + постоянная директория,
-    без маркеров отсутствия («нет»), пустых и слишком длинных имён."""
     blocked = {t.strip().lower() for t in excluded}
     names = {
         t.strip()
@@ -85,7 +79,7 @@ def merged_teacher_index(
         if t
         and t.strip()
         and t.strip().lower() not in blocked
-        and len(t.strip().encode()) <= MAX_TEACHER_NAME_BYTES
+        and len(t.strip().encode()) <= 39
     }
     return sorted(names, key=str.lower)
 
@@ -120,4 +114,3 @@ def fuzzy_match(query: str, candidates: list[str]) -> list[str]:
         if any(_levenshtein(q, token) <= max_dist for token in norm.split()):
             out.append(candidate)
     return out
-
