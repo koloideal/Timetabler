@@ -3,7 +3,7 @@ from typing import Any
 
 from timetabler.application.models import PublishReport
 from timetabler.domain.revisions import LessonDiffFacts, LessonDiffLine, Revision
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.presentation.messages import error_text, revision_report_blocks
 
 

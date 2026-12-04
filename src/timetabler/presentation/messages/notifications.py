@@ -18,7 +18,7 @@ from aiogram.types import (
 from timetabler.application.models import PublishReport
 from timetabler.domain.revisions import DiffLine, Revision, RevisionKind
 from timetabler.domain.users import User, UserRole
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.presentation.messages.diff import render_diff_line
 
 

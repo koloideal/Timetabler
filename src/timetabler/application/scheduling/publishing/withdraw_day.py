@@ -8,7 +8,7 @@ from timetabler.application.ports.repositories import (
     SentMessageRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
-from timetabler.infrastructure.config.app import RevisionsConfig
+from timetabler.application.config import RevisionsConfig
 
 
 class WithdrawDay:

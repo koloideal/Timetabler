@@ -19,7 +19,7 @@ from timetabler.domain.recipients import GroupChat
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ResolvedLesson
 from timetabler.domain.users import SubgroupMode, User
-from timetabler.infrastructure.config.app import RevisionsConfig
+from timetabler.application.config import RevisionsConfig
 
 FOR_DATE = date(2026, 11, 5)
 

@@ -9,7 +9,7 @@ from timetabler.application.ports.repositories import (
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import DaySchedule
-from timetabler.infrastructure.config.app import RevisionsConfig
+from timetabler.application.config import RevisionsConfig
 
 
 class GroupChatDeliveryService:

@@ -13,7 +13,7 @@ from httplib2 import HttpLib2Error
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.ports.schedule_parser import CellValue
 from timetabler.application.ports.sheet_reader import SheetValuesReader, SheetWorkbookExporter
-from timetabler.infrastructure.config.app import SheetsClientConfig
+from timetabler.application.config import SheetsClientConfig
 
 
 class GoogleSheetsClient(SheetValuesReader, SheetWorkbookExporter):

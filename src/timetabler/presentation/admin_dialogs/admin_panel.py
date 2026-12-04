@@ -45,7 +45,7 @@ from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.recipients import ChannelStatus, GroupChatStatus
 from timetabler.domain.revisions import Revision, RevisionStatus
 from timetabler.domain.users import SubgroupMode, User, UserRole
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.dao import DeliveriesDAO
 from timetabler.infrastructure.sheets import GoogleSheetsClient

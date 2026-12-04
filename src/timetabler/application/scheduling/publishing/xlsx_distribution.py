@@ -14,7 +14,7 @@ from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
-from timetabler.infrastructure.config.app import RevisionsConfig
+from timetabler.application.config import RevisionsConfig
 
 
 class XlsxDistributionService:

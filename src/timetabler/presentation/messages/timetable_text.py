@@ -18,7 +18,7 @@ from aiogram.types import (
 
 from timetabler.domain.schedule import DaySchedule, LessonKind, NowStatus, NowStatusKind, ResolvedLesson
 from timetabler.domain.users import SubgroupMode
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.presentation.messages.formatting import format_range, format_time
 
 

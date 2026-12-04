@@ -19,7 +19,7 @@ from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.revisions import Revision, RevisionKind
 from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
 from timetabler.domain.timing import LessonTimingResolver
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 
 
 class DetectRevision:

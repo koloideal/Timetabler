@@ -80,7 +80,7 @@ def test_lessons_for_audience_uses_base_audience_and_skips_pe():
 
 
 def test_browse_render_smoke():
-    from timetabler.infrastructure.config.app import AppConfig
+    from timetabler.application.config import AppConfig
     from timetabler.presentation.messages import format_browse_schedule
 
     day = _day([_lesson(teacher="Винник Р.А.", audience="33")])

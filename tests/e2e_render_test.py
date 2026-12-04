@@ -3,7 +3,7 @@ from datetime import time as dtime
 
 from timetabler.domain.schedule import ParsedTimetable, TimetableEntry
 from timetabler.domain.timing import LessonTimingResolver
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.presentation.messages.timetable_text import note_blocks, schedule_table
 
 CFG = AppConfig()

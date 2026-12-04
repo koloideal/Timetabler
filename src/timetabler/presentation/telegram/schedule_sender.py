@@ -25,7 +25,7 @@ from timetabler.application.scheduling.browse import lessons_for_teacher
 from timetabler.domain.revisions import DiffLine
 from timetabler.domain.schedule import DaySchedule
 from timetabler.domain.users import SubgroupMode
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.presentation.messages import (
     channel_blocks,
     format_browse_schedule,

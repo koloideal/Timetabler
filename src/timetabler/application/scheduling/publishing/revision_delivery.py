@@ -15,7 +15,7 @@ from timetabler.application.scheduling.publishing.group_chat_delivery import Gro
 from timetabler.application.scheduling.publishing.planning import BroadcastAudience
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import DaySchedule
-from timetabler.infrastructure.config.app import RevisionsConfig
+from timetabler.application.config import RevisionsConfig
 
 
 class RevisionDeliveryExecutor:

@@ -23,7 +23,7 @@ from timetabler.application.scheduling.publishing.publish_revision import Publis
 from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
-from timetabler.infrastructure.config.app import AppConfig, PollerConfig
+from timetabler.application.config import AppConfig, PollerConfig
 
 
 def schedule_today(tz_name: str) -> date:

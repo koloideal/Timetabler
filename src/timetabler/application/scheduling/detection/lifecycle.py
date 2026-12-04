@@ -5,7 +5,7 @@ from timetabler.application.administration.settings import SettingsService
 from timetabler.application.ports import CreatorNotifier
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
-from timetabler.infrastructure.config.app import RevisionsConfig
+from timetabler.application.config import RevisionsConfig
 
 
 class RevisionLifecycleService:

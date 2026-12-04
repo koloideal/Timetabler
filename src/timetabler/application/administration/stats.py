@@ -7,7 +7,7 @@ from timetabler.application.ports.repositories import (
     SettingsRepository,
     UserActivityRepository,
 )
-from timetabler.infrastructure.config.app import PollerConfig
+from timetabler.application.config import PollerConfig
 
 
 class StatsService:

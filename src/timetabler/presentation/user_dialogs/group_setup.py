@@ -27,7 +27,7 @@ from timetabler.application.scheduling.poller import next_study_day, schedule_to
 from timetabler.application.scheduling.publishing.deliver_group_chat import DeliverGroupChat
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.presentation.telegram.chat_membership import is_chat_admin
 from timetabler.presentation.user_dialogs.states import GroupSetupSG, UserMenuSG
 

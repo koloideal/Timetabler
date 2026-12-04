@@ -50,10 +50,7 @@ def test_layer_boundaries_are_not_imported_inward():
                 if rel.parts[0] == "application" and (
                     module.startswith("timetabler.presentation")
                     or module.startswith("timetabler.bootstrap")
-                    or module.startswith("timetabler.infrastructure.database")
-                    or module.startswith("timetabler.infrastructure.sheets")
-                    or module.startswith("timetabler.infrastructure.parsing")
-                    or module.startswith("timetabler.infrastructure.telegram")
+                    or module.startswith("timetabler.infrastructure")
                     or module.startswith("aiogram")
                     or module.startswith("sqlalchemy")
                 ):

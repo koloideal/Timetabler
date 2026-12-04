@@ -11,7 +11,7 @@ from timetabler.application.scheduling.detection.snapshots import (
 )
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ParsedTimetable, ResolvedLesson, TimetableEntry
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 
 FOR_DATE = date(2026, 11, 5)  # Thursday
 MARKER = f"РАСПИСАНИЕ ЗАНЯТИЙ НА {FOR_DATE:%d.%m.%Y}"

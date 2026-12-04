@@ -21,7 +21,7 @@ from timetabler.application.scheduling.publishing.teacher_changes import Teacher
 from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxDistributionService
 from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
 from timetabler.domain.schedule import DaySchedule
-from timetabler.infrastructure.config.app import RevisionsConfig
+from timetabler.application.config import RevisionsConfig
 
 
 def changed_revision_groups(revision: Revision, day: DaySchedule) -> set[int]:

@@ -52,7 +52,7 @@ from timetabler.application.scheduling.publishing.direct_message_delivery import
 from timetabler.domain.schedule import DaySchedule, LessonKind, ResolvedLesson
 from timetabler.domain.timing import first_event, now_status
 from timetabler.domain.users import SubgroupMode, User, UserRole
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.dao import FeedbackLinksDAO, KnownTeachersDAO
 from timetabler.presentation.messages import (

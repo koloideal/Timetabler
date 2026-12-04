@@ -11,7 +11,7 @@ from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.domain.users import SubgroupMode
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.infrastructure.config.models import Config
 from timetabler.presentation.messages import (
     group_content,

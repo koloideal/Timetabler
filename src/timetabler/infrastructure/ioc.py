@@ -41,7 +41,7 @@ from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxD
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver
-from timetabler.infrastructure.config.app import (
+from timetabler.application.config import (
     AppConfig,
     MassBroadcastConfig,
     PollerConfig,

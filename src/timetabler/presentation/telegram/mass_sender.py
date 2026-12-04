@@ -12,7 +12,7 @@ from aiogram.exceptions import (
 
 from timetabler.application.ports import MassSender
 from timetabler.application.ports.mass_sender import CopyResult
-from timetabler.infrastructure.config.app import MassBroadcastConfig
+from timetabler.application.config import MassBroadcastConfig
 
 
 class TelegramMassSender(MassSender):

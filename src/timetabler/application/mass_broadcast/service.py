@@ -8,7 +8,7 @@ from timetabler.application.mass_broadcast.audience import Audience
 from timetabler.application.ports import CreatorNotifier, MassSender
 from timetabler.application.ports.mass_sender import CopyResult
 from timetabler.application.ports.scheduled_broadcast_store import ScheduledBroadcastStore
-from timetabler.infrastructure.config.app import MassBroadcastConfig
+from timetabler.application.config import MassBroadcastConfig
 
 
 @dataclass

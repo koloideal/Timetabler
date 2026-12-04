@@ -16,7 +16,7 @@ from timetabler.application.ports.mass_sender import CopyResult
 from timetabler.domain.groups import StudyGroup, course_of
 from timetabler.domain.recipients import GroupChat
 from timetabler.domain.users import User
-from timetabler.infrastructure.config.app import MassBroadcastConfig
+from timetabler.application.config import MassBroadcastConfig
 from timetabler.infrastructure.database.dao import GroupChatsDAO, StudyGroupsDAO, UsersDAO
 from timetabler.presentation.admin_dialogs import build_admin_panel_dialog
 from timetabler.presentation.telegram.mass_sender import TelegramMassSender

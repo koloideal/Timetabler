@@ -1,6 +1,6 @@
 from datetime import date, time
 
-from timetabler.infrastructure.config.app import AppConfig
+from timetabler.application.config import AppConfig
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 
 D = date(2026, 11, 14)
