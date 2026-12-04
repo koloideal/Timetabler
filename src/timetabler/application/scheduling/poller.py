@@ -13,7 +13,8 @@ from timetabler.application.administration.settings import SettingsService
 from timetabler.application.exceptions import TimetableParseError
 from timetabler.application.ports import CreatorNotifier
 from timetabler.application.scheduling.detection.service import DetectRevision
-from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
+from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
 from timetabler.infrastructure.config.app import AppConfig, PollerConfig
@@ -84,7 +85,8 @@ class SheetsPoller:
         async with self.container() as scope:
             settings_service: SettingsService = await scope.get(SettingsService)
             detection: DetectRevision = await scope.get(DetectRevision)
-            broadcast_service: BroadcastService = await scope.get(BroadcastService)
+            publish_revision: PublishRevision = await scope.get(PublishRevision)
+            withdraw_day: WithdrawDay = await scope.get(WithdrawDay)
             revision_service: RevisionService = await scope.get(RevisionService)
 
             settings = await settings_service.get_sheets_settings()
@@ -148,9 +150,9 @@ class SheetsPoller:
 
             await (await scope.get(AsyncSession)).commit()
             for revision in approved:
-                await broadcast_service.publish_revision(revision)
+                await publish_revision.execute(revision)
             for for_date in hidden_dates:
-                await broadcast_service.withdraw_day(for_date)
+                await withdraw_day.execute(for_date)
 
         now_local = datetime.now(ZoneInfo(app_config.revisions.update_timezone))
         if not settling_active and is_night(

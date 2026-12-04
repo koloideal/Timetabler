@@ -7,7 +7,7 @@ from dishka import FromDishka
 
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.user import UserService
-from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
 from timetabler.infrastructure.database.dao import FeedbackLinksDAO
@@ -31,7 +31,7 @@ def new_admin_router() -> Router:
     async def on_revision_approve(
         call: CallbackQuery,
         revision_service: FromDishka[RevisionService],
-        broadcast_service: FromDishka[BroadcastService],
+        publish_revision: FromDishka[PublishRevision],
     ) -> None:
         revision_id = int((call.data or "").rsplit(":", 1)[-1])
         revision = await revision_service.get_by_id(revision_id)
@@ -39,7 +39,7 @@ def new_admin_router() -> Router:
             await call.answer("⚠️ Уже обработано", show_alert=True)
             return
 
-        await broadcast_service.publish_revision(revision)
+        await publish_revision.execute(revision)
 
         if isinstance(call.message, Message):
             await call.message.edit_reply_markup(reply_markup=None)

@@ -25,7 +25,7 @@ from timetabler.application.models import GroupChatDeliveryResult
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService, is_chat_admin
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
-from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.publishing.deliver_group_chat import DeliverGroupChat
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.infrastructure.config.app import AppConfig
@@ -174,7 +174,7 @@ async def on_groups_save(
     widget: Button,
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
-    broadcast_service: FromDishka[BroadcastService],
+    deliver_group_chat: FromDishka[DeliverGroupChat],
     app_config: FromDishka[AppConfig],
 ) -> None:
     chat = await _current_chat(dialog_manager, group_chat_service)
@@ -208,7 +208,7 @@ async def on_groups_save(
             logging.getLogger(__name__).warning(
                 "Cannot notify chat %s about setup", chat.chat_id
             )
-        await broadcast_service.deliver_to_chat(
+        await deliver_group_chat.execute(
             updated,
             next_study_day(schedule_today(app_config.revisions.update_timezone)),
         )
@@ -264,7 +264,7 @@ async def on_send_test(
     widget: Button,
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
-    broadcast_service: FromDishka[BroadcastService],
+    deliver_group_chat: FromDishka[DeliverGroupChat],
     app_config: FromDishka[AppConfig],
 ) -> None:
     chat = await _current_chat(dialog_manager, group_chat_service)
@@ -275,7 +275,7 @@ async def on_send_test(
     if not await is_chat_admin(bot, chat.chat_id, callback.from_user.id):
         await callback.answer("❌ Нужны права администратора чата", show_alert=True)
         return
-    result = await broadcast_service.deliver_to_chat(
+    result = await deliver_group_chat.execute(
         chat, next_study_day(schedule_today(app_config.revisions.update_timezone))
     )
     text = {

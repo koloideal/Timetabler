@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterable
+from zoneinfo import ZoneInfo
 
 from aiogram import Bot
 from dishka import Provider, Scope, alias, provide, provide_all
@@ -16,9 +17,19 @@ from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
 from timetabler.application.recipients.study_group import StudyGroupService
 from timetabler.application.recipients.user import UserService
+from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.detection.service import DetectRevision
 from timetabler.application.scheduling.detection.snapshots import SheetSnapshotReader
-from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
+from timetabler.application.scheduling.publishing.deliver_group_chat import DeliverGroupChat
+from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
+from timetabler.application.scheduling.publishing.group_chat_delivery import GroupChatDeliveryService
+from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
+from timetabler.application.scheduling.publishing.resend_day import ResendDay
+from timetabler.application.scheduling.publishing.revision_delivery import RevisionDeliveryExecutor
+from timetabler.application.scheduling.publishing.teacher_changes import TeacherChangeDetector
+from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
+from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxDistributionService
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver
@@ -101,33 +112,51 @@ class ServicesProvider(Provider):
         LessonTimingResolver,
         SheetSnapshotReader,
         DetectRevision,
+        ChannelDeliveryService,
+        GroupChatDeliveryService,
+        DirectMessageDeliveryService,
+        TeacherChangeDetector,
+        RevisionDeliveryExecutor,
+        XlsxDistributionService,
+        PublishRevision,
+        ResendDay,
+        DeliverGroupChat,
     )
 
     @provide
-    def get_broadcast_service(
+    def get_schedule_catalog(
+        self,
+        revisions_dao: RevisionsDAO,
+        study_groups_dao: StudyGroupsDAO,
+        timing: LessonTimingResolver,
+        revisions_config: RevisionsConfig,
+        config: Config,
+    ) -> ScheduleCatalog:
+        return ScheduleCatalog(
+            revisions_dao,
+            study_groups_dao,
+            timing,
+            ZoneInfo(revisions_config.update_timezone),
+            config.bot.creator_id,
+        )
+
+    @provide
+    def get_withdraw_day(
         self,
         sender: ScheduleSender,
         session: AsyncSession,
-        session_maker: async_sessionmaker[AsyncSession],
-        users_dao: UsersDAO,
-        group_chats_dao: GroupChatsDAO,
-        channels_dao: ChannelsDAO,
-        study_groups_dao: StudyGroupsDAO,
         revisions_dao: RevisionsDAO,
         sent_messages_dao: SentMessagesDAO,
-        deliveries_dao: DeliveriesDAO,
-        notifier: CreatorNotifier,
         revisions_config: RevisionsConfig,
-        timing: LessonTimingResolver,
         config: Config,
-        sheets_client: GoogleSheetsClient,
-        sheets_service: SheetsService,
-    ) -> BroadcastService:
-        return BroadcastService(
-            sender, session, session_maker, users_dao, group_chats_dao, channels_dao,
-            study_groups_dao, revisions_dao, sent_messages_dao, deliveries_dao,
-            notifier, revisions_config, timing, config.bot.creator_id,
-            sheets_client, sheets_service,
+    ) -> WithdrawDay:
+        return WithdrawDay(
+            sender,
+            session,
+            revisions_dao,
+            sent_messages_dao,
+            revisions_config,
+            config.bot.creator_id,
         )
 
 

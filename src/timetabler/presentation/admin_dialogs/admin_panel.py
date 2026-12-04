@@ -34,8 +34,10 @@ from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.study_group import StudyGroupService
 from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.browse import fuzzy_match
+from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
-from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
+from timetabler.application.scheduling.publishing.resend_day import ResendDay
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.domain.recipients import ChannelStatus, GroupChatStatus
@@ -997,7 +999,7 @@ async def on_channel_schedule(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     schedule_sender: FromDishka[TelegramScheduleSender],
     app_config: FromDishka[AppConfig],
 ) -> None:
@@ -1008,7 +1010,7 @@ async def on_channel_schedule(
         target = next_study_day(
             schedule_today(app_config.revisions.update_timezone)
         )
-        day = await broadcast_service.day_schedule(target)
+        day = await schedule_catalog.day_schedule(target)
         sent = await schedule_sender.send_channel_schedule(
             chat_id, target, day
         )
@@ -1298,10 +1300,10 @@ async def _open_schedule_day(
     event: ChatEvent,
     manager: DialogManager,
     for_date: date,
-    broadcast_service: BroadcastService,
+    schedule_catalog: ScheduleCatalog,
 ) -> None:
     viewer = manager.middleware_data.get("event_from_user")
-    day = await broadcast_service.day_schedule(for_date, viewer.id if viewer else None)
+    day = await schedule_catalog.day_schedule(for_date, viewer.id if viewer else None)
     if not day.by_group:
         if isinstance(event, CallbackQuery):
             await event.answer("❌ Нет расписания на этот день", show_alert=True)
@@ -1316,9 +1318,9 @@ async def on_schedule_date_selected(
     widget: ManagedCalendar,
     manager: DialogManager,
     selected_date: date,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
 ) -> None:
-    await _open_schedule_day(event, manager, selected_date, broadcast_service)
+    await _open_schedule_day(event, manager, selected_date, schedule_catalog)
 
 
 @inject
@@ -1326,12 +1328,12 @@ async def on_schedule_today(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     app_config: FromDishka[AppConfig],
 ) -> None:
     await _open_schedule_day(
         call, manager,
-        schedule_today(app_config.revisions.update_timezone), broadcast_service,
+        schedule_today(app_config.revisions.update_timezone), schedule_catalog,
     )
 
 
@@ -1340,20 +1342,20 @@ async def on_schedule_tomorrow(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     app_config: FromDishka[AppConfig],
 ) -> None:
     await _open_schedule_day(
         call, manager,
         next_study_day(schedule_today(app_config.revisions.update_timezone)),
-        broadcast_service,
+        schedule_catalog,
     )
 
 
 @inject
 async def get_schedule_view_data(
     dialog_manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     study_group_service: FromDishka[StudyGroupService],
     revision_service: FromDishka[RevisionService],
     app_config: FromDishka[AppConfig],
@@ -1361,7 +1363,7 @@ async def get_schedule_view_data(
 ) -> dict[str, Any]:
     target = _picked_schedule_date(dialog_manager, app_config)
     viewer = dialog_manager.middleware_data.get("event_from_user")
-    day = await broadcast_service.day_schedule(target, viewer.id if viewer else None)
+    day = await schedule_catalog.day_schedule(target, viewer.id if viewer else None)
     preview = schedule_preview(day, target, app_config)
     groups = await study_group_service.list_groups()
     weekday = app_config.weekdays_short[target.weekday()]
@@ -1418,14 +1420,14 @@ async def on_revision_approve_day(
     button: Button,
     manager: DialogManager,
     revision_service: FromDishka[RevisionService],
-    broadcast_service: FromDishka[BroadcastService],
+    publish_revision: FromDishka[PublishRevision],
     app_config: FromDishka[AppConfig],
 ) -> None:
     revision = await _pending_for_date(manager, revision_service, app_config)
     if revision is None:
         await call.answer("⚠️ Нет ревизии на аппрув", show_alert=True)
         return
-    await broadcast_service.publish_revision(revision)
+    await publish_revision.execute(revision)
     await call.answer("✅ Опубликовано", show_alert=True)
 
 
@@ -1449,13 +1451,13 @@ async def _send_schedule_preview(
     call: CallbackQuery,
     manager: DialogManager,
     group_id: int | None,
-    broadcast_service: BroadcastService,
+    schedule_catalog: ScheduleCatalog,
     notifier: TelegramNotifier,
     app_config: AppConfig,
     user_service: UserService,
 ) -> None:
     target = _picked_schedule_date(manager, app_config)
-    day = await broadcast_service.day_schedule(target, call.from_user.id)
+    day = await schedule_catalog.day_schedule(target, call.from_user.id)
     user = await user_service.get_by_id(call.from_user.id)
     mode = user.mode_for(group_id) if user and group_id is not None else SubgroupMode.ALL
     preview = schedule_preview(
@@ -1481,14 +1483,14 @@ async def on_schedule_group_selected(
     widget: Select[str],
     manager: DialogManager,
     item_id: str,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
     user_service: FromDishka[UserService],
 ) -> None:
     await _send_schedule_preview(
         call, manager, int(item_id),
-        broadcast_service, notifier, app_config, user_service,
+        schedule_catalog, notifier, app_config, user_service,
     )
 
 
@@ -1497,14 +1499,14 @@ async def on_schedule_all_groups(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
     user_service: FromDishka[UserService],
 ) -> None:
     await _send_schedule_preview(
         call, manager, None,
-        broadcast_service, notifier, app_config, user_service,
+        schedule_catalog, notifier, app_config, user_service,
     )
 
 
@@ -1655,12 +1657,12 @@ async def on_resend_day(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    resend_day: FromDishka[ResendDay],
     app_config: FromDishka[AppConfig],
 ) -> None:
     target = _picked_schedule_date(manager, app_config)
     await call.answer("📤 Дошлю тем, у кого нет свежего расписания…")
-    revision_id = await broadcast_service.resend_day(target)
+    revision_id = await resend_day.execute(target)
     if revision_id is None:
         await call.answer("❌ Нет опубликованной ревизии за этот день", show_alert=True)
 

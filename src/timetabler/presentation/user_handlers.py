@@ -10,7 +10,7 @@ from dishka import FromDishka
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.manageable_chats import is_chat_admin
 from timetabler.application.recipients.user import UserService
-from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.domain.users import SubgroupMode
 from timetabler.infrastructure.config.app import AppConfig
 from timetabler.infrastructure.config.models import Config
@@ -107,7 +107,7 @@ def new_user_router() -> Router:
     @router.callback_query(F.data.startswith("sg:"))
     async def on_subgroup_mode(
         call: CallbackQuery,
-        broadcast_service: FromDishka[BroadcastService],
+        schedule_catalog: FromDishka[ScheduleCatalog],
         user_service: FromDishka[UserService],
         app_config: FromDishka[AppConfig],
     ) -> None:
@@ -131,7 +131,7 @@ def new_user_router() -> Router:
             await call.answer()
             return
 
-        day = await broadcast_service.day_schedule(for_date, call.from_user.id)
+        day = await schedule_catalog.day_schedule(for_date, call.from_user.id)
         content = group_content(
             day, for_date, group_id, selected_mode, app_config, is_compact=True
         )

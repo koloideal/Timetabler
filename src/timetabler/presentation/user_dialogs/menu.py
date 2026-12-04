@@ -47,8 +47,9 @@ from timetabler.application.scheduling.browse import (
     pe_teacher_name,
     unique_lessons,
 )
+from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
-from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
 from timetabler.domain.schedule import DaySchedule, LessonKind, ResolvedLesson
 from timetabler.domain.timing import first_event, now_status
 from timetabler.domain.users import SubgroupMode, User, UserRole
@@ -140,20 +141,20 @@ def _schedule_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
 
 async def _section_status(
     lessons_fn: Callable[[DaySchedule], list[ResolvedLesson]],
-    broadcast_service: BroadcastService,
+    schedule_catalog: ScheduleCatalog,
     app_config: AppConfig,
     tz: ZoneInfo,
     now: datetime,
     viewer_id: int,
 ) -> str:
     now_sec = now.hour * 3600 + now.minute * 60 + now.second
-    day = await broadcast_service.day_schedule(now.date(), viewer_id)
+    day = await schedule_catalog.day_schedule(now.date(), viewer_id)
     status = now_status(lessons_fn(day), now_sec)
     next_first = None
     next_label = "завтра"
     if status.kind in {"done", "empty"}:
         next_date = next_study_day(now.date())
-        next_day = await broadcast_service.day_schedule(next_date, viewer_id)
+        next_day = await schedule_catalog.day_schedule(next_date, viewer_id)
         next_first = first_event(lessons_fn(next_day))
         if next_date != now.date() + timedelta(days=1):
             next_label = (
@@ -165,7 +166,7 @@ async def _section_status(
 
 async def _now_info(
     user: User | None,
-    broadcast_service: BroadcastService,
+    schedule_catalog: ScheduleCatalog,
     app_config: AppConfig,
 ) -> str:
     if user is None:
@@ -179,19 +180,19 @@ async def _now_info(
     if not is_teacher:
         return await _section_status(
             lambda day: _user_lessons(day, user),
-            broadcast_service, app_config, tz, now, user.user_id,
+            schedule_catalog, app_config, tz, now, user.user_id,
         )
 
     sections = []
     own = await _section_status(
         lambda day: _teacher_lessons(day, user.self_teacher or ""),
-        broadcast_service, app_config, tz, now, user.user_id,
+        schedule_catalog, app_config, tz, now, user.user_id,
     )
     sections.append(f"👤 <b>Ваши занятия</b>\n{own}")
     if user.groups or user.main_group is not None:
         group_part = await _section_status(
             lambda day: _user_lessons(day, user),
-            broadcast_service, app_config, tz, now, user.user_id,
+            schedule_catalog, app_config, tz, now, user.user_id,
         )
         if user.main_group is not None:
             label = f"⭐ <b>Курируемая {user.main_group}</b>"
@@ -206,7 +207,7 @@ async def get_user_menu_data(
     dialog_manager: DialogManager,
     user_service: FromDishka[UserService],
     study_group_service: FromDishka[StudyGroupService],
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -234,7 +235,7 @@ async def get_user_menu_data(
         )
     enabled = user.notifications_enabled if user else True
     pin_enabled = user.pin_enabled if user else False
-    now_info = await _now_info(user, broadcast_service, app_config)
+    now_info = await _now_info(user, schedule_catalog, app_config)
     today = schedule_today(app_config.revisions.update_timezone)
     next_date = next_study_day(today)
     curator_block = ""
@@ -307,7 +308,7 @@ async def _show_schedule(
     manager: DialogManager,
     for_date: date,
     user_service: UserService,
-    broadcast_service: BroadcastService,
+    schedule_catalog: ScheduleCatalog,
     notifier: TelegramNotifier,
     app_config: AppConfig,
 ) -> None:
@@ -323,7 +324,7 @@ async def _show_schedule(
         groups = [user.main_group] + [
             g for g in groups if g != user.main_group
         ]
-    day = await broadcast_service.day_schedule(for_date, call.from_user.id)
+    day = await schedule_catalog.day_schedule(for_date, call.from_user.id)
     messages = [
         msg
         for g in groups
@@ -369,13 +370,13 @@ async def on_show_today(
     button: Button,
     manager: DialogManager,
     user_service: FromDishka[UserService],
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
 ) -> None:
     await _show_schedule(
         call, manager, schedule_today(app_config.revisions.update_timezone),
-        user_service, broadcast_service, notifier, app_config,
+        user_service, schedule_catalog, notifier, app_config,
     )
 
 
@@ -385,14 +386,14 @@ async def on_show_tomorrow(
     button: Button,
     manager: DialogManager,
     user_service: FromDishka[UserService],
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
 ) -> None:
     await _show_schedule(
         call, manager,
         next_study_day(schedule_today(app_config.revisions.update_timezone)),
-        user_service, broadcast_service, notifier, app_config,
+        user_service, schedule_catalog, notifier, app_config,
     )
 
 
@@ -453,7 +454,7 @@ async def on_main_group_picked(
     manager: DialogManager,
     item_id: str,
     user_service: FromDishka[UserService],
-    broadcast_service: FromDishka[BroadcastService],
+    direct_delivery: FromDishka[DirectMessageDeliveryService],
     notifier: FromDishka[TelegramNotifier],
 ) -> None:
     if _onboarding(manager):
@@ -467,7 +468,7 @@ async def on_main_group_picked(
         and before.main_group is not None
         and before.main_group != int(item_id)
     ):
-        await broadcast_service.drop_user_group_messages(
+        await direct_delivery.drop_group_messages(
             call.from_user.id, before.main_group
         )
     await user_service.set_main_group(call.from_user.id, int(item_id))
@@ -481,7 +482,7 @@ async def on_main_group_cleared(
     button: Button,
     manager: DialogManager,
     user_service: FromDishka[UserService],
-    broadcast_service: FromDishka[BroadcastService],
+    direct_delivery: FromDishka[DirectMessageDeliveryService],
 ) -> None:
     if _onboarding(manager):
         manager.dialog_data.pop("pending_main", None)
@@ -489,7 +490,7 @@ async def on_main_group_cleared(
         return
     before = await user_service.get_by_id(call.from_user.id)
     if before is not None and before.main_group is not None:
-        await broadcast_service.drop_user_group_messages(
+        await direct_delivery.drop_group_messages(
             call.from_user.id, before.main_group
         )
     await user_service.set_main_group(call.from_user.id, None)
@@ -542,7 +543,7 @@ async def on_group_toggled(
     manager: DialogManager,
     item_id: str,
     user_service: FromDishka[UserService],
-    broadcast_service: FromDishka[BroadcastService],
+    direct_delivery: FromDishka[DirectMessageDeliveryService],
 ) -> None:
     checked = widget.is_checked(item_id)
     if _onboarding(manager):
@@ -556,7 +557,7 @@ async def on_group_toggled(
     if event_from_user is None:
         return
     if not checked:
-        await broadcast_service.drop_user_group_messages(
+        await direct_delivery.drop_group_messages(
             event_from_user.id, int(item_id)
         )
     await user_service.set_group_membership(event_from_user.id, int(item_id), checked)
@@ -654,14 +655,14 @@ async def get_teachers_data(
 
 
 async def _teacher_index(
-    broadcast_service: BroadcastService,
+    schedule_catalog: ScheduleCatalog,
     teachers_dao: KnownTeachersDAO,
     app_config: AppConfig,
 ) -> list[str]:
     today = schedule_today(app_config.revisions.update_timezone)
     names: set[str] = set()
     for for_date in (today, next_study_day(today)):
-        day = await broadcast_service.day_schedule(for_date)
+        day = await schedule_catalog.day_schedule(for_date)
         names.update(day_teachers(day))
     directory = await teachers_dao.list_names()
     merged = merged_teacher_index(
@@ -688,14 +689,14 @@ async def on_teacher_remove(
 @inject
 async def get_teacher_add_data(
     dialog_manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     teachers_dao: FromDishka[KnownTeachersDAO],
     user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     query = str(dialog_manager.dialog_data.get("teacher_query") or "")
-    index = await _teacher_index(broadcast_service, teachers_dao, app_config)
+    index = await _teacher_index(schedule_catalog, teachers_dao, app_config)
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
     subscribed = set(user.teachers) if user else set()
@@ -845,13 +846,13 @@ async def on_browse_day_next(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     app_config: FromDishka[AppConfig],
 ) -> None:
     next_date = next_study_day(
         schedule_today(app_config.revisions.update_timezone)
     )
-    day = await broadcast_service.day_schedule(next_date, call.from_user.id)
+    day = await schedule_catalog.day_schedule(next_date, call.from_user.id)
     if not day.by_group:
         await call.answer(
             f"На {next_date.strftime('%d.%m')} расписания пока нет",
@@ -872,14 +873,14 @@ def _browse_context(manager: DialogManager, today: date) -> tuple[str, date]:
 @inject
 async def get_browse_pick_data(
     dialog_manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     today = schedule_today(app_config.revisions.update_timezone)
     kind, for_date = _browse_context(dialog_manager, today)
     viewer = dialog_manager.middleware_data.get("event_from_user")
-    day = await broadcast_service.day_schedule(for_date, viewer.id if viewer else None)
+    day = await schedule_catalog.day_schedule(for_date, viewer.id if viewer else None)
     if kind == "teacher":
         entities = day_teachers(day)
     elif kind == "audience":
@@ -942,14 +943,14 @@ async def on_browse_entity(
     widget: Select[str],
     manager: DialogManager,
     item_id: str,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
 ) -> None:
     kind, for_date = _browse_context(
         manager, schedule_today(app_config.revisions.update_timezone)
     )
-    day = await broadcast_service.day_schedule(for_date, call.from_user.id)
+    day = await schedule_catalog.day_schedule(for_date, call.from_user.id)
     if kind == "group":
         messages = group_messages(
             day, for_date, [int(item_id)], app_config, mode=SubgroupMode.ALL, is_compact=True
@@ -1012,13 +1013,13 @@ async def on_role_teacher(
 @inject
 async def get_teacher_self_data(
     dialog_manager: DialogManager,
-    broadcast_service: FromDishka[BroadcastService],
+    schedule_catalog: FromDishka[ScheduleCatalog],
     teachers_dao: FromDishka[KnownTeachersDAO],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     query = str(dialog_manager.dialog_data.get("self_query") or "")
-    index = await _teacher_index(broadcast_service, teachers_dao, app_config)
+    index = await _teacher_index(schedule_catalog, teachers_dao, app_config)
     matched = fuzzy_match(query, index) if query else index
     candidates = [t for t in matched if t != pe_teacher_name()]
     return {

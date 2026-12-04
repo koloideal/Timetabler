@@ -23,7 +23,7 @@ class XlsxDistributionService:
         revisions_dao: RevisionsDAO,
         notifier: CreatorNotifier,
         config: RevisionsConfig,
-        sheets_service: SheetsService | None,
+        sheets_service: SheetsService,
     ) -> None:
         self.sender = sender
         self.session = session
@@ -35,8 +35,6 @@ class XlsxDistributionService:
         self._events = logging.getLogger("events")
 
     async def send_for_revision(self, revision: Revision) -> None:
-        if self.sheets_service is None:
-            return
         recipients = await self.users_dao.get_xlsx_recipients()
         if not recipients:
             return

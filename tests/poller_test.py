@@ -11,7 +11,8 @@ from timetabler.application.models import SheetsSettings
 from timetabler.application.ports import CreatorNotifier
 from timetabler.application.scheduling.detection.service import DetectRevision
 from timetabler.application.scheduling.poller import SheetsPoller
-from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
+from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import Revision
 from timetabler.infrastructure.config.app import AppConfig
@@ -66,14 +67,16 @@ class _Notifier:
         self.errors.append((title, details))
 
 
-class _Broadcast:
+class _Publish:
+    async def execute(self, revision):
+        pass
+
+
+class _Withdraw:
     def __init__(self):
         self.withdrawn: list[date] = []
 
-    async def publish_revision(self, revision):
-        pass
-
-    async def withdraw_day(self, for_date):
+    async def execute(self, for_date):
         self.withdrawn.append(for_date)
 
 
@@ -126,13 +129,14 @@ class _Container:
     def __init__(self, settling, error=None, hidden=()):
         self.detection = _Detection(error)
         self.notifier = _Notifier()
-        self.broadcast = _Broadcast()
+        self.broadcast = _Withdraw()
         session = _Session()
         self.services = {
             CreatorNotifier: self.notifier,
             SettingsService: _Settings(),
             DetectRevision: self.detection,
-            BroadcastService: self.broadcast,
+            PublishRevision: _Publish(),
+            WithdrawDay: self.broadcast,
             RevisionService: _Revisions(settling, session, hidden),
             AsyncSession: session,
             AppConfig: AppConfig(),

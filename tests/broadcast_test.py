@@ -2,10 +2,19 @@ import asyncio
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from timetabler.application.models import Delivery, SentMessage
 from timetabler.application.ports import ChatDelivery
-from timetabler.application.scheduling.publishing.broadcast import BroadcastService
+from timetabler.application.scheduling.catalog import ScheduleCatalog
+from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
+from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
+from timetabler.application.scheduling.publishing.group_chat_delivery import GroupChatDeliveryService
+from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
+from timetabler.application.scheduling.publishing.revision_delivery import RevisionDeliveryExecutor
+from timetabler.application.scheduling.publishing.teacher_changes import TeacherChangeDetector
+from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
+from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxDistributionService
 from timetabler.domain.recipients import GroupChat
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ResolvedLesson
@@ -155,6 +164,9 @@ class FakeUsersDAO:
         if user_id in self.users:
             self.users[user_id].bot_blocked = blocked
 
+    async def get_xlsx_recipients(self):
+        return []
+
 
 class FakeGroupChatsDAO:
     def __init__(self, chats=()):
@@ -164,6 +176,9 @@ class FakeGroupChatsDAO:
 
     async def get_active(self):
         return [c for c in self.chats.values() if c.status == "active"]
+
+    async def get_by_id(self, chat_id):
+        return self.chats.get(chat_id)
 
     async def set_status(self, chat_id, status):
         if status == "disabled":
@@ -330,25 +345,98 @@ class FakeNotifier:
 CREATOR_ID = 7
 
 
+class PublishingHarness:
+    def __init__(
+        self, *, users, entries, sender=None, sent=None, chats=(), revisions=(),
+        users_dao=None, group_chats_dao=None, deliveries_dao=None,
+    ):
+        self.sender = sender or FakeSender()
+        self.session = FakeSession()
+        self.users_dao = users_dao or FakeUsersDAO(users)
+        self.group_chats_dao = group_chats_dao or FakeGroupChatsDAO(chats)
+        self.channels_dao = FakeChannelsDAO()
+        self.study_groups_dao = FakeStudyGroupsDAO()
+        self.revisions_dao = FakeRevisionsDAO(entries, revisions)
+        self.sent_messages_dao = sent or FakeSentMessagesDAO()
+        self.deliveries_dao = deliveries_dao or FakeDeliveriesDAO()
+        self.notifier = FakeNotifier()
+        self.config = RevisionsConfig(send_delay_seconds=0)
+        self.schedule_catalog = ScheduleCatalog(
+            self.revisions_dao,
+            self.study_groups_dao,
+            None,
+            ZoneInfo(self.config.update_timezone),
+            CREATOR_ID,
+        )
+        self.group_chat_delivery = GroupChatDeliveryService(
+            self.sender, self.group_chats_dao, self.sent_messages_dao, self.config
+        )
+        self.channel_delivery = ChannelDeliveryService(
+            self.sender, self.channels_dao, self.sent_messages_dao,
+            self.notifier, self.config,
+        )
+        self.direct_delivery = DirectMessageDeliveryService(
+            self.sender, self.users_dao, self.sent_messages_dao
+        )
+        self.delivery_executor = RevisionDeliveryExecutor(
+            self.session,
+            self.deliveries_dao,
+            self.group_chats_dao,
+            self.channel_delivery,
+            self.group_chat_delivery,
+            self.direct_delivery,
+            self.config,
+        )
+        self.xlsx_distribution = XlsxDistributionService(
+            self.sender,
+            self.session,
+            self.users_dao,
+            self.revisions_dao,
+            self.notifier,
+            self.config,
+            None,
+        )
+        self.publish_interactor = PublishRevision(
+            self.session,
+            self.revisions_dao,
+            self.channels_dao,
+            self.group_chats_dao,
+            self.users_dao,
+            self.deliveries_dao,
+            self.schedule_catalog,
+            TeacherChangeDetector(self.revisions_dao, self.schedule_catalog),
+            self.delivery_executor,
+            self.xlsx_distribution,
+            self.notifier,
+            self.config,
+        )
+        self.withdraw_interactor = WithdrawDay(
+            self.sender,
+            self.session,
+            self.revisions_dao,
+            self.sent_messages_dao,
+            self.config,
+            CREATOR_ID,
+        )
+
+    async def _publish(self, revision, force_all_groups=False):
+        await self.publish_interactor.execute(revision, force_all_groups)
+
+    async def _withdraw(self, for_date):
+        await self.withdraw_interactor.execute(for_date)
+
+    async def day_schedule(self, for_date, viewer_id=None):
+        return await self.schedule_catalog.day_schedule(for_date, viewer_id)
+
+
 def make_service(*, users=(_user(),), entries=(_lesson(),),
-                 sender=None, sent=None, chats=(), revisions=()):
-    service = BroadcastService(
-        sender or FakeSender(),
-        FakeSession(),
-        None,
-        FakeUsersDAO(users),
-        FakeGroupChatsDAO(chats),
-        FakeChannelsDAO(),
-        FakeStudyGroupsDAO(),
-        FakeRevisionsDAO(entries, revisions),
-        sent or FakeSentMessagesDAO(),
-        FakeDeliveriesDAO(),
-        FakeNotifier(),
-        RevisionsConfig(send_delay_seconds=0),
-        None,
-        CREATOR_ID,
+                 sender=None, sent=None, chats=(), revisions=(),
+                 users_dao=None, group_chats_dao=None, deliveries_dao=None):
+    return PublishingHarness(
+        users=users, entries=entries, sender=sender, sent=sent,
+        chats=chats, revisions=revisions, users_dao=users_dao,
+        group_chats_dao=group_chats_dao, deliveries_dao=deliveries_dao,
     )
-    return service
 
 
 def test_publish_delivers_to_subscribed_user():
@@ -423,12 +511,8 @@ async def _test_badrequest_failure_does_not_disable_chat():
         created_at=datetime.now(UTC),
     )
     chats = FakeGroupChatsDAO([chat])
-    service = BroadcastService(
-        BadRequestSender(), FakeSession(), None,
-        FakeUsersDAO([]), chats, FakeChannelsDAO(), FakeStudyGroupsDAO(),
-        FakeRevisionsDAO([_lesson()]), FakeSentMessagesDAO(),
-        FakeDeliveriesDAO(), FakeNotifier(),
-        RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
+    service = make_service(
+        users=(), sender=BadRequestSender(), group_chats_dao=chats
     )
     result, _ = await service.group_chat_delivery.deliver(
         chat, FOR_DATE, await service.day_schedule(FOR_DATE),
@@ -459,12 +543,8 @@ async def _test_forbidden_disables_chat():
         created_at=datetime.now(UTC),
     )
     chats = FakeGroupChatsDAO([chat])
-    service = BroadcastService(
-        ForbiddenSender(), FakeSession(), None,
-        FakeUsersDAO([]), chats, FakeChannelsDAO(), FakeStudyGroupsDAO(),
-        FakeRevisionsDAO([_lesson()]), FakeSentMessagesDAO(),
-        FakeDeliveriesDAO(), FakeNotifier(),
-        RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
+    service = make_service(
+        users=(), sender=ForbiddenSender(), group_chats_dao=chats
     )
     result, _ = await service.group_chat_delivery.deliver(
         chat, FOR_DATE, await service.day_schedule(FOR_DATE),
@@ -655,12 +735,9 @@ async def _test_dm_forbidden_marks_user_bot_blocked():
                 groups=[2124], created_at=datetime.now(UTC))
     users = FakeUsersDAO([user])
     deliveries = FakeDeliveriesDAO()
-    service = BroadcastService(
-        ForbiddenDmSender(), FakeSession(), None,
-        users, FakeGroupChatsDAO(), FakeChannelsDAO(), FakeStudyGroupsDAO(),
-        FakeRevisionsDAO([_lesson()]), FakeSentMessagesDAO(),
-        deliveries, FakeNotifier(),
-        RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
+    service = make_service(
+        users=(), sender=ForbiddenDmSender(), users_dao=users,
+        deliveries_dao=deliveries,
     )
     await service._publish(_revision(kind="edit"))
     assert users.users[42].bot_blocked is True
@@ -678,12 +755,9 @@ async def _test_bot_blocked_user_not_in_recipients():
                 groups=[2124], created_at=datetime.now(UTC), bot_blocked=True)
     sender = FakeSender()
     deliveries = FakeDeliveriesDAO()
-    service = BroadcastService(
-        sender, FakeSession(), None,
-        FakeUsersDAO([user]), FakeGroupChatsDAO(), FakeChannelsDAO(), FakeStudyGroupsDAO(),
-        FakeRevisionsDAO([_lesson()]), FakeSentMessagesDAO(),
-        deliveries, FakeNotifier(),
-        RevisionsConfig(send_delay_seconds=0), None, CREATOR_ID,
+    service = make_service(
+        users=(), sender=sender, users_dao=FakeUsersDAO([user]),
+        deliveries_dao=deliveries,
     )
     await service._publish(_revision(kind="edit"))
     assert not [d for d in deliveries.rows if d.kind == "dm"]
