@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from timetabler.domain.timing import LessonTimingResolver
 from timetabler.application.config import AppConfig
+from timetabler.domain.timing import LessonTimingResolver
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -38,7 +38,7 @@ def load(wd: int):
 
 
 def parse(wd: int):
-    parser = GridScheduleParser(CFG)
+    parser = GridScheduleParser(CFG.grid)
     return parser.parse(load(wd), default_date=FIXTURE_DATES[wd])
 
 

@@ -2,7 +2,7 @@ import asyncio
 from datetime import UTC, date, datetime
 from typing import Any
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import AppConfig, DetectionConfig
 from timetabler.application.models import SheetSource, SheetsSettings
 from timetabler.application.scheduling.detection.service import DetectionState, DetectRevision
 from timetabler.application.scheduling.detection.snapshots import (
@@ -262,9 +262,9 @@ def make_service(values, parsed, *, published=None, published_entries=None,
         FakeSettingsService(require_confirmation),
         FakeSheetsService(last_hash),
         rev_service,
-        TeacherDirectory(FakeKnownTeachers(), AppConfig()),
+        TeacherDirectory(FakeKnownTeachers(), AppConfig().grid),
         notifier,
-        AppConfig(),
+        DetectionConfig(),
         FakeTiming(),
         DetectionState(),
     )

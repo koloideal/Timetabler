@@ -17,6 +17,7 @@ class GridParserConfig:
     subject_cyrillic_pattern: str = r"[А-Яа-яЁёЎўІі]"
     skipped_cell_values: tuple[str, ...] = ("", "-", "—")
     absent_teacher_values: tuple[str, ...] = ("нет",)
+    time_format: str = "%H:%M"
 
 
 @dataclass(frozen=True)
@@ -119,10 +120,16 @@ class MassBroadcastConfig:
 
 
 @dataclass(frozen=True)
+class DetectionConfig:
+    date_formats: tuple[str, ...] = ("%d.%m.%Y", "%Y-%m-%d")
+    revisions: RevisionsConfig = field(default_factory=RevisionsConfig)
+    lesson_timing: LessonTimingConfig = field(default_factory=LessonTimingConfig)
+
+
+@dataclass(frozen=True)
 class AppConfig:
     required_columns: tuple[str, ...] = ("group", "position", "subject")
     date_formats: tuple[str, ...] = ("%d.%m.%Y", "%Y-%m-%d")
-    time_format: str = "%H:%M"
     max_alias_length: int = 64
     separator: str = "━━━━━━━━━━━━━━━━━━"
     rich_message_limit: int = 32000

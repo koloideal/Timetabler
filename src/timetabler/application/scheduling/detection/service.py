@@ -4,7 +4,7 @@ from datetime import date
 
 from timetabler.application.administration.error_reporting import ErrorReporter
 from timetabler.application.administration.settings import SettingsService
-from timetabler.application.config import AppConfig
+from timetabler.application.config import DetectionConfig
 from timetabler.application.exceptions import NotificationError
 from timetabler.application.ports import CreatorNotifier, ScheduleParser
 from timetabler.application.scheduling.detection.candidates import build_revision_candidate
@@ -39,7 +39,7 @@ class DetectRevision:
         revision_service: RevisionService,
         teacher_directory: TeacherDirectory,
         notifier: CreatorNotifier,
-        config: AppConfig,
+        config: DetectionConfig,
         timing: LessonTimingResolver,
         state: DetectionState,
     ) -> None:

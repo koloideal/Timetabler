@@ -7,7 +7,7 @@ D = date(2026, 11, 14)
 
 
 def _parser() -> GridScheduleParser:
-    return GridScheduleParser(AppConfig())
+    return GridScheduleParser(AppConfig().grid)
 
 
 def test_parse_stops_at_second_schedule_header():

@@ -2,19 +2,19 @@ import logging
 import re
 from datetime import date, datetime, time
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import GridParserConfig
 from timetabler.application.exceptions import TimetableParseError
 from timetabler.application.ports.schedule_parser import CellValue, ScheduleParser
 from timetabler.domain.schedule import ParsedTimetable, TimetableEntry
 
 
 class GridScheduleParser(ScheduleParser):
-    def __init__(self, config: AppConfig) -> None:
+    def __init__(self, config: GridParserConfig) -> None:
         self.config = config
-        self._group_re = re.compile(config.grid.group_pattern)
-        self._boundary_re = re.compile(config.grid.boundary_pattern, re.IGNORECASE)
-        self._latin_re = re.compile(config.grid.subject_latin_pattern)
-        self._cyrillic_re = re.compile(config.grid.subject_cyrillic_pattern)
+        self._group_re = re.compile(config.group_pattern)
+        self._boundary_re = re.compile(config.boundary_pattern, re.IGNORECASE)
+        self._latin_re = re.compile(config.subject_latin_pattern)
+        self._cyrillic_re = re.compile(config.subject_cyrillic_pattern)
         self._logger = logging.getLogger(__name__)
 
     def parse(self, values: list[list[CellValue]], default_date: date) -> ParsedTimetable:
@@ -22,7 +22,7 @@ class GridScheduleParser(ScheduleParser):
         group_id: int | None = None
         seen_group = False
         empty_streak = 0
-        grid = self.config.grid
+        grid = self.config
 
         for row_no, raw_row in enumerate(values, start=1):
             row = list(raw_row[:grid.main_columns])
@@ -83,12 +83,12 @@ class GridScheduleParser(ScheduleParser):
         if isinstance(raw, float) and raw.is_integer():
             raw = int(raw)
         text = str(raw).strip()
-        return text if text not in self.config.grid.skipped_cell_values else None
+        return text if text not in self.config.skipped_cell_values else None
 
     def _absent(self, teacher: str | None) -> bool:
         return (
             teacher is not None
-            and teacher.casefold().rstrip(".") in self.config.grid.absent_teacher_values
+            and teacher.casefold().rstrip(".") in self.config.absent_teacher_values
         )
 
     def _position(self, raw: CellValue, row_no: int) -> int | None:
@@ -126,7 +126,7 @@ class GridScheduleParser(ScheduleParser):
         subject: str,
         default_date: date,
     ) -> list[TimetableEntry]:
-        grid = self.config.grid
+        grid = self.config
         position = self._position(row[grid.position_col], row_no)
         sets: list[tuple[int | None, time | None, str | None, str | None]] = [
             (

@@ -15,6 +15,8 @@ from timetabler.application.administration.stats import StatsService
 from timetabler.application.config import (
     AppConfig,
     CreatorConfig,
+    DetectionConfig,
+    GridParserConfig,
     MassBroadcastConfig,
     PollerConfig,
     RevisionsConfig,
@@ -280,6 +282,18 @@ class AppConfigProvider(Provider):
     @provide
     def get_creator_config(self, config: Config) -> CreatorConfig:
         return CreatorConfig(config.bot.creator_id)
+
+    @provide
+    def get_grid_parser_config(self, app_config: AppConfig) -> GridParserConfig:
+        return app_config.grid
+
+    @provide
+    def get_detection_config(self, app_config: AppConfig) -> DetectionConfig:
+        return DetectionConfig(
+            date_formats=app_config.date_formats,
+            revisions=app_config.revisions,
+            lesson_timing=app_config.lesson_timing,
+        )
 
     @provide
     def get_sheets_client_config(self, app_config: AppConfig) -> SheetsClientConfig:
