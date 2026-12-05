@@ -14,7 +14,7 @@ from timetabler.presentation.telegram.schedule_sender import TelegramScheduleSen
 
 
 class FakeRequest:
-    def __init__(self, outcomes):
+    def __init__(self, outcomes) -> None:
         self.outcomes = list(outcomes)
         self.calls = 0
 
@@ -27,7 +27,7 @@ class FakeRequest:
 
 
 class FakeValues:
-    def __init__(self, request):
+    def __init__(self, request: FakeRequest) -> None:
         self.request = request
 
     def get(self, **kwargs):
@@ -35,14 +35,14 @@ class FakeValues:
 
 
 class FakeFiles:
-    def __init__(self, request):
+    def __init__(self, request: FakeRequest) -> None:
         self.request = request
 
     def export_media(self, **kwargs):
         return self.request
 
 
-def sheets_client(**kwargs):
+def sheets_client(**kwargs) -> GoogleSheetsClient:
     return GoogleSheetsClient(
         SheetsClientConfig(
             max_attempts=kwargs.get("max_attempts", 3),
@@ -53,8 +53,8 @@ def sheets_client(**kwargs):
     )
 
 
-def test_sheets_read_retries_transient_network_errors():
-    async def run():
+def test_sheets_read_retries_transient_network_errors() -> None:
+    async def run() -> None:
         request = FakeRequest([TimeoutError("slow"), {"values": [["ok"]]}])
         client = sheets_client()
         client._values = FakeValues(request)
@@ -64,8 +64,8 @@ def test_sheets_read_retries_transient_network_errors():
     asyncio.run(run())
 
 
-def test_sheets_export_uses_same_retry_policy():
-    async def run():
+def test_sheets_export_uses_same_retry_policy() -> None:
+    async def run() -> None:
         request = FakeRequest([ConnectionError("down"), b"xlsx"])
         client = sheets_client()
         client._values = FakeValues(FakeRequest([{"values": []}]))
@@ -76,8 +76,8 @@ def test_sheets_export_uses_same_retry_policy():
     asyncio.run(run())
 
 
-def test_sheets_does_not_retry_access_denied():
-    async def run():
+def test_sheets_does_not_retry_access_denied() -> None:
+    async def run() -> None:
         response = httplib2.Response({"status": "403", "reason": "Forbidden"})
         request = FakeRequest([HttpError(response, b"denied")])
         client = sheets_client()
@@ -89,12 +89,12 @@ def test_sheets_does_not_retry_access_denied():
     asyncio.run(run())
 
 
-def telegram_retry_error(seconds=0):
+def telegram_retry_error(seconds: int=0) -> TelegramRetryAfter:
     return TelegramRetryAfter(SendMessage(chat_id=1, text="x"), "flood", seconds)
 
 
-def test_telegram_sender_retries_flood_wait():
-    async def run():
+def test_telegram_sender_retries_flood_wait() -> None:
+    async def run() -> None:
         sender = TelegramScheduleSender(None, None)
         sender._max_retry_wait = 0
         calls = 0
@@ -112,8 +112,8 @@ def test_telegram_sender_retries_flood_wait():
     asyncio.run(run())
 
 
-def test_telegram_sender_stops_after_retry_budget():
-    async def run():
+def test_telegram_sender_stops_after_retry_budget() -> None:
+    async def run() -> None:
         sender = TelegramScheduleSender(None, None)
         sender._max_retry_wait = 0
         calls = 0
@@ -130,10 +130,10 @@ def test_telegram_sender_stops_after_retry_budget():
     asyncio.run(run())
 
 
-def test_telegram_send_text_normalizes_forbidden_to_false():
-    async def run():
+def test_telegram_send_text_normalizes_forbidden_to_false() -> None:
+    async def run() -> None:
         class Bot:
-            async def send_message(self, chat_id, text):
+            async def send_message(self, chat_id, text: str):
                 raise TelegramForbiddenError(
                     SendMessage(chat_id=chat_id, text=text), "blocked"
                 )
@@ -145,11 +145,11 @@ def test_telegram_send_text_normalizes_forbidden_to_false():
 
 
 
-def copy_method(chat_id=1):
+def copy_method(chat_id: int=1) -> CopyMessage:
     return CopyMessage(chat_id=chat_id, from_chat_id=99, message_id=7)
 
 
-def mass_sender(bot):
+def mass_sender(bot) -> TelegramMassSender:
     return TelegramMassSender(
         bot,
         MassBroadcastConfig(
@@ -160,10 +160,10 @@ def mass_sender(bot):
     )
 
 
-def test_mass_sender_retries_flood_wait():
-    async def run():
+def test_mass_sender_retries_flood_wait() -> None:
+    async def run() -> None:
         class Bot:
-            def __init__(self):
+            def __init__(self) -> None:
                 self.calls = 0
 
             async def copy_message(self, chat_id, from_chat_id, message_id):
@@ -179,10 +179,10 @@ def test_mass_sender_retries_flood_wait():
     asyncio.run(run())
 
 
-def test_mass_sender_follows_chat_migration():
-    async def run():
+def test_mass_sender_follows_chat_migration() -> None:
+    async def run() -> None:
         class Bot:
-            def __init__(self):
+            def __init__(self) -> None:
                 self.targets = []
 
             async def copy_message(self, chat_id, from_chat_id, message_id):
@@ -198,8 +198,8 @@ def test_mass_sender_follows_chat_migration():
     asyncio.run(run())
 
 
-def test_mass_sender_classifies_forbidden_as_blocked():
-    async def run():
+def test_mass_sender_classifies_forbidden_as_blocked() -> None:
+    async def run() -> None:
         class Bot:
             async def copy_message(self, chat_id, from_chat_id, message_id):
                 raise TelegramForbiddenError(copy_method(chat_id), "blocked")

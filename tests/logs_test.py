@@ -15,7 +15,7 @@ sqlalchemy.exc.InterfaceError: connection closed
 """
 
 
-def test_parse_multiline_traceback_joined():
+def test_parse_multiline_traceback_joined() -> None:
     entries = parse_entries(SAMPLE)
     assert len(entries) == 4
     error = entries[2]
@@ -25,7 +25,7 @@ def test_parse_multiline_traceback_joined():
     assert error.first_line == "write failed"
 
 
-def test_entries_newest_first_and_filter(tmp_path):
+def test_entries_newest_first_and_filter(tmp_path) -> None:
     log = tmp_path / "logs.log"
     log.write_text(SAMPLE, encoding="utf-8")
     service = LogsService(log)
@@ -44,12 +44,12 @@ def test_entries_newest_first_and_filter(tmp_path):
     assert {e.level for e in errors} == {"WARNING", "ERROR"}
 
 
-def test_missing_file_returns_empty(tmp_path):
+def test_missing_file_returns_empty(tmp_path) -> None:
     service = LogsService(tmp_path / "nope.log")
     assert service.entries(LogFilter.ALL) == []
 
 
-def test_garbage_lines_before_first_entry_ignored():
+def test_garbage_lines_before_first_entry_ignored() -> None:
     entries = parse_entries("random noise\n" + SAMPLE)
     assert len(entries) == 4
     assert entries[0].first_line.startswith("🚀")

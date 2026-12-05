@@ -25,7 +25,7 @@ def _stored(mid: int, day: int = 28, kind: str = "text", text: str | None = "hi"
 
 
 class _DAO:
-    def __init__(self, n: int):
+    def __init__(self, n: int) -> None:
         self.n = n
         self.last_offset: int | None = None
         self.last_limit: int | None = None
@@ -38,34 +38,34 @@ class _DAO:
         return [_stored(i) for i in range(offset, offset + limit)]
 
 
-def test_page_zero_returns_newest_chunk():
+def test_page_zero_returns_newest_chunk() -> None:
     dao = _DAO(450)
     messages, total = asyncio.run(ChatLogService(dao).page(-100, 0))
     assert total == 450 and len(messages) == 200
     assert dao.last_offset == 250 and dao.last_limit == 200
 
 
-def test_older_page_returns_previous_chunk():
+def test_older_page_returns_previous_chunk() -> None:
     dao = _DAO(450)
     messages, _ = asyncio.run(ChatLogService(dao).page(-100, 1))
     assert len(messages) == 200
     assert dao.last_offset == 50
 
 
-def test_oldest_page_is_partial():
+def test_oldest_page_is_partial() -> None:
     dao = _DAO(450)
     messages, _ = asyncio.run(ChatLogService(dao).page(-100, 2))
     assert len(messages) == 50
     assert dao.last_offset == 0
 
 
-def test_page_beyond_total_is_empty():
+def test_page_beyond_total_is_empty() -> None:
     dao = _DAO(50)
     messages, total = asyncio.run(ChatLogService(dao).page(-100, 1))
     assert total == 50 and messages == []
 
 
-def test_render_html_days_senders_and_media():
+def test_render_html_days_senders_and_media() -> None:
     messages = [
         _stored(1, text="<b>жирный</b>"),
         _stored(2, day=29, kind="photo", text=None, file_size=204800),
@@ -88,7 +88,7 @@ def test_render_html_days_senders_and_media():
     assert "страница 1" in doc and "всего 3" in doc
 
 
-def test_render_html_empty():
+def test_render_html_empty() -> None:
     doc = asyncio.run(
         render_chat_html(None, "Чат", [], 0, 200, 0, "Europe/Minsk")
     )
@@ -104,7 +104,7 @@ def _tg_msg(**kw) -> Message:
     )
 
 
-def test_fields_text_message():
+def test_fields_text_message() -> None:
     m = _tg_msg(
         text="привет",
         from_user=TgUser(id=5, is_bot=False, first_name="Иван"),
@@ -118,7 +118,7 @@ def test_fields_text_message():
     assert f["file_id"] is None
 
 
-def test_fields_photo_picks_second_largest_size():
+def test_fields_photo_picks_second_largest_size() -> None:
     sizes = [
         PhotoSize(
             file_id=f"p{i}", file_unique_id=f"u{i}",
@@ -134,7 +134,7 @@ def test_fields_photo_picks_second_largest_size():
     assert f["text"] == "смотри"
 
 
-def test_fields_sender_chat_fallback():
+def test_fields_sender_chat_fallback() -> None:
     m = _tg_msg(text="пост", sender_chat=Chat(id=-200, type=ChatType.CHANNEL, title="Канал"))
     f = message_fields(m)
     assert f["from_user_id"] is None

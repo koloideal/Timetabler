@@ -12,7 +12,7 @@ from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
 FOR_DATE = date(2025, 1, 15)
 
 
-def _revision(status=RevisionStatus.SETTLING) -> Revision:
+def _revision(status: RevisionStatus=RevisionStatus.SETTLING) -> Revision:
     return Revision(
         id=1,
         for_date=FOR_DATE,
@@ -34,7 +34,7 @@ def _revision(status=RevisionStatus.SETTLING) -> Revision:
 
 
 class FakeRevisionWrites:
-    def __init__(self, revision):
+    def __init__(self, revision: Revision) -> None:
         self.revision = revision
 
     async def mark_settled(self, revision_id, settled_at):
@@ -59,11 +59,11 @@ class FakeRevisionWrites:
         return self.revision
 
 
-def test_settle_then_pending_confirm_then_publish():
+def test_settle_then_pending_confirm_then_publish() -> None:
     asyncio.run(_test_settle_then_pending_confirm_then_publish())
 
 
-async def _test_settle_then_pending_confirm_then_publish():
+async def _test_settle_then_pending_confirm_then_publish() -> None:
     revision = _revision()
     transitions = RevisionTransitions(FakeRevisionWrites(revision))
 
@@ -77,7 +77,7 @@ async def _test_settle_then_pending_confirm_then_publish():
     assert published.published_at is not None
 
 
-def test_reject_requires_pending_approval():
+def test_reject_requires_pending_approval() -> None:
     revision = _revision()
     transitions = RevisionTransitions(FakeRevisionWrites(revision))
 
@@ -85,7 +85,7 @@ def test_reject_requires_pending_approval():
         asyncio.run(transitions.reject(revision))
 
 
-def test_publish_requires_approved_state():
+def test_publish_requires_approved_state() -> None:
     revision = _revision()
     transitions = RevisionTransitions(FakeRevisionWrites(revision))
 

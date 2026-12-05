@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 import asyncio
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -38,13 +39,13 @@ def _settling(for_date: date) -> Revision:
 
 
 class _Settings:
-    def __init__(self):
+    def __init__(self) -> None:
         self.values = {}
 
     async def get_sheets_settings(self):
         return SheetsSettings("A1:I200", "A1", 180, 3600, False)
 
-    async def set(self, key, value):
+    async def set(self, key, value) -> None:
         self.values[key] = value
 
     async def get(self, key):
@@ -52,7 +53,7 @@ class _Settings:
 
 
 class _Detection:
-    def __init__(self, error=None):
+    def __init__(self, error=None) -> None:
         self.polled: list[date] = []
         self.error = error
 
@@ -64,28 +65,28 @@ class _Detection:
 
 
 class _Notifier:
-    def __init__(self):
+    def __init__(self) -> None:
         self.errors = []
 
-    async def notify_error(self, title, details=""):
+    async def notify_error(self, title, details: str="") -> None:
         self.errors.append((title, details))
 
 
 class _Publish:
-    async def execute(self, revision):
+    async def execute(self, revision) -> None:
         pass
 
 
 class _Withdraw:
-    def __init__(self):
+    def __init__(self) -> None:
         self.withdrawn: list[date] = []
 
-    async def execute(self, for_date):
+    async def execute(self, for_date) -> None:
         self.withdrawn.append(for_date)
 
 
 class _Revisions:
-    def __init__(self, settling, session, hidden=()):
+    def __init__(self, settling, session: "_Session", hidden=()) -> None:
         self.settling = settling
         self.session = session
         self.hidden = list(hidden)
@@ -100,15 +101,15 @@ class _Revisions:
 
 
 class _Session:
-    def __init__(self):
+    def __init__(self) -> None:
         self.closed = False
 
-    async def commit(self):
+    async def commit(self) -> None:
         self.closed = True
 
 
 class _Scope:
-    def __init__(self, services):
+    def __init__(self, services: Mapping[type, object]) -> None:
         self.services = services
 
     async def __aenter__(self):
@@ -122,7 +123,7 @@ class _Scope:
 
 
 class _JanitorDao:
-    def __init__(self):
+    def __init__(self) -> None:
         self.deleted = 0
 
     async def delete_before(self, cutoff):
@@ -130,7 +131,7 @@ class _JanitorDao:
 
 
 class _Container:
-    def __init__(self, settling, error=None, hidden=()):
+    def __init__(self, settling, error=None, hidden=()) -> None:
         self.detection = _Detection(error)
         self.notifier = _Notifier()
         self.broadcast = _Withdraw()
@@ -154,12 +155,12 @@ class _Container:
     async def get(self, cls):
         return self.services[cls]
 
-    def __call__(self):
+    def __call__(self) -> _Scope:
         self.services[UnitOfWork].closed = False
         return _Scope(self.services)
 
 
-def _poller(container):
+def _poller(container: _Container) -> SheetsPoller:
     services = container.services
     services[UnitOfWork].closed = False
     return SheetsPoller(
@@ -183,28 +184,28 @@ class _NoonDatetime:
     """Полдень по бизнес-таймзоне — вне ночного режима, дата не важна."""
 
     @classmethod
-    def now(cls, tz=None):
+    def now(cls, tz=None) -> datetime:
         return datetime(2026, 11, 28, 12, 0, tzinfo=tz)
 
     @classmethod
-    def fromisoformat(cls, value):
+    def fromisoformat(cls, value) -> datetime:
         return datetime.fromisoformat(value)
 
 
-def test_poll_interval_is_normal_without_settling(monkeypatch):
+def test_poll_interval_is_normal_without_settling(monkeypatch) -> None:
     monkeypatch.setattr(poller_module, "datetime", _NoonDatetime)
     container = _Container([])
     delay = asyncio.run(_poller(container).poll_once())
     assert delay == 180
 
 
-def test_poll_speeds_up_while_revision_is_settling():
+def test_poll_speeds_up_while_revision_is_settling() -> None:
     container = _Container([_settling(_today())])
     delay = asyncio.run(_poller(container).poll_once())
     assert delay == AppConfig().revisions.settle_poll_seconds
 
 
-def test_settling_day_outside_window_is_still_polled():
+def test_settling_day_outside_window_is_still_polled() -> None:
     far = _today() + timedelta(days=5)
     container = _Container([_settling(far)])
     delay = asyncio.run(_poller(container).poll_once())
@@ -212,7 +213,7 @@ def test_settling_day_outside_window_is_still_polled():
     assert delay == AppConfig().revisions.settle_poll_seconds
 
 
-def test_parse_error_is_sent_to_creator_once_until_it_changes():
+def test_parse_error_is_sent_to_creator_once_until_it_changes() -> None:
     async def run():
         container = _Container([], error=TimetableParseError("Строка 5: непонятное время"))
         await _poller(container).poll_once()
@@ -226,14 +227,14 @@ def test_parse_error_is_sent_to_creator_once_until_it_changes():
     assert errors[0][1] == "Строка 5: непонятное время"
 
 
-def test_hidden_days_are_withdrawn_each_cycle():
+def test_hidden_days_are_withdrawn_each_cycle() -> None:
     today = _today()
     container = _Container([], hidden=[today - timedelta(days=1), today])
     asyncio.run(_poller(container).poll_once())
     assert container.broadcast.withdrawn == [today]
 
 
-def test_hidden_far_day_is_polled_every_cycle():
+def test_hidden_far_day_is_polled_every_cycle() -> None:
     far = _today() + timedelta(days=5)
     container = _Container([], hidden=[far])
     poller = _poller(container)
@@ -242,7 +243,7 @@ def test_hidden_far_day_is_polled_every_cycle():
     assert far in container.detection.polled
 
 
-def test_is_night_wraps_over_midnight():
+def test_is_night_wraps_over_midnight() -> None:
     from timetabler.application.scheduling.poller import is_night
     assert is_night(datetime(2026, 11, 27, 23, 0), 23, 6)
     assert is_night(datetime(2026, 11, 27, 3, 30), 23, 6)
@@ -252,14 +253,14 @@ def test_is_night_wraps_over_midnight():
     assert not is_night(datetime(2026, 11, 27, 6, 0), 23, 6)
 
 
-def test_heartbeat_written_on_successful_poll():
+def test_heartbeat_written_on_successful_poll() -> None:
     container = _Container([])
     asyncio.run(_poller(container).poll_once())
     settings = container.services[SettingsService]
     assert settings.values.get(AppConfig().poller.heartbeat_key)
 
 
-def test_janitor_runs_once_per_day():
+def test_janitor_runs_once_per_day() -> None:
     container = _Container([])
     sm_dao = container.services[SentMessageRepository]
     sm_dao.deleted = 5
@@ -270,7 +271,7 @@ def test_janitor_runs_once_per_day():
     assert container.state.last_janitor == first
 
 
-def test_alert_if_stale_notifies_after_threshold():
+def test_alert_if_stale_notifies_after_threshold() -> None:
     async def run():
         container = _Container([])
         poller = SheetsPollingRunner(container)
@@ -287,7 +288,7 @@ def test_alert_if_stale_notifies_after_threshold():
     assert "Поллер" in errors[0][0]
 
 
-def test_alert_if_stale_silent_when_fresh():
+def test_alert_if_stale_silent_when_fresh() -> None:
     async def run():
         container = _Container([])
         poller = SheetsPollingRunner(container)

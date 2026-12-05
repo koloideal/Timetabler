@@ -32,11 +32,11 @@ def _entry(teacher: str | None, position: int = 1) -> TimetableEntry:
         ("нет", "нет"),
     ],
 )
-def test_normalize_teacher_format(raw: str, expected: str):
+def test_normalize_teacher_format(raw: str, expected: str) -> None:
     assert normalize_teacher_format(raw) == expected
 
 
-def test_dedupe_prefers_directory_variant():
+def test_dedupe_prefers_directory_variant() -> None:
     entries = [
         _entry("Коваленко Н.М.", position=1),
         _entry("Коваленко Н.В.", position=2),
@@ -45,7 +45,7 @@ def test_dedupe_prefers_directory_variant():
     assert [e.teacher for e in result] == ["Коваленко Н.В.", "Коваленко Н.В."]
 
 
-def test_dedupe_without_directory_prefers_frequency():
+def test_dedupe_without_directory_prefers_frequency() -> None:
     entries = [
         _entry("Мостовская Т.Е.", position=1),
         _entry("Мостовская О.С.", position=2),
@@ -55,7 +55,7 @@ def test_dedupe_without_directory_prefers_frequency():
     assert [e.teacher for e in result] == ["Мостовская О.С."] * 3
 
 
-def test_dedupe_tiebreak_alphabetical():
+def test_dedupe_tiebreak_alphabetical() -> None:
     entries = [
         _entry("Коваленко Н.М.", position=1),
         _entry("Коваленко Н.В.", position=2),
@@ -65,7 +65,7 @@ def test_dedupe_tiebreak_alphabetical():
     assert result[0].teacher == result[1].teacher
 
 
-def test_trus_exception_both_kept():
+def test_trus_exception_both_kept() -> None:
     entries = [
         _entry("Трус Е.А.", position=1),
         _entry("Трус Н.Н.", position=2),
@@ -74,7 +74,7 @@ def test_trus_exception_both_kept():
     assert [e.teacher for e in result] == ["Трус Е.А.", "Трус Н.Н."]
 
 
-def test_dedupe_skips_absent_values_and_none():
+def test_dedupe_skips_absent_values_and_none() -> None:
     entries = [
         _entry("нет", position=1),
         _entry(None, position=2),
@@ -84,13 +84,13 @@ def test_dedupe_skips_absent_values_and_none():
     assert [e.teacher for e in result] == ["нет", None, "Бобрик А.Г."]
 
 
-def test_dedupe_no_conflict_returns_same_entries():
+def test_dedupe_no_conflict_returns_same_entries() -> None:
     entries = [_entry("Бобрик А.Г."), _entry("Винник Р.А.", position=2)]
     result = dedupe_teacher_names(entries, [])
     assert result == entries
 
 
-def test_dedupe_case_insensitive_surname():
+def test_dedupe_case_insensitive_surname() -> None:
     entries = [
         _entry("Коваленко Н.В.", position=1),
         _entry("коваленко Н.В.", position=2),

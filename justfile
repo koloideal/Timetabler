@@ -11,7 +11,7 @@ lint:
     .venv/bin/ruff check src --select F,E9,PLE
 
 typecheck:
-    .venv/bin/mypy src/timetabler --strict --ignore-missing-imports
+    .venv/bin/mypy
 
 verify: lint typecheck
 
@@ -23,3 +23,6 @@ migrate-diffs:
 
 migrate-diffs-dry-run:
     .venv/bin/python scripts/migrate_revision_diffs.py --dry-run
+
+pyrefly:
+    .venv/bin/pyrefly check src/ -p strict

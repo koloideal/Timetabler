@@ -5,7 +5,7 @@ from timetabler.domain.revisions import Revision
 from timetabler.presentation.messages.admin_stats import format_admin_stats
 
 
-def stats(**kw):
+def stats(**kw) -> DashboardStats:
     errors = kw.pop("errors", 3)
     latency = kw.pop("latency", 33.0)
     poller_age = kw.pop("poller_age", 120.0)
@@ -23,7 +23,7 @@ def stats(**kw):
     )
 
 
-def revision():
+def revision() -> Revision:
     return Revision(
         id=59, for_date=date(2026, 11, 28), weekday=5, header=None, content_hash=None,
         group_hashes={}, base_audiences={}, kind="new", changed_groups=[], diff={},
@@ -32,7 +32,7 @@ def revision():
     )
 
 
-def test_format_admin_stats_full():
+def test_format_admin_stats_full() -> None:
     text = format_admin_stats(stats(), 1, 2, 2, 3, revision(), "Europe/Minsk")
     # секции с заголовками и древовидными отступами, одна метрика на строку
     assert "<b>👥 Пользователи — 62</b>" in text
@@ -55,7 +55,7 @@ def test_format_admin_stats_full():
     assert any(l.startswith("├") for l in lines)
 
 
-def test_format_admin_stats_minimal():
+def test_format_admin_stats_minimal() -> None:
     text = format_admin_stats(
         stats(banned=0, notifications_off=0, top_groups=[], latency=None, poller_age=None),
         0, 0, 0, 0, None, "Europe/Minsk",
@@ -70,7 +70,7 @@ def test_format_admin_stats_minimal():
     assert "⚙️" not in text
 
 
-def test_format_admin_stats_stale_poller():
+def test_format_admin_stats_stale_poller() -> None:
     text = format_admin_stats(
         stats(poller_age=4000.0), 0, 0, 0, 0, None, "Europe/Minsk"
     )

@@ -5,7 +5,8 @@ Telegram-бот расписания НГАЭК: импортирует расп
 ## Команды
 
 ```bash
-just verify        # ruff (F,E9,PLE) + mypy --strict — обязательно перед коммитом
+just verify        # ruff (F,E9,PLE) + mypy --strict (src + tests) — обязательно перед коммитом
+just pyrefly       # pyrefly strict на src — пока информационно, есть library-friction ошибки
 .venv/bin/python -m pytest tests/ -q   # тесты (синхронные, asyncio.run внутри)
 just run           # локальный запуск
 just migrate       # alembic upgrade head

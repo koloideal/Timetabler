@@ -22,7 +22,7 @@ def _constraint_literals(sql_text: str) -> set[str]:
     return set(re.findall(r"'([^']+)'", sql_text))
 
 
-def test_check_constraints_cover_exactly_enum_values():
+def test_check_constraints_cover_exactly_enum_values() -> None:
     missing = []
     mismatched = []
     found = set()
@@ -47,7 +47,7 @@ def test_check_constraints_cover_exactly_enum_values():
 
 
 @pytest.mark.parametrize("name", sorted(ENUM_CONSTRAINTS))
-def test_every_enum_member_represented_in_constraint(name: str):
+def test_every_enum_member_represented_in_constraint(name: str) -> None:
     for table in Base.metadata.tables.values():
         for constraint in table.constraints:
             if getattr(constraint, "name", None) == name:

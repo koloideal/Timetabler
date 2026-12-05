@@ -1,6 +1,6 @@
 import asyncio
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Sequence, Any
 
 from timetabler.application.config import AppConfig, DetectionConfig
 from timetabler.application.models import SheetSource, SheetsSettings
@@ -15,7 +15,7 @@ from timetabler.infrastructure.hashing import OrjsonContentHasher
 HASHER = OrjsonContentHasher()
 
 
-def grid_hash(values):
+def grid_hash(values) -> str:
     return HASHER.digest(normalize_grid(values))
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.application.scheduling.transitions import RevisionTransitions
@@ -80,7 +80,7 @@ def _revision(rev_id: int, status: str, **kw) -> Revision:
 
 
 class FakeSheetsClient:
-    def __init__(self, values):
+    def __init__(self, values) -> None:
         self.values = values
 
     async def read_values(self, spreadsheet_id, a1_range):
@@ -88,7 +88,7 @@ class FakeSheetsClient:
 
 
 class FakeParser:
-    def __init__(self, parsed):
+    def __init__(self, parsed) -> None:
         self.parsed = parsed
 
     def parse(self, values, default_date):
@@ -120,7 +120,7 @@ class FakeTiming:
 
 
 class FakeSettingsService:
-    def __init__(self, require_confirmation=False):
+    def __init__(self, require_confirmation: bool=False) -> None:
         self.settings = SheetsSettings(
             schedule_range="A1:I200",
             date_cell="A1",
@@ -134,7 +134,7 @@ class FakeSettingsService:
 
 
 class FakeSheetsService:
-    def __init__(self, last_hash=None):
+    def __init__(self, last_hash=None) -> None:
         self.source = SheetSource(
             weekday=FOR_DATE.weekday(),
             spreadsheet_id="sid",
@@ -145,45 +145,45 @@ class FakeSheetsService:
     async def get_source(self, weekday):
         return self.source if weekday == self.source.weekday else None
 
-    async def set_last_hash(self, weekday, content_hash):
+    async def set_last_hash(self, weekday, content_hash) -> None:
         self.source.last_hash = content_hash
 
-    async def mark_header(self, weekday, marker):
+    async def mark_header(self, weekday, marker) -> None:
         self.source.last_header = marker
 
 
 class FakeNotifier:
-    def __init__(self):
+    def __init__(self) -> None:
         self.approvals = []
         self.errors = []
         self.messages = []
 
-    async def notify_creator(self, text):
+    async def notify_creator(self, text: str) -> None:
         self.messages.append(text)
 
-    async def ask_revision_approval(self, revision):
+    async def ask_revision_approval(self, revision) -> None:
         self.approvals.append(revision)
 
-    async def notify_error(self, title, details=""):
+    async def notify_error(self, title, details: str="") -> None:
         self.errors.append((title, details))
 
-    async def notify_hidden_revision(self, for_date, marker):
+    async def notify_hidden_revision(self, for_date, marker) -> None:
         self.messages.append(hidden_revision_text(for_date, marker))
 
 
 class FakeKnownTeachers:
-    def __init__(self):
+    def __init__(self) -> None:
         self.names = set()
 
     async def list_names(self):
         return sorted(self.names)
 
-    async def touch(self, names):
+    async def touch(self, names: Sequence[str]) -> None:
         self.names.update(names)
 
 
 class FakeRevisionService:
-    def __init__(self):
+    def __init__(self) -> None:
         self.revisions: dict[int, Revision] = {}
         self.entries: dict[int, list] = {}
         self._next_id = 1
@@ -250,7 +250,7 @@ class FakeRevisionService:
         old.published_at = published_at
         return old
 
-    async def _set_status(self, revision_id, status):
+    async def _set_status(self, revision_id, status: str):
         old = self.revisions[revision_id]
         old.status = status
         return old
@@ -272,7 +272,7 @@ class FakeRevisionService:
 
 
 def make_service(values, parsed, *, published=None, published_entries=None,
-                 last_hash=None, require_confirmation=False):
+                 last_hash=None, require_confirmation: bool=False) -> tuple[DetectRevision, FakeRevisionService, FakeNotifier]:
     client = FakeSheetsClient(values)
     rev_service = FakeRevisionService()
     if published is not None:
@@ -300,11 +300,11 @@ def grid(*data_rows):
     return [[MARKER], *data_rows]
 
 
-def test_new_revision_auto_approved():
+def test_new_revision_auto_approved() -> None:
     asyncio.run(_test_new_revision_auto_approved())
 
 
-async def _test_new_revision_auto_approved():
+async def _test_new_revision_auto_approved() -> None:
     values = grid(["row"])
     parsed = ParsedTimetable(entries=[_entry("Математика")])
     service, revs, notifier = make_service(values, parsed)
@@ -318,11 +318,11 @@ async def _test_new_revision_auto_approved():
     assert await service.execute(FOR_DATE) is None
 
 
-def test_edit_settles_after_stable_polls():
+def test_edit_settles_after_stable_polls() -> None:
     asyncio.run(_test_edit_settles_after_stable_polls())
 
 
-async def _test_edit_settles_after_stable_polls():
+async def _test_edit_settles_after_stable_polls() -> None:
     values = grid(["changed"])
     content_hash = grid_hash(values)
     published = _revision(
@@ -349,11 +349,11 @@ async def _test_edit_settles_after_stable_polls():
     assert approved.status == "approved"
 
 
-def test_refresh_resets_stable_polls():
+def test_refresh_resets_stable_polls() -> None:
     asyncio.run(_test_refresh_resets_stable_polls())
 
 
-async def _test_refresh_resets_stable_polls():
+async def _test_refresh_resets_stable_polls() -> None:
     first = grid(["v1"])
     second = grid(["v2"])
     published = _revision(
@@ -379,11 +379,11 @@ async def _test_refresh_resets_stable_polls():
     assert settling.content_hash == grid_hash(second)
 
 
-def test_revert_to_published_deletes_candidate():
+def test_revert_to_published_deletes_candidate() -> None:
     asyncio.run(_test_revert_to_published_deletes_candidate())
 
 
-async def _test_revert_to_published_deletes_candidate():
+async def _test_revert_to_published_deletes_candidate() -> None:
     values = grid(["v1"])
     published = _revision(
         1, "published", header=normalize_cell(MARKER),
@@ -400,11 +400,11 @@ async def _test_revert_to_published_deletes_candidate():
     assert all(r.status == "published" for r in revs.revisions.values())
 
 
-def test_insane_document_skipped():
+def test_insane_document_skipped() -> None:
     asyncio.run(_test_insane_document_skipped())
 
 
-async def _test_insane_document_skipped():
+async def _test_insane_document_skipped() -> None:
     service, revs, _ = make_service(
         grid(["x"]), ParsedTimetable(entries=[]),
     )
@@ -413,11 +413,11 @@ async def _test_insane_document_skipped():
     assert await service.execute(FOR_DATE) is None
 
 
-def test_require_confirmation_goes_to_pending():
+def test_require_confirmation_goes_to_pending() -> None:
     asyncio.run(_test_require_confirmation_goes_to_pending())
 
 
-async def _test_require_confirmation_goes_to_pending():
+async def _test_require_confirmation_goes_to_pending() -> None:
     parsed = ParsedTimetable(entries=[_entry("Математика")])
     service, revs, notifier = make_service(
         grid(["row"]), parsed, require_confirmation=True,
@@ -428,11 +428,11 @@ async def _test_require_confirmation_goes_to_pending():
     assert len(notifier.approvals) == 1
 
 
-def test_header_text_change_with_same_date_is_edit_not_new():
+def test_header_text_change_with_same_date_is_edit_not_new() -> None:
     asyncio.run(_test_header_text_change_with_same_date_is_edit_not_new())
 
 
-async def _test_header_text_change_with_same_date_is_edit_not_new():
+async def _test_header_text_change_with_same_date_is_edit_not_new() -> None:
     published = _revision(
         1, "published", header=f"{MARKER} (изм.)", content_hash="old"
     )
@@ -448,11 +448,11 @@ async def _test_header_text_change_with_same_date_is_edit_not_new():
     assert settling.changed_groups == [2124]
 
 
-def test_unparsable_header_is_reported_once():
+def test_unparsable_header_is_reported_once() -> None:
     asyncio.run(_test_unparsable_header_is_reported_once())
 
 
-async def _test_unparsable_header_is_reported_once():
+async def _test_unparsable_header_is_reported_once() -> None:
     values = [["РАСПИСАНИЕ БЕЗ ДАТЫ"], ["row"]]
     service, _, notifier = make_service(values, ParsedTimetable(entries=[_entry("x")]))
     assert await service.execute(FOR_DATE) is None
@@ -462,11 +462,11 @@ async def _test_unparsable_header_is_reported_once():
     assert "БЕЗ ДАТЫ" in notifier.errors[0][1]
 
 
-def test_insane_document_is_reported_once():
+def test_insane_document_is_reported_once() -> None:
     asyncio.run(_test_insane_document_is_reported_once())
 
 
-async def _test_insane_document_is_reported_once():
+async def _test_insane_document_is_reported_once() -> None:
     service, _, notifier = make_service(grid(["x"]), ParsedTimetable(entries=[]))
     await service.execute(FOR_DATE)
     await service.execute(FOR_DATE)
@@ -474,7 +474,7 @@ async def _test_insane_document_is_reported_once():
     assert "Подозрительный документ" in notifier.errors[0][0]
 
 
-def _published_with_settling():
+def _published_with_settling() -> tuple[DetectRevision, FakeRevisionService, FakeNotifier]:
     published = _revision(
         1, "published", header=normalize_cell(MARKER), content_hash=grid_hash(grid(["v1"])),
     )
@@ -487,11 +487,11 @@ def _published_with_settling():
     return service, revs, notifier
 
 
-def test_stale_date_hides_published_day():
+def test_stale_date_hides_published_day() -> None:
     asyncio.run(_test_stale_date_hides_published_day())
 
 
-async def _test_stale_date_hides_published_day():
+async def _test_stale_date_hides_published_day() -> None:
     service, revs, notifier = _published_with_settling()
     stale = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 29.10.2026"], ["v1"]]
     service.sheet_snapshots.sheets_client.values = stale
@@ -506,22 +506,22 @@ async def _test_stale_date_hides_published_day():
     assert len(notifier.messages) == 1
 
 
-def test_unparsable_date_hides_published_day():
+def test_unparsable_date_hides_published_day() -> None:
     asyncio.run(_test_unparsable_date_hides_published_day())
 
 
-async def _test_unparsable_date_hides_published_day():
+async def _test_unparsable_date_hides_published_day() -> None:
     service, revs, _ = _published_with_settling()
     service.sheet_snapshots.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА ..."], ["v1"]]
     assert await service.execute(FOR_DATE) is None
     assert revs.revisions[1].status == "hidden"
 
 
-def test_next_week_date_does_not_hide():
+def test_next_week_date_does_not_hide() -> None:
     asyncio.run(_test_next_week_date_does_not_hide())
 
 
-async def _test_next_week_date_does_not_hide():
+async def _test_next_week_date_does_not_hide() -> None:
     service, revs, notifier = _published_with_settling()
     service.sheet_snapshots.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 12.11.2026"], ["v1"]]
     assert await service.execute(FOR_DATE) is None
@@ -530,11 +530,11 @@ async def _test_next_week_date_does_not_hide():
     assert notifier.messages == []
 
 
-def test_restored_date_republishes_as_new():
+def test_restored_date_republishes_as_new() -> None:
     asyncio.run(_test_restored_date_republishes_as_new())
 
 
-async def _test_restored_date_republishes_as_new():
+async def _test_restored_date_republishes_as_new() -> None:
     service, revs, _ = _published_with_settling()
     service.sheet_snapshots.sheets_client.values = [["РАСПИСАНИЕ ЗАНЯТИЙ НА 29.10.2026"], ["v1"]]
     await service.execute(FOR_DATE)
@@ -546,14 +546,14 @@ async def _test_restored_date_republishes_as_new():
     assert revs.revisions[1].status == "hidden"
 
 
-def _entries_multi(groups, subject="Математика"):
+def _entries_multi(groups: list[int], subject: str="Математика"):
     return [
         TimetableEntry(group_id=g, date=FOR_DATE, position=1, subject=subject)
         for g in groups
     ]
 
 
-def _lessons_multi(groups, subject="Математика"):
+def _lessons_multi(groups: list[int], subject: str="Математика"):
     return [
         ResolvedLesson(
             group_id=g, date=FOR_DATE, position=1, subgroup=None, ordinal=1,
@@ -568,11 +568,11 @@ def _lessons_multi(groups, subject="Математика"):
 GROUPS10 = list(range(2000, 2010))
 
 
-def test_mass_edit_requires_approval_even_without_confirmation():
+def test_mass_edit_requires_approval_even_without_confirmation() -> None:
     asyncio.run(_test_mass_edit_requires_approval_even_without_confirmation())
 
 
-async def _test_mass_edit_requires_approval_even_without_confirmation():
+async def _test_mass_edit_requires_approval_even_without_confirmation() -> None:
     values = grid(["mass"])
     published = _revision(
         1, "published", header=normalize_cell(MARKER), content_hash="old"
@@ -593,11 +593,11 @@ async def _test_mass_edit_requires_approval_even_without_confirmation():
     assert len(notifier.approvals) == 1
 
 
-def test_small_edit_auto_approved_despite_ratio():
+def test_small_edit_auto_approved_despite_ratio() -> None:
     asyncio.run(_test_small_edit_auto_approved_despite_ratio())
 
 
-async def _test_small_edit_auto_approved_despite_ratio():
+async def _test_small_edit_auto_approved_despite_ratio() -> None:
     values = grid(["small"])
     published = _revision(
         1, "published", header=normalize_cell(MARKER), content_hash="old"
@@ -621,11 +621,11 @@ async def _test_small_edit_auto_approved_despite_ratio():
     assert notifier.approvals == []
 
 
-def test_kur_only_document_is_reported():
+def test_kur_only_document_is_reported() -> None:
     asyncio.run(_test_kur_only_document_is_reported())
 
 
-async def _test_kur_only_document_is_reported():
+async def _test_kur_only_document_is_reported() -> None:
     values = grid(["kur"])
     published = _revision(
         1, "published", header=normalize_cell(MARKER), content_hash="old"
@@ -643,11 +643,11 @@ async def _test_kur_only_document_is_reported():
     assert any("ураторск" in t for t in titles)
 
 
-def test_mixed_document_no_kur_alert():
+def test_mixed_document_no_kur_alert() -> None:
     asyncio.run(_test_mixed_document_no_kur_alert())
 
 
-async def _test_mixed_document_no_kur_alert():
+async def _test_mixed_document_no_kur_alert() -> None:
     values = grid(["mix"])
     published = _revision(
         1, "published", header=normalize_cell(MARKER), content_hash="old"

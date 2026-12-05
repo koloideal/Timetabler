@@ -4,6 +4,7 @@
 При правках парсера/резолвера прогонять обязательно — листы уже ушли вперёд,
 и воспроизвести регрессию на живых данных будет нельзя.
 """
+from timetabler.domain.schedule import ParsedTimetable
 import json
 from datetime import date
 from pathlib import Path
@@ -37,20 +38,20 @@ def load(wd: int):
     return json.loads((FIXTURES / f"sheet_wd{wd}.json").read_text())
 
 
-def parse(wd: int):
+def parse(wd: int) -> ParsedTimetable:
     parser = GridScheduleParser(CFG.grid)
     return parser.parse(load(wd), default_date=FIXTURE_DATES[wd])
 
 
 @pytest.mark.parametrize("wd", range(6))
-def test_real_sheet_parses_full_group_set(wd):
+def test_real_sheet_parses_full_group_set(wd) -> None:
     parsed = parse(wd)
     groups = {e.group_id for e in parsed.entries}
     assert groups == EXPECTED_GROUPS
     assert len(parsed.entries) >= 40
 
 
-def test_wd3_2123_practice_block_chains_forward():
+def test_wd3_2123_practice_block_chains_forward() -> None:
     """Кейс 26.11: пара 1 «с 13:20», пары 2–3 того же предмета без времени —
     должны идти цепочкой в слоты 3, 4, 5, а не вставать на номинальные."""
     parsed = parse(3)
@@ -64,7 +65,7 @@ def test_wd3_2123_practice_block_chains_forward():
     assert lessons[0].start == 13 * 3600 + 20 * 60
 
 
-def test_wd3_2123_kur_hour_present():
+def test_wd3_2123_kur_hour_present() -> None:
     parsed = parse(3)
     kur = [
         e for e in parsed.entries

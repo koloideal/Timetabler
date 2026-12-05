@@ -34,6 +34,23 @@ line-length = 110
 [tool.isort]
 line_length = 110
 
+[tool.pyrefly]
+project-includes = [
+    "**/*.py*",
+    "**/*.ipynb",
+]
+
 [build-system]
 requires = ["uv_build"]
 build-backend = "uv_build"
+
+[tool.mypy]
+strict = true
+ignore_missing_imports = true
+files = ["src/timetabler", "tests"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false

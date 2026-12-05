@@ -137,7 +137,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
             call: CallbackQuery, button: Button, manager: DialogManager
         ) -> None:
             manager.dialog_data["bc_mode"] = mode
-            manager.dialog_data["bc_values"] = []
+            manager.dialog_data["bc_values"] = list[int]()
             if mode == AudienceMode.ALL:
                 await manager.switch_to(sg.bc_compose)
                 return
@@ -245,7 +245,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         if message.media_group_id:
             if manager.dialog_data.get("bc_album") != message.media_group_id:
                 manager.dialog_data["bc_album"] = message.media_group_id
-                manager.dialog_data["bc_src_msgs"] = []
+                manager.dialog_data["bc_src_msgs"] = list[int]()
             cast(list[int], manager.dialog_data["bc_src_msgs"]).append(
                 message.message_id
             )

@@ -1,3 +1,4 @@
+from timetabler.application.models.recipients import ChatInspection
 import asyncio
 from datetime import UTC, datetime
 
@@ -15,7 +16,7 @@ class _Usage:
 
 
 class _StudyGroupsDAO:
-    def __init__(self):
+    def __init__(self) -> None:
         self.alias = None
         self.calls = []
 
@@ -25,7 +26,7 @@ class _StudyGroupsDAO:
         return alias
 
 
-def test_study_group_alias_is_normalized_before_persistence():
+def test_study_group_alias_is_normalized_before_persistence() -> None:
     async def run():
         dao = _StudyGroupsDAO()
         service = StudyGroupService(dao, _Usage(), 5)
@@ -36,7 +37,7 @@ def test_study_group_alias_is_normalized_before_persistence():
     assert asyncio.run(run()) == [(2124, "abc"), (2124, None)]
 
 
-def test_study_group_alias_length_is_application_invariant():
+def test_study_group_alias_length_is_application_invariant() -> None:
     async def run():
         dao = _StudyGroupsDAO()
         service = StudyGroupService(dao, _Usage(), 3)
@@ -48,7 +49,7 @@ def test_study_group_alias_length_is_application_invariant():
 
 
 class _Membership:
-    def __init__(self):
+    def __init__(self) -> None:
         self.admins = set()
         self.members = set()
 
@@ -60,14 +61,14 @@ class _Membership:
 
 
 class _GroupChats:
-    def __init__(self, chats):
+    def __init__(self, chats) -> None:
         self.chats = chats
 
     async def list_chats(self):
         return self.chats
 
 
-def _chat(chat_id):
+def _chat(chat_id: int) -> GroupChat:
     return GroupChat(
         chat_id=chat_id,
         title=str(chat_id),
@@ -81,7 +82,7 @@ def _chat(chat_id):
     )
 
 
-def test_manageable_chats_filters_through_membership_port_and_caches():
+def test_manageable_chats_filters_through_membership_port_and_caches() -> None:
     async def run():
         membership = _Membership()
         membership.members.update({1, 2, 3})
@@ -96,7 +97,7 @@ def test_manageable_chats_filters_through_membership_port_and_caches():
 
 
 class _ConfigurableGroupChatsDAO:
-    def __init__(self, chat):
+    def __init__(self, chat: GroupChat) -> None:
         self.chat = chat
         self.status = None
 
@@ -108,8 +109,8 @@ class _ConfigurableGroupChatsDAO:
         return self.chat
 
 
-def test_group_chat_cannot_be_enabled_without_study_groups():
-    async def run():
+def test_group_chat_cannot_be_enabled_without_study_groups() -> None:
+    async def run() -> None:
         from timetabler.application.recipients.group_chat import (
             GroupChatNotConfigurableError,
             GroupChatService,
@@ -129,7 +130,7 @@ def test_group_chat_cannot_be_enabled_without_study_groups():
 
 
 class _Inspector:
-    def __init__(self, inspections):
+    def __init__(self, inspections: dict[int, ChatInspection]) -> None:
         self.inspections = inspections
 
     async def inspect(self, chat_id):
@@ -137,7 +138,7 @@ class _Inspector:
 
 
 class _PruneGroupChats:
-    def __init__(self, chats):
+    def __init__(self, chats: list[GroupChat]) -> None:
         self.chats = chats
         self.removed = []
 
@@ -149,7 +150,7 @@ class _PruneGroupChats:
         return True
 
 
-def test_prune_dead_chats_removes_unreachable_and_linked_discussions():
+def test_prune_dead_chats_removes_unreachable_and_linked_discussions() -> None:
     async def run():
         from timetabler.application.models import ChatInspection
 
@@ -162,7 +163,7 @@ def test_prune_dead_chats_removes_unreachable_and_linked_discussions():
     assert asyncio.run(run()) == (2, [1, 3])
 
 
-def test_study_group_delete_is_rejected_when_group_is_used():
+def test_study_group_delete_is_rejected_when_group_is_used() -> None:
     from timetabler.application.models import StudyGroupUsage
     from timetabler.application.recipients.study_group import StudyGroupInUseError
 
@@ -179,7 +180,7 @@ def test_study_group_delete_is_rejected_when_group_is_used():
         async def remove(self, group_id):
             raise AssertionError("must not remove a used group")
 
-    async def run():
+    async def run() -> None:
         service = StudyGroupService(Groups(), Usage(), 5)
         with pytest.raises(StudyGroupInUseError):
             await service.delete_group(2124)

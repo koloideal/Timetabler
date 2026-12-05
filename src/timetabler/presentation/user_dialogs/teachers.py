@@ -132,7 +132,7 @@ async def get_teacher_add_data(
     if query:
         candidates = fuzzy_match(query, candidates)
     elif len(candidates) > 30:
-        candidates = []
+        candidates = list[str]()
     return {
         "candidates": [(t, t) for t in candidates],
         "has_candidates": bool(candidates),

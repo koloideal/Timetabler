@@ -25,7 +25,7 @@ from timetabler.presentation.telegram.mass_sender import TelegramMassSender
 NOW = datetime.now(UTC)
 
 
-def _sg(gid, alias=None) -> StudyGroup:
+def _sg(gid: int, alias: str | None=None) -> StudyGroup:
     return StudyGroup(group_id=gid, alias=alias, created_at=NOW)
 
 
@@ -38,14 +38,14 @@ GROUPS = [
 ]
 
 
-def _user(uid, groups, banned=False, main=None) -> User:
+def _user(uid: int, groups, banned: bool=False, main=None) -> User:
     return User(
         user_id=uid, username=None, is_banned=banned, notifications_enabled=True,
         groups=list(groups), created_at=NOW, main_group=main,
     )
 
 
-def _chat(cid, groups) -> GroupChat:
+def _chat(cid: int, groups) -> GroupChat:
     return GroupChat(
         chat_id=cid, title="t", status=GroupChatStatus.ACTIVE, study_groups=list(groups),
         pin_enabled=False, pinned_message_ids=[], added_by_user_id=None,
@@ -83,39 +83,39 @@ def _resolve(**kw) -> Audience:
     return asyncio.run(_audience().resolve(AudienceSpec(**kw)))
 
 
-def test_course_and_specialty_helpers():
+def test_course_and_specialty_helpers() -> None:
     assert [course_of(g) for g in GROUPS] == [3, 1, 3, 1, 2]
 
 
-def test_all_skips_banned_but_keeps_groupless_users_and_all_chats():
+def test_all_skips_banned_but_keeps_groupless_users_and_all_chats() -> None:
     a = _resolve(mode=AudienceMode.ALL)
     assert a.user_ids == [1, 2, 3, 5]
     assert a.chat_ids == [-1, -2, -3]
 
 
-def test_without_chats_never_includes_chats():
+def test_without_chats_never_includes_chats() -> None:
     assert _resolve(mode=AudienceMode.ALL, include_chats=False).chat_ids == []
 
 
-def test_courses_filter_users_and_chats():
+def test_courses_filter_users_and_chats() -> None:
     a = _resolve(mode=AudienceMode.COURSES, values=["1"])
     assert a.user_ids == [2, 5]
     assert a.chat_ids == [-2]
 
 
-def test_specialties_filter():
+def test_specialties_filter() -> None:
     a = _resolve(mode=AudienceMode.SPECIALTIES, values=["1"])
     assert a.user_ids == [1, 5]
     assert a.chat_ids == [-1]
 
 
-def test_groups_filter():
+def test_groups_filter() -> None:
     a = _resolve(mode=AudienceMode.GROUPS, values=["2124"])
     assert a.user_ids == [5]
     assert a.chat_ids == []
 
 
-def test_options_per_mode():
+def test_options_per_mode() -> None:
     svc = _audience()
     assert asyncio.run(svc.options(AudienceMode.COURSES)) == [
         ("1 курс", "1"), ("2 курс", "2"), ("3 курс", "3"),
@@ -123,7 +123,7 @@ def test_options_per_mode():
     assert asyncio.run(svc.options(AudienceMode.SPECIALTIES))[0] == ("БУАиК", "1")
 
 
-def test_min_groups_counts_watched_plus_main():
+def test_min_groups_counts_watched_plus_main() -> None:
     a = _resolve(mode=AudienceMode.MIN_GROUPS, values=["1"])
     # u5: 2 группы > 1; остальные: 0-1
     assert a.user_ids == [5]
@@ -135,7 +135,7 @@ def test_min_groups_counts_watched_plus_main():
     assert a.chat_ids == [-1, -2]
 
 
-def test_min_groups_main_group_counts_as_subscription():
+def test_min_groups_main_group_counts_as_subscription() -> None:
     class UsersDAO(_UsersDAO):
         async def get_all(self):
             return [_user(1, [], main=2124), _user(2, ["1124"], main=2126)]
@@ -147,7 +147,7 @@ def test_min_groups_main_group_counts_as_subscription():
 
 
 class _Sender:
-    def __init__(self, results=None, delay=0.0):
+    def __init__(self, results=None, delay: float=0.0) -> None:
         self.calls = []
         self.results = results or {}
         self.delay = delay
@@ -159,13 +159,13 @@ class _Sender:
 
 
 class _Notifier:
-    def __init__(self):
+    def __init__(self) -> None:
         self.texts = []
 
-    async def notify_creator(self, text):
+    async def notify_creator(self, text: str) -> None:
         self.texts.append(text)
 
-    async def notify_broadcast_report(self, report):
+    async def notify_broadcast_report(self, report) -> None:
         self.texts.append(broadcast_report_text(report))
 
 
@@ -173,20 +173,20 @@ class _Store:
     async def create(self, **kwargs):
         return 1
 
-    async def delete(self, row_id):
+    async def delete(self, row_id) -> None:
         pass
 
     async def list_all(self):
         return []
 
 
-def _service(sender, notifier=None):
+def _service(sender: _Sender, notifier: _Notifier | None=None) -> MassBroadcastService:
     return MassBroadcastService(
         sender, notifier or _Notifier(), MassBroadcastConfig(send_interval_seconds=0), _Store()
     )
 
 
-def test_job_runs_in_background_and_reports():
+def test_job_runs_in_background_and_reports() -> None:
     async def run():
         notifier = _Notifier()
         sender = _Sender({2: CopyResult.BLOCKED, -1: CopyResult.FAILED})
@@ -203,7 +203,7 @@ def test_job_runs_in_background_and_reports():
     assert len(notifier.texts) == 1 and "Доставлено: 1 из 3" in notifier.texts[0]
 
 
-def test_second_job_is_rejected_while_running():
+def test_second_job_is_rejected_while_running() -> None:
     async def run():
         svc = _service(_Sender(delay=0.01))
         job = svc.start(Audience([1, 2, 3], []), 1, [1], "x")
@@ -219,7 +219,7 @@ def test_second_job_is_rejected_while_running():
     assert asyncio.run(run()) is True
 
 
-def test_cancel_stops_remaining_recipients():
+def test_cancel_stops_remaining_recipients() -> None:
     async def run():
         sender = _Sender(delay=0.02)
         svc = _service(sender)
@@ -234,7 +234,7 @@ def test_cancel_stops_remaining_recipients():
 
 
 class _FakeBot:
-    def __init__(self, *errors):
+    def __init__(self, *errors) -> None:
         self.errors = list(errors)
         self.calls = 0
         self.album_calls = 0
@@ -251,17 +251,17 @@ class _FakeBot:
             raise self.errors.pop(0)
 
 
-def _method():
+def _method() -> CopyMessage:
     return CopyMessage(chat_id=1, from_chat_id=2, message_id=3)
 
 
-def _sender(*errors):
+def _sender(*errors) -> tuple[TelegramMassSender, _FakeBot]:
     bot = _FakeBot(*errors)
     cfg = MassBroadcastConfig(max_retry_wait_seconds=0)
     return TelegramMassSender(bot, cfg), bot
 
 
-def test_flood_wait_is_retried_not_failed():
+def test_flood_wait_is_retried_not_failed() -> None:
     sender, bot = _sender(
         TelegramRetryAfter(_method(), "flood", 0),
         TelegramRetryAfter(_method(), "flood", 0),
@@ -270,31 +270,31 @@ def test_flood_wait_is_retried_not_failed():
     assert bot.calls == 3
 
 
-def test_forbidden_is_blocked_and_bad_request_failed():
+def test_forbidden_is_blocked_and_bad_request_failed() -> None:
     s1, _ = _sender(TelegramForbiddenError(_method(), "blocked"))
     assert asyncio.run(s1.copy_to(1, 2, [3])) == CopyResult.BLOCKED
     s2, _ = _sender(TelegramBadRequest(_method(), "chat not found"))
     assert asyncio.run(s2.copy_to(1, 2, [3])) == CopyResult.FAILED
 
 
-def test_album_uses_copy_messages():
+def test_album_uses_copy_messages() -> None:
     sender, bot = _sender()
     assert asyncio.run(sender.copy_to(1, 2, [3, 4, 5])) == CopyResult.OK
     assert bot.album_calls == 1
 
 
-def test_admin_dialog_with_broadcast_windows_builds():
+def test_admin_dialog_with_broadcast_windows_builds() -> None:
     build_admin_panel_dialog()
 
 
-def test_user_in_several_selected_groups_is_counted_once():
+def test_user_in_several_selected_groups_is_counted_once() -> None:
     a = _resolve(mode=AudienceMode.GROUPS, values=["1126", "2124"])
     assert a.user_ids == [5]
     a = _resolve(mode=AudienceMode.COURSES, values=["1", "3"])
     assert a.user_ids.count(5) == 1 and len(a.user_ids) == len(set(a.user_ids))
 
 
-def test_job_dedups_repeated_recipients():
+def test_job_dedups_repeated_recipients() -> None:
     async def run():
         sender = _Sender()
         svc = _service(sender)
@@ -307,7 +307,7 @@ def test_job_dedups_repeated_recipients():
     assert job.total == 3
 
 
-def test_scheduled_job_fires_and_sends():
+def test_scheduled_job_fires_and_sends() -> None:
     async def run():
         svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0), _Store())
         run_at = datetime.now(UTC)
@@ -322,7 +322,7 @@ def test_scheduled_job_fires_and_sends():
     assert job.finished_at is not None
 
 
-def test_scheduled_job_cancelled_before_fire():
+def test_scheduled_job_cancelled_before_fire() -> None:
     async def run():
         from datetime import timedelta
         svc = MassBroadcastService(_Sender(), _Notifier(), MassBroadcastConfig(send_interval_seconds=0), _Store())
@@ -339,7 +339,7 @@ def test_scheduled_job_cancelled_before_fire():
     assert job.sent == 0
 
 
-def test_task_cancellation_keeps_job_alive_for_restore():
+def test_task_cancellation_keeps_job_alive_for_restore() -> None:
     async def run():
         from datetime import timedelta
         svc = _service(_Sender())

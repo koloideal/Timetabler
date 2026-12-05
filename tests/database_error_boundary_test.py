@@ -8,7 +8,7 @@ from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 
 
 class _FailingSession:
-    def __init__(self, error):
+    def __init__(self, error: DBAPIError | InvalidRequestError) -> None:
         self.error = error
 
     async def execute(self, statement):
@@ -21,8 +21,8 @@ class _FailingSession:
         raise self.error
 
 
-def test_dbapi_errors_are_normalized_to_storage_error():
-    async def run():
+def test_dbapi_errors_are_normalized_to_storage_error() -> None:
+    async def run() -> None:
         dao = SqlAlchemyDAO(_FailingSession(DBAPIError("SELECT 1", {}, Exception("boom"))))
         with pytest.raises(StorageError):
             await dao.flush()
@@ -30,8 +30,8 @@ def test_dbapi_errors_are_normalized_to_storage_error():
     asyncio.run(run())
 
 
-def test_sqlalchemy_programming_errors_are_not_masked():
-    async def run():
+def test_sqlalchemy_programming_errors_are_not_masked() -> None:
+    async def run() -> None:
         dao = SqlAlchemyDAO(_FailingSession(InvalidRequestError("wrong usage")))
         with pytest.raises(InvalidRequestError):
             await dao.flush()

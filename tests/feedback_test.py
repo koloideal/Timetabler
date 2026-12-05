@@ -9,10 +9,10 @@ from timetabler.domain.users import UserRole
 
 
 class FakeLinks:
-    def __init__(self):
+    def __init__(self) -> None:
         self.rows = []
 
-    async def add(self, copy_message_id, user_id, original_message_id):
+    async def add(self, copy_message_id, user_id, original_message_id) -> None:
         self.rows.append((copy_message_id, user_id, original_message_id))
 
     async def get(self, copy_message_id):
@@ -23,7 +23,7 @@ class FakeLinks:
 
 
 class FakeUsers:
-    def __init__(self, user=None):
+    def __init__(self, user=None) -> None:
         self.user = user
 
     async def get_by_id(self, user_id):
@@ -31,7 +31,7 @@ class FakeUsers:
 
 
 class FakeCopier:
-    def __init__(self, copy_id=777, error=None):
+    def __init__(self, copy_id: int=777, error=None) -> None:
         self.copy_id = copy_id
         self.error = error
         self.calls = []
@@ -42,7 +42,7 @@ class FakeCopier:
 
 
 class FakeNotifier:
-    def __init__(self, fail=False):
+    def __init__(self, fail: bool=False) -> None:
         self.notices = []
         self.fail = fail
 
@@ -52,7 +52,7 @@ class FakeNotifier:
         self.notices.append((notice, reply_to_message_id))
 
 
-def _service(copier, notifier, user=None):
+def _service(copier: FakeCopier, notifier: FakeNotifier, user=None) -> FeedbackService:
     return FeedbackService(
         FakeLinks(), FakeUsers(user), copier, notifier, CreatorConfig(creator_id=999)
     )
@@ -64,7 +64,7 @@ class _User:
     teachers = ["Иванов"]
 
 
-def test_submit_copies_records_and_notifies():
+def test_submit_copies_records_and_notifies() -> None:
     copier = FakeCopier(copy_id=777)
     notifier = FakeNotifier()
     service = _service(copier, notifier, user=_User())
@@ -84,7 +84,7 @@ def test_submit_copies_records_and_notifies():
     assert notice.teachers == ("Иванов",)
 
 
-def test_submit_fails_when_copy_fails():
+def test_submit_fails_when_copy_fails() -> None:
     copier = FakeCopier(copy_id=None)
     notifier = FakeNotifier()
     service = _service(copier, notifier)
@@ -96,7 +96,7 @@ def test_submit_fails_when_copy_fails():
     assert notifier.notices == []
 
 
-def test_submit_fails_when_notify_fails():
+def test_submit_fails_when_notify_fails() -> None:
     copier = FakeCopier(copy_id=777)
     notifier = FakeNotifier(fail=True)
     service = _service(copier, notifier)
@@ -106,7 +106,7 @@ def test_submit_fails_when_notify_fails():
     assert ok is False
 
 
-def test_submit_handles_unknown_user():
+def test_submit_handles_unknown_user() -> None:
     copier = FakeCopier(copy_id=777)
     notifier = FakeNotifier()
     service = _service(copier, notifier, user=None)
@@ -119,7 +119,7 @@ def test_submit_handles_unknown_user():
     assert notice.groups == ()
 
 
-def test_reply_uses_link_target_with_original():
+def test_reply_uses_link_target_with_original() -> None:
     copier = FakeCopier(copy_id=888)
     notifier = FakeNotifier()
     service = _service(copier, notifier)
@@ -131,7 +131,7 @@ def test_reply_uses_link_target_with_original():
     assert copier.calls == [(999, 60, 42, 55)]
 
 
-def test_reply_falls_back_to_legacy_user_id():
+def test_reply_falls_back_to_legacy_user_id() -> None:
     copier = FakeCopier(copy_id=888)
     notifier = FakeNotifier()
     service = _service(copier, notifier)
@@ -142,7 +142,7 @@ def test_reply_falls_back_to_legacy_user_id():
     assert copier.calls == [(999, 60, 42, None)]
 
 
-def test_reply_no_target_when_nothing_resolves():
+def test_reply_no_target_when_nothing_resolves() -> None:
     copier = FakeCopier(copy_id=888)
     notifier = FakeNotifier()
     service = _service(copier, notifier)
@@ -153,7 +153,7 @@ def test_reply_no_target_when_nothing_resolves():
     assert copier.calls == []
 
 
-def test_reply_failed_with_error_detail():
+def test_reply_failed_with_error_detail() -> None:
     copier = FakeCopier(copy_id=None, error="bot was blocked")
     notifier = FakeNotifier()
     service = _service(copier, notifier)

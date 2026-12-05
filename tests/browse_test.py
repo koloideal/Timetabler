@@ -23,7 +23,7 @@ def _lesson(**kw) -> ResolvedLesson:
     return ResolvedLesson(**base)
 
 
-def _day(lessons, audiences=None) -> DaySchedule:
+def _day(lessons: list[ResolvedLesson], audiences=None) -> DaySchedule:
     by_group: dict[int, list[ResolvedLesson]] = {}
     for l in lessons:
         by_group.setdefault(l.group_id, []).append(l)
@@ -32,7 +32,7 @@ def _day(lessons, audiences=None) -> DaySchedule:
     )
 
 
-def test_day_teachers_sorted_and_unique():
+def test_day_teachers_sorted_and_unique() -> None:
     day = _day([
         _lesson(teacher="Яшин А.А."),
         _lesson(teacher="Бобрик А.Г.", position=2),
@@ -42,7 +42,7 @@ def test_day_teachers_sorted_and_unique():
     assert day_teachers(day) == ["Бобрик А.Г.", "Яшин А.А."]
 
 
-def test_day_audiences_effective_numeric_sort():
+def test_day_audiences_effective_numeric_sort() -> None:
     day = _day(
         [
             _lesson(audience="33"),
@@ -55,7 +55,7 @@ def test_day_audiences_effective_numeric_sort():
     assert day_audiences(day) == ["33", "37", "спортзал"]
 
 
-def test_lessons_for_teacher_dedupes_subgroups():
+def test_lessons_for_teacher_dedupes_subgroups() -> None:
     day = _day([
         _lesson(teacher="Винник Р.А.", subgroup=1),
         _lesson(teacher="Винник Р.А.", subgroup=2),
@@ -66,7 +66,7 @@ def test_lessons_for_teacher_dedupes_subgroups():
     assert [(l.position, l.subject) for l in lessons] == [(1, "ОС"), (3, "СУБД")]
 
 
-def test_lessons_for_audience_uses_base_audience_and_skips_pe():
+def test_lessons_for_audience_uses_base_audience_and_skips_pe() -> None:
     day = _day(
         [
             _lesson(group_id=2125, audience=None),                    # → базовая 37
@@ -79,7 +79,7 @@ def test_lessons_for_audience_uses_base_audience_and_skips_pe():
     assert [(l.group_id, l.position) for l in lessons] == [(2125, 1), (2124, 3)]
 
 
-def test_browse_render_smoke():
+def test_browse_render_smoke() -> None:
     from timetabler.application.config import AppConfig
     from timetabler.presentation.messages import format_browse_schedule
 
@@ -95,7 +95,7 @@ def test_browse_render_smoke():
     assert "Ауд. 33" in str(aud_blocks[0].text)
 
 
-def test_pe_pseudo_teacher_covers_all_pe_lessons():
+def test_pe_pseudo_teacher_covers_all_pe_lessons() -> None:
     from timetabler.application.scheduling.browse import lesson_teacher, pe_teacher_name
 
     day = _day([
@@ -111,7 +111,7 @@ def test_pe_pseudo_teacher_covers_all_pe_lessons():
     assert lessons_for_teacher(day, "Винник Р.А.") != pe
 
 
-def test_resolve_feedback_target_from_header_text():
+def test_resolve_feedback_target_from_header_text() -> None:
     from types import SimpleNamespace
 
     from timetabler.presentation.user_dialogs.feedback import resolve_feedback_target
@@ -129,7 +129,7 @@ def test_resolve_feedback_target_from_header_text():
     assert resolve_feedback_target(alien) is None
 
 
-def test_teacher_follow_markup_fits_callback_budget():
+def test_teacher_follow_markup_fits_callback_budget() -> None:
     from timetabler.presentation.messages.teacher_actions import teacher_follow_markup
 
     markup = teacher_follow_markup("Винник Р.А.", subscribed=False)
@@ -145,7 +145,7 @@ def test_teacher_follow_markup_fits_callback_budget():
     assert teacher_follow_markup("Очень" * 30, subscribed=False) is None
 
 
-def test_teacher_follow_callback_roundtrip():
+def test_teacher_follow_callback_roundtrip() -> None:
     from timetabler.presentation.messages.teacher_actions import (
         parse_teacher_follow_callback,
         teacher_follow_callback,

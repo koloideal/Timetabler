@@ -7,13 +7,13 @@ from timetabler.domain.users import User
 
 
 class FakeDeliveries:
-    def __init__(self):
+    def __init__(self) -> None:
         self.rows = [
             FailedDelivery(1, DeliveryKind.DM, 10, "forbidden: bot blocked", datetime.now(UTC), date(2026, 1, 1)),
             FailedDelivery(2, DeliveryKind.CHAT, 20, "database timeout", datetime.now(UTC), date(2026, 1, 1)),
         ]
 
-    async def recent_failed(self, limit):
+    async def recent_failed(self, limit: int):
         return self.rows[:limit]
 
     async def get_failed(self, delivery_id):
@@ -37,8 +37,8 @@ class FakeUsers:
         return None
 
 
-def test_dashboard_filters_and_enriches_errors():
-    async def run():
+def test_dashboard_filters_and_enriches_errors() -> None:
+    async def run() -> None:
         service = DeliveryErrorsService(FakeDeliveries(), FakeUsers())
         dashboard = await service.dashboard(filter=DeliveryErrorFilter.BLOCKED)
         assert dashboard.total_count == 2
@@ -52,8 +52,8 @@ def test_dashboard_filters_and_enriches_errors():
     asyncio.run(run())
 
 
-def test_detail_is_enriched_read_model():
-    async def run():
+def test_detail_is_enriched_read_model() -> None:
+    async def run() -> None:
         service = DeliveryErrorsService(FakeDeliveries(), FakeUsers())
         row = await service.get_failed(1)
         assert row is not None

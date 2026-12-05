@@ -32,7 +32,7 @@ from timetabler.presentation.messages.notifications import (
 FOR_DATE = date(2026, 11, 5)
 
 
-def _lesson(group_id=2124, subject="Математика") -> ResolvedLesson:
+def _lesson(group_id: int=2124, subject: str="Математика") -> ResolvedLesson:
     return ResolvedLesson(
         group_id=group_id,
         date=FOR_DATE,
@@ -75,7 +75,7 @@ def _revision(**kw) -> Revision:
     return Revision(**base)
 
 
-def _user(groups=(2124,), **kw) -> User:
+def _user(groups: tuple[int]=(2124,), **kw) -> User:
     base: dict[str, Any] = dict(
         user_id=42,
         username="u",
@@ -90,7 +90,7 @@ def _user(groups=(2124,), **kw) -> User:
 
 
 class FakeSender:
-    def __init__(self):
+    def __init__(self) -> None:
         self.group_schedules = []
         self.teacher_schedules = []
         self.group_calls = []
@@ -101,7 +101,7 @@ class FakeSender:
         self._next_id = 100
 
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
-                                  mode="a", silent=False, diff_lines=None):
+                                  mode: str="a", silent: bool=False, diff_lines=None):
         self._next_id += 1
         self.group_schedules.append((chat_id, group_id))
         self.group_calls.append({
@@ -111,7 +111,7 @@ class FakeSender:
         return ChatDelivery(message_id=self._next_id)
 
     async def send_teacher_schedule(self, chat_id, for_date, day, teacher,
-                                    silent=False):
+                                    silent: bool=False):
         self._next_id += 1
         self.teacher_schedules.append((chat_id, teacher))
         self.teacher_calls.append({"chat_id": chat_id, "silent": silent})
@@ -126,20 +126,20 @@ class FakeSender:
     async def send_chat_schedule(self, chat_id, for_date, day, group_id):
         return ChatDelivery()
 
-    async def delete_message(self, chat_id, message_id):
+    async def delete_message(self, chat_id, message_id) -> None:
         self.deleted.append((chat_id, message_id))
 
     async def pin_chat_message(self, chat_id, message_id):
         return True
 
-    async def unpin_chat_message(self, chat_id, message_id):
+    async def unpin_chat_message(self, chat_id, message_id) -> None:
         pass
 
-    async def send_text(self, chat_id, text):
+    async def send_text(self, chat_id, text: str):
         self.texts.append((chat_id, text))
         return True
 
-    async def send_document(self, chat_id, content, filename, caption=None):
+    async def send_document(self, chat_id, content, filename, caption: str | None=None):
         self._next_id += 1
         self.documents.append(
             {"chat_id": chat_id, "filename": filename, "caption": caption}
@@ -156,12 +156,12 @@ class FakeSender:
 
 
 class FakeSession:
-    async def commit(self):
+    async def commit(self) -> None:
         pass
 
 
 class FakeUsersDAO:
-    def __init__(self, users):
+    def __init__(self, users: list[User]) -> None:
         self.users = {u.user_id: u for u in users}
         self.blocked: dict[int, bool] = {}
 
@@ -185,7 +185,7 @@ class FakeUsersDAO:
     async def get_by_id(self, user_id):
         return self.users.get(user_id)
 
-    async def set_bot_blocked(self, user_id, blocked):
+    async def set_bot_blocked(self, user_id, blocked) -> None:
         if user_id in self.users:
             self.blocked[user_id] = blocked
 
@@ -194,7 +194,7 @@ class FakeUsersDAO:
 
 
 class FakeGroupChatsDAO:
-    def __init__(self, chats=()):
+    def __init__(self, chats=()) -> None:
         self.chats = {c.chat_id: c for c in chats}
         self.disabled: list[int] = []
         self.pin_disabled: list[int] = []
@@ -205,17 +205,17 @@ class FakeGroupChatsDAO:
     async def get_by_id(self, chat_id):
         return self.chats.get(chat_id)
 
-    async def set_status(self, chat_id, status):
+    async def set_status(self, chat_id, status) -> None:
         if status == "disabled":
             self.disabled.append(chat_id)
         self.chats[chat_id].status = status
 
-    async def set_pin_enabled(self, chat_id, enabled):
+    async def set_pin_enabled(self, chat_id, enabled: bool) -> None:
         if not enabled:
             self.pin_disabled.append(chat_id)
         self.chats[chat_id].pin_enabled = enabled
 
-    async def set_pinned_messages(self, chat_id, message_ids):
+    async def set_pinned_messages(self, chat_id, message_ids) -> None:
         self.chats[chat_id].pinned_message_ids = list(message_ids)
 
     async def update_chat_id(self, old, new):
@@ -226,7 +226,7 @@ class FakeChannelsDAO:
     async def get_enabled(self):
         return []
 
-    async def set_status(self, chat_id, status):
+    async def set_status(self, chat_id, status) -> None:
         pass
 
 
@@ -236,7 +236,7 @@ class FakeStudyGroupsDAO:
 
 
 class FakeRevisionsDAO:
-    def __init__(self, entries, revisions=()):
+    def __init__(self, entries, revisions=()) -> None:
         self.entries = entries
         self.revisions = list(revisions)
         self.updated = []
@@ -258,14 +258,14 @@ class FakeRevisionsDAO:
     async def get_hidden(self, for_date):
         return self._latest(for_date, "hidden")
 
-    def _latest(self, for_date, status):
+    def _latest(self, for_date, status: str):
         found = [r for r in self.revisions if r.for_date == for_date and r.status == status]
         return max(found, key=lambda r: r.id) if found else None
 
-    async def mark_settled(self, revision_id, settled_at):
+    async def mark_settled(self, revision_id, settled_at) -> None:
         self.updated.append({"settled_at": settled_at})
 
-    async def set_status(self, revision_id, status):
+    async def set_status(self, revision_id, status) -> None:
         self.updated.append({"status": status})
 
     async def mark_pending_approval(self, revision_id):
@@ -302,7 +302,7 @@ class FakeRevisionsDAO:
 
 
 class FakeSentMessagesDAO:
-    def __init__(self):
+    def __init__(self) -> None:
         self.rows: list[SentMessage] = []
         self._next_id = 1
 
@@ -321,8 +321,8 @@ class FakeSentMessagesDAO:
         return [m for m in self.rows
                 if m.chat_id == chat_id and group in m.groups]
 
-    async def add(self, revision_id, for_date, chat_id, message_id, kind,
-                  groups):
+    async def add(self, revision_id: int, for_date: date, chat_id: int, message_id: int, kind: str,
+                  groups: list[str]):
         row = SentMessage(
             id=self._next_id,
             revision_id=revision_id,
@@ -337,19 +337,19 @@ class FakeSentMessagesDAO:
         self.rows.append(row)
         return row
 
-    async def set_revision(self, row_id, revision_id):
+    async def set_revision(self, row_id, revision_id) -> None:
         pass
 
-    async def remove(self, row_id):
+    async def remove(self, row_id) -> None:
         self.rows = [m for m in self.rows if m.id != row_id]
 
 
 class FakeDeliveriesDAO:
-    def __init__(self):
+    def __init__(self) -> None:
         self.rows: list[Delivery] = []
         self._next_id = 1
 
-    async def ensure(self, revision_id, recipients):
+    async def ensure(self, revision_id, recipients) -> None:
         for kind, chat_id in recipients:
             if any(d.revision_id == revision_id and d.kind == kind
                    and d.chat_id == chat_id for d in self.rows):
@@ -368,13 +368,13 @@ class FakeDeliveriesDAO:
         return [d for d in self.rows
                 if d.revision_id == revision_id and d.status == "pending"]
 
-    async def set_status(self, delivery_id, status, error=None):
+    async def set_status(self, delivery_id, status, error=None) -> None:
         for d in self.rows:
             if d.id == delivery_id:
                 d.status = status
                 d.error = error
 
-    async def reset_for_revision(self, revision_id, kinds):
+    async def reset_for_revision(self, revision_id: int, kinds: tuple[str, str]):
         count = 0
         for d in self.rows:
             if d.revision_id == revision_id and d.kind in kinds:
@@ -385,17 +385,17 @@ class FakeDeliveriesDAO:
 
 
 class FakeNotifier:
-    def __init__(self):
+    def __init__(self) -> None:
         self.messages = []
         self.reports = []
 
-    async def notify_creator(self, text):
+    async def notify_creator(self, text: str) -> None:
         self.messages.append(text)
 
-    async def notify_revision_report(self, report):
+    async def notify_revision_report(self, report) -> None:
         self.reports.append(report)
 
-    async def notify_channel_send_failed(self, chat_id):
+    async def notify_channel_send_failed(self, chat_id) -> None:
         self.messages.append(channel_send_failed_text(chat_id))
 
 
@@ -406,7 +406,7 @@ class PublishingHarness:
     def __init__(
         self, *, users, entries, sender=None, sent=None, chats=(), revisions=(),
         users_dao=None, group_chats_dao=None, deliveries_dao=None,
-    ):
+    ) -> None:
         self.sender = sender or FakeSender()
         self.session = FakeSession()
         self.users_dao = users_dao or FakeUsersDAO(users)
@@ -490,21 +490,21 @@ class PublishingHarness:
             CREATOR_ID,
         )
 
-    async def _publish(self, revision, force_all_groups=False):
+    async def _publish(self, revision: Revision, force_all_groups: bool=False) -> None:
         if revision not in self.revisions_dao.revisions:
             self.revisions_dao.revisions.append(revision)
         await self.publish_interactor.execute(revision, force_all_groups)
 
-    async def _withdraw(self, for_date):
+    async def _withdraw(self, for_date: date) -> None:
         await self.withdraw_interactor.execute(for_date)
 
-    async def day_schedule(self, for_date, viewer_id=None):
+    async def day_schedule(self, for_date: date, viewer_id: int | None=None):
         return await self.schedule_catalog.day_schedule(for_date, viewer_id)
 
 
 def make_service(*, users=(_user(),), entries=(_lesson(),),
                  sender=None, sent=None, chats=(), revisions=(),
-                 users_dao=None, group_chats_dao=None, deliveries_dao=None):
+                 users_dao=None, group_chats_dao=None, deliveries_dao=None) -> PublishingHarness:
     return PublishingHarness(
         users=users, entries=entries, sender=sender, sent=sent,
         chats=chats, revisions=revisions, users_dao=users_dao,
@@ -512,22 +512,22 @@ def make_service(*, users=(_user(),), entries=(_lesson(),),
     )
 
 
-def test_publish_delivers_to_subscribed_user():
+def test_publish_delivers_to_subscribed_user() -> None:
     asyncio.run(_test_publish_delivers_to_subscribed_user())
 
 
-async def _test_publish_delivers_to_subscribed_user():
+async def _test_publish_delivers_to_subscribed_user() -> None:
     sender = FakeSender()
     service = make_service(sender=sender)
     await service._publish(_revision())
     assert sender.group_schedules == [(42, 2124)]
 
 
-def test_publish_idempotent_no_duplicate_sends():
+def test_publish_idempotent_no_duplicate_sends() -> None:
     asyncio.run(_test_publish_idempotent_no_duplicate_sends())
 
 
-async def _test_publish_idempotent_no_duplicate_sends():
+async def _test_publish_idempotent_no_duplicate_sends() -> None:
     sender = FakeSender()
     service = make_service(sender=sender)
     rev = _revision()
@@ -536,11 +536,11 @@ async def _test_publish_idempotent_no_duplicate_sends():
     assert sender.group_schedules == [(42, 2124)]
 
 
-def test_publish_skips_already_sent_groups():
+def test_publish_skips_already_sent_groups() -> None:
     asyncio.run(_test_publish_skips_already_sent_groups())
 
 
-async def _test_publish_skips_already_sent_groups():
+async def _test_publish_skips_already_sent_groups() -> None:
     sent = FakeSentMessagesDAO()
     await sent.add(1, FOR_DATE, 42, 555, "dm", ["2124"])
     sender = FakeSender()
@@ -549,11 +549,11 @@ async def _test_publish_skips_already_sent_groups():
     assert sender.group_schedules == []
 
 
-def test_publish_skips_unsubscribed_and_banned():
+def test_publish_skips_unsubscribed_and_banned() -> None:
     asyncio.run(_test_publish_skips_unsubscribed_and_banned())
 
 
-async def _test_publish_skips_unsubscribed_and_banned():
+async def _test_publish_skips_unsubscribed_and_banned() -> None:
     sender = FakeSender()
     service = make_service(
         users=(_user(groups=(9999,)), _user(is_banned=True, user_id=7)),
@@ -563,11 +563,11 @@ async def _test_publish_skips_unsubscribed_and_banned():
     assert sender.group_schedules == []
 
 
-def test_badrequest_failure_does_not_disable_chat():
+def test_badrequest_failure_does_not_disable_chat() -> None:
     asyncio.run(_test_badrequest_failure_does_not_disable_chat())
 
 
-async def _test_badrequest_failure_does_not_disable_chat():
+async def _test_badrequest_failure_does_not_disable_chat() -> None:
     class BadRequestSender(FakeSender):
         async def send_chat_schedule(self, chat_id, for_date, day, group_id):
             return ChatDelivery(failed=True)
@@ -595,11 +595,11 @@ async def _test_badrequest_failure_does_not_disable_chat():
     assert chats.disabled == []
 
 
-def test_forbidden_disables_chat():
+def test_forbidden_disables_chat() -> None:
     asyncio.run(_test_forbidden_disables_chat())
 
 
-async def _test_forbidden_disables_chat():
+async def _test_forbidden_disables_chat() -> None:
     class ForbiddenSender(FakeSender):
         async def send_chat_schedule(self, chat_id, for_date, day, group_id):
             return ChatDelivery(failed=True, forbidden=True)
@@ -628,7 +628,7 @@ async def _test_forbidden_disables_chat():
 
 
 class _Channel:
-    def __init__(self, chat_id):
+    def __init__(self, chat_id: int) -> None:
         self.chat_id = chat_id
 
 
@@ -638,7 +638,7 @@ class _ChannelsDAO(FakeChannelsDAO):
 
 
 class _ChannelSender(FakeSender):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.events = []
 
@@ -650,15 +650,15 @@ class _ChannelSender(FakeSender):
         self.events.append(("edit", message_id))
         return True
 
-    async def delete_message(self, chat_id, message_id):
+    async def delete_message(self, chat_id, message_id) -> None:
         self.events.append(("delete", message_id))
 
 
-def test_channel_always_resends_and_deletes_old():
+def test_channel_always_resends_and_deletes_old() -> None:
     asyncio.run(_test_channel_always_resends_and_deletes_old())
 
 
-async def _test_channel_always_resends_and_deletes_old():
+async def _test_channel_always_resends_and_deletes_old() -> None:
     sent = FakeSentMessagesDAO()
     await sent.add(0, FOR_DATE, -500, 777, "channel", ["2124"])
     sender = _ChannelSender()
@@ -671,26 +671,26 @@ async def _test_channel_always_resends_and_deletes_old():
 
 
 class _OrderSender(FakeSender):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.events = []
 
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
-                                  mode="a", silent=False, diff_lines=None):
+                                  mode: str="a", silent: bool=False, diff_lines=None):
         self.events.append(("send", group_id))
         return await super().send_group_schedule(
             chat_id, for_date, day, group_id, mode, silent, diff_lines
         )
 
-    async def delete_message(self, chat_id, message_id):
+    async def delete_message(self, chat_id, message_id) -> None:
         self.events.append(("delete", message_id))
 
 
-def test_dm_deletes_old_right_after_each_new_group():
+def test_dm_deletes_old_right_after_each_new_group() -> None:
     asyncio.run(_test_dm_deletes_old_right_after_each_new_group())
 
 
-async def _test_dm_deletes_old_right_after_each_new_group():
+async def _test_dm_deletes_old_right_after_each_new_group() -> None:
     sent = FakeSentMessagesDAO()
     await sent.add(0, FOR_DATE, 42, 11, "dm", ["2124"])
     await sent.add(0, FOR_DATE, 42, 12, "dm", ["3124"])
@@ -706,11 +706,11 @@ async def _test_dm_deletes_old_right_after_each_new_group():
     ]
 
 
-def test_only_changed_group_is_sent_to_multi_group_user():
+def test_only_changed_group_is_sent_to_multi_group_user() -> None:
     asyncio.run(_test_only_changed_group_is_sent_to_multi_group_user())
 
 
-async def _test_only_changed_group_is_sent_to_multi_group_user():
+async def _test_only_changed_group_is_sent_to_multi_group_user() -> None:
     sent = FakeSentMessagesDAO()
     await sent.add(0, FOR_DATE, 42, 11, "dm", ["2124"])
     sender = _OrderSender()
@@ -725,11 +725,11 @@ async def _test_only_changed_group_is_sent_to_multi_group_user():
     assert any(m.message_id == 11 for m in sent.rows)
 
 
-def test_publish_sends_report_to_creator_with_stats():
+def test_publish_sends_report_to_creator_with_stats() -> None:
     asyncio.run(_test_publish_sends_report_to_creator_with_stats())
 
 
-async def _test_publish_sends_report_to_creator_with_stats():
+async def _test_publish_sends_report_to_creator_with_stats() -> None:
     service = make_service(users=(_user(), _user(user_id=43)))
     await service._publish(_revision())
     assert len(service.notifier.reports) == 1
@@ -738,11 +738,11 @@ async def _test_publish_sends_report_to_creator_with_stats():
     assert report.users == (2, 0) and report.chats == (0, 0)
 
 
-def test_withdraw_deletes_everything_but_creator_messages():
+def test_withdraw_deletes_everything_but_creator_messages() -> None:
     asyncio.run(_test_withdraw_deletes_everything_but_creator_messages())
 
 
-async def _test_withdraw_deletes_everything_but_creator_messages():
+async def _test_withdraw_deletes_everything_but_creator_messages() -> None:
     sent = FakeSentMessagesDAO()
     await sent.add(1, FOR_DATE, -100, 10, "channel", ["2124"])
     await sent.add(1, FOR_DATE, -200, 20, "chat", ["2124"])
@@ -758,11 +758,11 @@ async def _test_withdraw_deletes_everything_but_creator_messages():
     assert [m.message_id for m in sent.rows] == [40, 50]
 
 
-def test_hidden_day_visible_only_to_creator():
+def test_hidden_day_visible_only_to_creator() -> None:
     asyncio.run(_test_hidden_day_visible_only_to_creator())
 
 
-async def _test_hidden_day_visible_only_to_creator():
+async def _test_hidden_day_visible_only_to_creator() -> None:
     service = make_service(
         revisions=[_revision(status="hidden", published_at=datetime.now(UTC))]
     )
@@ -774,11 +774,11 @@ async def _test_hidden_day_visible_only_to_creator():
     assert day.hidden
 
 
-def test_withdraw_skips_day_republished_in_same_cycle():
+def test_withdraw_skips_day_republished_in_same_cycle() -> None:
     asyncio.run(_test_withdraw_skips_day_republished_in_same_cycle())
 
 
-async def _test_withdraw_skips_day_republished_in_same_cycle():
+async def _test_withdraw_skips_day_republished_in_same_cycle() -> None:
     sent = FakeSentMessagesDAO()
     await sent.add(37, FOR_DATE, -100, 10, "channel", ["2124"])
     await sent.add(37, FOR_DATE, 42, 30, "dm", ["2124"])
@@ -795,15 +795,15 @@ async def _test_withdraw_skips_day_republished_in_same_cycle():
 
 class ForbiddenDmSender(FakeSender):
     async def send_group_schedule(self, chat_id, for_date, day, group_id,
-                                  mode="a", silent=False, diff_lines=None):
+                                  mode: str="a", silent: bool=False, diff_lines=None):
         return ChatDelivery(failed=True, forbidden=True, error="forbidden: bot was blocked by the user")
 
 
-def test_dm_forbidden_marks_user_bot_blocked():
+def test_dm_forbidden_marks_user_bot_blocked() -> None:
     asyncio.run(_test_dm_forbidden_marks_user_bot_blocked())
 
 
-async def _test_dm_forbidden_marks_user_bot_blocked():
+async def _test_dm_forbidden_marks_user_bot_blocked() -> None:
     user = User(user_id=42, username=None, is_banned=False, notifications_enabled=True,
                 groups=[2124], created_at=datetime.now(UTC))
     users = FakeUsersDAO([user])
@@ -819,11 +819,11 @@ async def _test_dm_forbidden_marks_user_bot_blocked():
     assert any("blocked" in (d.error or "") for d in failed)
 
 
-def test_bot_blocked_user_not_in_recipients():
+def test_bot_blocked_user_not_in_recipients() -> None:
     asyncio.run(_test_bot_blocked_user_not_in_recipients())
 
 
-async def _test_bot_blocked_user_not_in_recipients():
+async def _test_bot_blocked_user_not_in_recipients() -> None:
     user = User(user_id=42, username=None, is_banned=False, notifications_enabled=True,
                 groups=[2124], created_at=datetime.now(UTC))
     sender = FakeSender()
@@ -840,7 +840,7 @@ async def _test_bot_blocked_user_not_in_recipients():
 
 
 
-def _teacher_lesson(teacher, group_id=2124, position=1, subject="Математика", **kw):
+def _teacher_lesson(teacher: str, group_id: int=2124, position: int=1, subject: str="Математика", **kw) -> ResolvedLesson:
     return replace(
         _lesson(group_id=group_id, subject=subject),
         position=position,
@@ -849,11 +849,11 @@ def _teacher_lesson(teacher, group_id=2124, position=1, subject="Математ�
     )
 
 
-def test_teacher_subscriber_gets_schedule_on_new_revision():
+def test_teacher_subscriber_gets_schedule_on_new_revision() -> None:
     asyncio.run(_test_teacher_subscriber_gets_schedule_on_new_revision())
 
 
-async def _test_teacher_subscriber_gets_schedule_on_new_revision():
+async def _test_teacher_subscriber_gets_schedule_on_new_revision() -> None:
     sender = FakeSender()
     user = _user(groups=(), teachers=["Сучкевич Д.А."])
     entries = [_teacher_lesson("Сучкевич Д.А.")]
@@ -863,11 +863,11 @@ async def _test_teacher_subscriber_gets_schedule_on_new_revision():
     assert sender.group_schedules == []
 
 
-def test_teacher_not_notified_when_unchanged_in_edit():
+def test_teacher_not_notified_when_unchanged_in_edit() -> None:
     asyncio.run(_test_teacher_not_notified_when_unchanged_in_edit())
 
 
-async def _test_teacher_not_notified_when_unchanged_in_edit():
+async def _test_teacher_not_notified_when_unchanged_in_edit() -> None:
     sender = FakeSender()
     user = _user(groups=(), teachers=["Сучкевич Д.А."])
     entries = [_teacher_lesson("Сучкевич Д.А.")]
@@ -881,11 +881,11 @@ async def _test_teacher_not_notified_when_unchanged_in_edit():
     assert sender.teacher_schedules == []
 
 
-def test_teacher_notified_when_lessons_changed_in_edit():
+def test_teacher_notified_when_lessons_changed_in_edit() -> None:
     asyncio.run(_test_teacher_notified_when_lessons_changed_in_edit())
 
 
-async def _test_teacher_notified_when_lessons_changed_in_edit():
+async def _test_teacher_notified_when_lessons_changed_in_edit() -> None:
     sender = FakeSender()
     user = _user(groups=(), teachers=["Сучкевич Д.А."])
     parent = _revision(id=1, kind="new", status="published")
@@ -899,11 +899,11 @@ async def _test_teacher_notified_when_lessons_changed_in_edit():
     assert sender.teacher_schedules == [(42, "Сучкевич Д.А.")]
 
 
-def test_teacher_delivery_idempotent():
+def test_teacher_delivery_idempotent() -> None:
     asyncio.run(_test_teacher_delivery_idempotent())
 
 
-async def _test_teacher_delivery_idempotent():
+async def _test_teacher_delivery_idempotent() -> None:
     sender = FakeSender()
     user = _user(groups=(), teachers=["Сучкевич Д.А."])
     entries = [_teacher_lesson("Сучкевич Д.А.")]
@@ -914,11 +914,11 @@ async def _test_teacher_delivery_idempotent():
     assert sender.teacher_schedules == [(42, "Сучкевич Д.А.")]
 
 
-def test_banned_teacher_subscriber_not_notified():
+def test_banned_teacher_subscriber_not_notified() -> None:
     asyncio.run(_test_banned_teacher_subscriber_not_notified())
 
 
-async def _test_banned_teacher_subscriber_not_notified():
+async def _test_banned_teacher_subscriber_not_notified() -> None:
     sender = FakeSender()
     user = _user(groups=(), teachers=["Сучкевич Д.А."], is_banned=True)
     entries = [_teacher_lesson("Сучкевич Д.А.")]
@@ -927,11 +927,11 @@ async def _test_banned_teacher_subscriber_not_notified():
     assert sender.teacher_schedules == []
 
 
-def test_force_all_groups_resends_only_to_missing():
+def test_force_all_groups_resends_only_to_missing() -> None:
     asyncio.run(_test_force_all_groups_resends_only_to_missing())
 
 
-async def _test_force_all_groups_resends_only_to_missing():
+async def _test_force_all_groups_resends_only_to_missing() -> None:
     sender = FakeSender()
     have = _user(user_id=42)
     missing = _user(user_id=43)
@@ -952,11 +952,11 @@ async def _test_force_all_groups_resends_only_to_missing():
     assert sender.group_schedules == [(42, 2124)]
 
 
-def test_quiet_user_still_receives_but_silent():
+def test_quiet_user_still_receives_but_silent() -> None:
     asyncio.run(_test_quiet_user())
 
 
-async def _test_quiet_user():
+async def _test_quiet_user() -> None:
     user = _user(notifications_enabled=False)
     sender = FakeSender()
     service = make_service(sender=sender, users=(user,))
@@ -965,11 +965,11 @@ async def _test_quiet_user():
     assert sender.group_calls[0]["silent"] is True
 
 
-def test_loud_user_receives_with_sound():
+def test_loud_user_receives_with_sound() -> None:
     asyncio.run(_test_loud_user())
 
 
-async def _test_loud_user():
+async def _test_loud_user() -> None:
     user = _user(notifications_enabled=True)
     sender = FakeSender()
     service = make_service(sender=sender, users=(user,))
@@ -977,11 +977,11 @@ async def _test_loud_user():
     assert sender.group_calls[0]["silent"] is False
 
 
-def test_edit_passes_diff_lines_for_user_group():
+def test_edit_passes_diff_lines_for_user_group() -> None:
     asyncio.run(_test_diff_lines())
 
 
-async def _test_diff_lines():
+async def _test_diff_lines() -> None:
     from timetabler.domain.revisions import LessonDiffFacts, LessonDiffLine
     user = _user()
     sender = FakeSender()
@@ -993,11 +993,11 @@ async def _test_diff_lines():
     ]
 
 
-def test_new_revision_passes_no_diff_lines():
+def test_new_revision_passes_no_diff_lines() -> None:
     asyncio.run(_test_new_no_diff())
 
 
-async def _test_new_no_diff():
+async def _test_new_no_diff() -> None:
     user = _user()
     sender = FakeSender()
     service = make_service(sender=sender, users=(user,))
@@ -1005,11 +1005,11 @@ async def _test_new_no_diff():
     assert sender.group_calls[0]["diff_lines"] is None
 
 
-def test_per_group_subgroup_mode_used():
+def test_per_group_subgroup_mode_used() -> None:
     asyncio.run(_test_per_group_mode())
 
 
-async def _test_per_group_mode():
+async def _test_per_group_mode() -> None:
     user = _user(
         groups=(2124, 2125),
         subgroup_modes={2124: SubgroupMode.FIRST},
@@ -1022,7 +1022,7 @@ async def _test_per_group_mode():
     assert modes == {2124: "1", 2125: "a"}
 
 
-def test_mode_for_defaults_to_all():
+def test_mode_for_defaults_to_all() -> None:
     user = _user()
     assert user.mode_for(2124) == "a"
     user2 = _user(subgroup_modes={2124: SubgroupMode.SECOND})
@@ -1030,11 +1030,11 @@ def test_mode_for_defaults_to_all():
     assert user2.mode_for(9999) == "a"
 
 
-def test_deliver_xlsx_sends_document_with_change_number():
+def test_deliver_xlsx_sends_document_with_change_number() -> None:
     asyncio.run(_test_deliver_xlsx())
 
 
-async def _test_deliver_xlsx():
+async def _test_deliver_xlsx() -> None:
     sender = FakeSender()
     rev = _revision(status="published", kind="new")
     service = make_service(sender=sender, revisions=[rev])
@@ -1047,11 +1047,11 @@ async def _test_deliver_xlsx():
     assert "05.11.2026" in doc["caption"]
 
 
-def test_deliver_xlsx_marks_blocked_user():
+def test_deliver_xlsx_marks_blocked_user() -> None:
     asyncio.run(_test_deliver_xlsx_blocked())
 
 
-async def _test_deliver_xlsx_blocked():
+async def _test_deliver_xlsx_blocked() -> None:
     class DocForbiddenSender(FakeSender):
         async def send_document(self, chat_id, content, filename, caption=None):
             return ChatDelivery(failed=True, forbidden=True)

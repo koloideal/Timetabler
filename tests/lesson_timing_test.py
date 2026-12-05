@@ -1,6 +1,6 @@
 from datetime import date, time
 
-from timetabler.domain.schedule import ParsedTimetable, TimetableEntry
+from timetabler.domain.schedule import ParsedTimetable, TimetableEntry, ResolvedLesson
 from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver, first_event, now_status
 from timetabler.presentation.messages.formatting import format_range
 
@@ -8,7 +8,7 @@ MON = date(2026, 11, 2)  # понедельник
 SAT = date(2026, 11, 7)  # суббота
 
 
-def e(pos, subject="Предмет", teacher=None, aud=None, t=None, sg=None):
+def e(pos: int, subject: str="Предмет", teacher: str | None=None, aud: str | None=None, t: tuple[int, int] | None=None, sg: int | None=None) -> TimetableEntry:
     return TimetableEntry(
         group_id=1, date=MON, position=pos, subject=subject,
         teacher=teacher, audience=aud,
@@ -16,12 +16,12 @@ def e(pos, subject="Предмет", teacher=None, aud=None, t=None, sg=None):
     )
 
 
-def resolve(entries, for_date=MON):
+def resolve(entries: list[TimetableEntry], for_date=MON) -> list[ResolvedLesson]:
     parsed = ParsedTimetable(entries=entries)
     return LessonTimingResolver(LessonTimingConfig()).resolve(parsed, for_date)
 
 
-def test_subgroup_order_swap_2124():
+def test_subgroup_order_swap_2124() -> None:
     lessons = resolve([
         e(1, "Защита населения", "Трус Е.А."),
         e(2, "Конструирование программ", "Винник Р.А.", "36", (13, 20), 1),
@@ -36,7 +36,7 @@ def test_subgroup_order_swap_2124():
     assert s2_pos3.teacher == "Шавейко А.В." and s2_pos3.slot == 2
 
 
-def test_1226_sub2_pair1_at_1650():
+def test_1226_sub2_pair1_at_1650() -> None:
     lessons = resolve([
         e(1, "Экономика", t=(16, 50), sg=2), e(2, "Математика", sg=2),
         e(3, "Физика", sg=2), e(4, "История", sg=2),
@@ -46,7 +46,7 @@ def test_1226_sub2_pair1_at_1650():
     assert all(not l.flags for l in s2)
 
 
-def test_pe_halves_and_full():
+def test_pe_halves_and_full() -> None:
     lessons = resolve([
         e(1, "Физическая культура", t=(9, 0)),
         e(2, "Физическая культура", t=(9, 50)),
@@ -60,7 +60,7 @@ def test_pe_halves_and_full():
     assert by_pos[4].half == "full" and format_range(by_pos[4].start, by_pos[4].end) == "15:05-16:40"
 
 
-def test_two_untimed_halves_share_slot():
+def test_two_untimed_halves_share_slot() -> None:
     lessons = resolve([
         e(1, "Кураторский час"),
         e(1, "Физическая культура"),
@@ -77,7 +77,7 @@ def test_two_untimed_halves_share_slot():
     assert all("conflict" not in l.flags for l in lessons)
 
 
-def test_single_untimed_half_is_full_lesson():
+def test_single_untimed_half_is_full_lesson() -> None:
     lessons = resolve([
         e(1, "Физическая культура"),
         e(2, "Математика"),
@@ -89,7 +89,7 @@ def test_single_untimed_half_is_full_lesson():
     assert by_subj["Математика"].slot == 2
 
 
-def test_explicit_half_plus_untimated_half():
+def test_explicit_half_plus_untimated_half() -> None:
     lessons = resolve([
         e(1, "Кураторский час", t=(9, 0)),
         e(1, "Физическая культура"),
@@ -102,7 +102,7 @@ def test_explicit_half_plus_untimated_half():
     assert format_range(pe.start, pe.end) == "09:50-10:35"
 
 
-def test_shift_on_collision():
+def test_shift_on_collision() -> None:
     lessons = resolve([e(1, t=(10, 45), sg=1)] + [e(p, sg=1) for p in (2, 3, 4)])
     by_pos = {l.position: l for l in lessons}
     assert by_pos[1].slot == 2 and not by_pos[1].flags
@@ -110,7 +110,7 @@ def test_shift_on_collision():
     assert all("shifted" in by_pos[p].flags for p in (2, 3, 4))
 
 
-def test_off_grid_and_no_slot():
+def test_off_grid_and_no_slot() -> None:
     lessons = resolve([
         e(1, t=(9, 0)), e(2, t=(10, 45)), e(3, t=(13, 20)),
         e(4, t=(15, 5)), e(5, t=(16, 50)), e(6, t=(18, 35)), e(7), e(2, t=(11, 0)),
@@ -121,11 +121,11 @@ def test_off_grid_and_no_slot():
     assert len(off) == 1 and off[0].slot is None and off[0].end - off[0].start == 5700
 
 
-def sec(h, m=0):
+def sec(h: int, m: int=0):
     return h * 3600 + m * 60
 
 
-def test_now_status_lesson_break_done():
+def test_now_status_lesson_break_done() -> None:
     lessons = resolve([e(1, "Математика"), e(2, "Физика")])
     st = now_status(lessons, sec(9, 30))
     assert st.kind == "lesson"
@@ -146,7 +146,7 @@ def test_now_status_lesson_break_done():
     assert now_status([], sec(10)).kind == "empty"
 
 
-def test_now_status_merges_parallel_subgroups():
+def test_now_status_merges_parallel_subgroups() -> None:
     lessons = resolve([
         e(3, "Иностранный язык", "Соколовский", None, (10, 45), 1),
         e(3, "Иностранный язык", "Шавейко", "39", (10, 45), 2),
@@ -157,14 +157,14 @@ def test_now_status_merges_parallel_subgroups():
     assert st.current_end == sec(12, 20)
 
 
-def test_first_event():
+def test_first_event() -> None:
     lessons = resolve([e(2, "Физика"), e(1, "Математика")])
     start, subjects, auds = first_event(lessons)
     assert start == sec(9) and subjects == ["Математика"] and auds == {}
     assert first_event([]) is None
 
 
-def test_saturday_grid():
+def test_saturday_grid() -> None:
     lessons = resolve([
         e(1, "Физическая культура", t=(9, 0)),
         e(2), e(3), e(4),
@@ -175,7 +175,7 @@ def test_saturday_grid():
     assert "no_slot" in by_pos[4].flags
 
 
-def test_now_status_carries_audiences_and_text_shows_them():
+def test_now_status_carries_audiences_and_text_shows_them() -> None:
     from dataclasses import replace
 
     from timetabler.presentation.messages.timetable_text import now_status_text
@@ -195,14 +195,14 @@ def test_now_status_carries_audiences_and_text_shows_them():
     assert "(ауд. 204)" in now_status_text(now_status(lessons, sec(13)), first)
 
 
-def test_sixth_pair_slot():
+def test_sixth_pair_slot() -> None:
     [lesson] = resolve([e(6)])
     assert lesson.slot == 6 and format_range(lesson.start, lesson.end) == "18:35-20:10"
     [pe] = resolve([e(6, "Физическая культура", t=(19, 25))])
     assert pe.half == "b" and format_range(pe.start, pe.end) == "19:25-20:10"
 
 
-def test_untimed_same_subject_chains_after_timed_block():
+def test_untimed_same_subject_chains_after_timed_block() -> None:
     lessons = resolve([
         e(1, "Практика", t=(13, 20)), e(2, "Практика"), e(3, "Практика"),
     ])
@@ -213,7 +213,7 @@ def test_untimed_same_subject_chains_after_timed_block():
     ]
 
 
-def test_untimed_different_subject_keeps_nominal_slot():
+def test_untimed_different_subject_keeps_nominal_slot() -> None:
     lessons = resolve([
         e(1, "Практика", t=(13, 20)), e(2, "Математика"), e(3, "Физика"),
     ])
@@ -223,7 +223,7 @@ def test_untimed_different_subject_keeps_nominal_slot():
     assert by_pos[3].slot == 4 and "shifted" in by_pos[3].flags
 
 
-def test_chain_breaks_on_subject_change():
+def test_chain_breaks_on_subject_change() -> None:
     lessons = resolve([
         e(1, "Практика", t=(13, 20)), e(2, "Практика"), e(3, "Математика"),
     ])
@@ -232,7 +232,7 @@ def test_chain_breaks_on_subject_change():
     assert by_pos[3].slot == 5
 
 
-def test_explicit_time_wins_over_untimed_nominal():
+def test_explicit_time_wins_over_untimed_nominal() -> None:
     lessons = resolve([e(1), e(2, t=(9, 0))])
     by_pos = {l.position: l for l in lessons}
     assert by_pos[2].slot == 1

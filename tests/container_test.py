@@ -34,8 +34,8 @@ from timetabler.infrastructure.config.models import BotConfig, Config, GoogleCon
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 
 
-def test_composition_root_binds_sender_ports_and_leaf_adapters():
-    async def run():
+def test_composition_root_binds_sender_ports_and_leaf_adapters() -> None:
+    async def run() -> None:
         config = Config(
             postgres=PostgresConfig("localhost", 5432, "user", "password", "db"),
             bot=BotConfig("123:test", 1),

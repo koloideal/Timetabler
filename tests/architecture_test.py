@@ -1,20 +1,21 @@
+from ast import Module
 import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "src" / "timetabler"
 
 
-def _python_files():
+def _python_files() -> list[Path]:
     return sorted(ROOT.rglob("*.py"))
 
 
-def _with_parents(tree):
+def _with_parents(tree: Module) -> None:
     for node in ast.walk(tree):
         for child in ast.iter_child_nodes(node):
             child.parent = node
 
 
-def _imports(tree):
+def _imports(tree: Module):
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             yield node, [alias.name for alias in node.names]
@@ -22,7 +23,7 @@ def _imports(tree):
             yield node, [node.module or ""]
 
 
-def test_src_has_only_module_level_imports():
+def test_src_has_only_module_level_imports() -> None:
     offenders = []
     for path in _python_files():
         tree = ast.parse(path.read_text())
@@ -33,7 +34,7 @@ def test_src_has_only_module_level_imports():
     assert offenders == []
 
 
-def test_layer_boundaries_are_not_imported_inward():
+def test_layer_boundaries_are_not_imported_inward() -> None:
     offenders = []
     for path in _python_files():
         rel = path.relative_to(ROOT)
@@ -72,7 +73,7 @@ def test_layer_boundaries_are_not_imported_inward():
     assert offenders == []
 
 
-def test_dialog_state_modules_do_not_import_each_other():
+def test_dialog_state_modules_do_not_import_each_other() -> None:
     forbidden = []
     for name in ("menu.py", "group_setup.py"):
         path = ROOT / "presentation" / "user_dialogs" / name
@@ -87,7 +88,7 @@ def test_dialog_state_modules_do_not_import_each_other():
     assert forbidden == []
 
 
-def test_middlewares_do_not_use_update_scope_container():
+def test_middlewares_do_not_use_update_scope_container() -> None:
     offenders = []
     for path in (ROOT / "presentation" / "middlewares").glob("*.py"):
         text = path.read_text()
@@ -96,7 +97,7 @@ def test_middlewares_do_not_use_update_scope_container():
     assert offenders == []
 
 
-def test_application_does_not_contain_telegram_html_copy():
+def test_application_does_not_contain_telegram_html_copy() -> None:
     offenders = []
     markers = ("<b>", "</b>", "<code>", "</code>", "<i>", "</i>")
     for path in (ROOT / "application").rglob("*.py"):
@@ -106,7 +107,7 @@ def test_application_does_not_contain_telegram_html_copy():
     assert offenders == []
 
 
-def test_dishka_injected_dialog_handlers_keep_inject_decorator():
+def test_dishka_injected_dialog_handlers_keep_inject_decorator() -> None:
     offenders = []
     for folder in (
         ROOT / "presentation" / "admin_dialogs",

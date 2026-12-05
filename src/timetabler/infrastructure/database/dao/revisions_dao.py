@@ -477,7 +477,7 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionReadRepository, RevisionWriteRepositor
                 fields = {
                     "starts_at": entry.starts_at, "ordinal": None,
                     "slot": None, "half": None, "start_sec": None,
-                    "end_sec": None, "kind": None, "flags": [],
+                    "end_sec": None, "kind": None, "flags": list[str](),
                 }
             self.session.add(
                 OrmEntry(

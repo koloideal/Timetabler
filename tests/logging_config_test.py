@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 
-def test_logging_config_has_dedicated_event_stream_without_duplicates():
+def test_logging_config_has_dedicated_event_stream_without_duplicates() -> None:
     config = json.loads(Path("secret_data/logger-config.json").read_text())
     assert config["root"]["level"] == "WARNING"
     events = config["loggers"]["events"]
@@ -11,7 +11,7 @@ def test_logging_config_has_dedicated_event_stream_without_duplicates():
     assert sorted(events["handlers"]) == ["file", "stderr"]
 
 
-def test_file_logging_is_rotated_and_detailed():
+def test_file_logging_is_rotated_and_detailed() -> None:
     config = json.loads(Path("secret_data/logger-config.json").read_text())
     file_handler = config["handlers"]["file"]
     assert file_handler["class"] == "logging.handlers.RotatingFileHandler"
@@ -20,7 +20,7 @@ def test_file_logging_is_rotated_and_detailed():
     assert "%(name)s" in config["formatters"]["detailed"]["format"]
 
 
-def test_postgres_dsn_escapes_credentials():
+def test_postgres_dsn_escapes_credentials() -> None:
     from timetabler.infrastructure.config.models import PostgresConfig
 
     config = PostgresConfig(
@@ -31,7 +31,7 @@ def test_postgres_dsn_escapes_credentials():
     )
 
 
-def test_secret_config_fields_are_not_exposed_in_repr():
+def test_secret_config_fields_are_not_exposed_in_repr() -> None:
     from timetabler.infrastructure.config.models import BotConfig, PostgresConfig
 
     postgres = PostgresConfig("db", 5432, "user", "super-secret-password", "db")

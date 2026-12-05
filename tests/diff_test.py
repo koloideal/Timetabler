@@ -8,8 +8,8 @@ D = date(2026, 11, 10)
 
 
 def _lesson(
-    group=2124, position=1, subgroup=None, subject="Математика",
-    teacher="Иванов", audience="204", start=32400, end=38100,
+    group: int=2124, position: int=1, subgroup=None, subject: str="Математика",
+    teacher: str="Иванов", audience: str="204", start: int=32400, end: int=38100,
     source_time=None,
 ) -> ResolvedLesson:
     return ResolvedLesson(
@@ -20,27 +20,27 @@ def _lesson(
     )
 
 
-def _diff(old, new, old_aud=None, new_aud=None):
+def _diff(old: list[ResolvedLesson], new: list[ResolvedLesson], old_aud=None, new_aud=None):
     parsed = ResolvedTimetable(
         source_entries=[], lessons=new, base_audiences=new_aud or {}
     )
     return compute_diff(old, old_aud or {}, parsed)
 
 
-def test_timing_only_difference_is_not_a_change():
+def test_timing_only_difference_is_not_a_change() -> None:
     old = [_lesson(start=32400, end=35100)]
     new = [_lesson(start=32400, end=38100)]
     assert _diff(old, new) == ([], {})
 
 
-def test_identical_subgroups_equal_whole_group_lesson():
+def test_identical_subgroups_equal_whole_group_lesson() -> None:
     old = [_lesson(subgroup=None)]
     new = [_lesson(subgroup=1), _lesson(subgroup=2)]
     assert _diff(old, new) == ([], {})
     assert _diff(new, old) == ([], {})
 
 
-def test_only_really_changed_group_is_reported():
+def test_only_really_changed_group_is_reported() -> None:
     old = [_lesson(group=2124), _lesson(group=3125, teacher="Петров")]
     new = [_lesson(group=2124, start=1, end=2), _lesson(group=3125, teacher="Сидоров")]
     changed, diff = _diff(old, new)
@@ -50,7 +50,7 @@ def test_only_really_changed_group_is_reported():
     ]
 
 
-def test_changes_in_one_lesson_are_a_single_row():
+def test_changes_in_one_lesson_are_a_single_row() -> None:
     old = [_lesson(subject="Математика", audience="204")]
     new = [_lesson(subject="Физика", audience="305")]
     _, diff = _diff(old, new)
@@ -59,7 +59,7 @@ def test_changes_in_one_lesson_are_a_single_row():
     assert render_diff_line(row) == ("п.1", "Математика · ауд. 204", "Физика · ауд. 305")
 
 
-def test_explicit_source_time_change_is_reported():
+def test_explicit_source_time_change_is_reported() -> None:
     old = [_lesson(source_time=time(9, 0))]
     new = [_lesson(source_time=time(9, 30))]
     changed, diff = _diff(old, new)
@@ -67,13 +67,13 @@ def test_explicit_source_time_change_is_reported():
     assert render_diff_line(diff[2124][0]) == ("п.1", "09:00", "09:30")
 
 
-def test_whitespace_noise_is_not_a_change():
+def test_whitespace_noise_is_not_a_change() -> None:
     old = [_lesson(subject="История  Беларуси")]
     new = [_lesson(subject="История Беларуси")]
     assert _diff(old, new) == ([], {})
 
 
-def test_structural_diff_survives_db_serialization():
+def test_structural_diff_survives_db_serialization() -> None:
     from timetabler.infrastructure.database.dao.revisions_dao import _deserialize_diff, _serialize_diff
 
     old = [_lesson(subject="Математика", audience="204")]
@@ -83,7 +83,7 @@ def test_structural_diff_survives_db_serialization():
     assert _deserialize_diff(_serialize_diff(diff)) == diff
 
 
-def test_deserialize_diff_reads_legacy_bare_format():
+def test_deserialize_diff_reads_legacy_bare_format() -> None:
     from timetabler.infrastructure.database.dao.revisions_dao import _deserialize_diff
 
     bare = {
@@ -100,7 +100,7 @@ def test_deserialize_diff_reads_legacy_bare_format():
     assert len(result[1125]) == 1
 
 
-def test_serialize_diff_writes_versioned_envelope():
+def test_serialize_diff_writes_versioned_envelope() -> None:
     from timetabler.infrastructure.database.dao.revisions_dao import _serialize_diff
 
     old = [_lesson(subject="Математика")]

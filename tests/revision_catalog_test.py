@@ -6,14 +6,14 @@ from timetabler.domain.revisions import RevisionStatus
 
 
 class _Revision:
-    def __init__(self, id, for_date, status):
+    def __init__(self, id: int, for_date: date, status: RevisionStatus) -> None:
         self.id = id
         self.for_date = for_date
         self.status = status
 
 
 class FakeRevisions:
-    def __init__(self, rows):
+    def __init__(self, rows: list[_Revision]) -> None:
         self.rows = rows
 
     async def get_published(self, for_date):
@@ -35,7 +35,7 @@ class FakeRevisions:
 TARGET = date(2026, 12, 5)
 
 
-def test_day_overview_assembles_all_states():
+def test_day_overview_assembles_all_states() -> None:
     rows = [
         _Revision(1, TARGET, RevisionStatus.PUBLISHED),
         _Revision(2, TARGET, RevisionStatus.PENDING_APPROVAL),
@@ -50,7 +50,7 @@ def test_day_overview_assembles_all_states():
     assert overview.settling is None
 
 
-def test_day_overview_ignores_other_dates():
+def test_day_overview_ignores_other_dates() -> None:
     rows = [_Revision(3, date(2026, 12, 6), RevisionStatus.PENDING_APPROVAL)]
     catalog = RevisionCatalog(FakeRevisions(rows))
 
@@ -60,7 +60,7 @@ def test_day_overview_ignores_other_dates():
     assert overview.published is None
 
 
-def test_pending_for_date():
+def test_pending_for_date() -> None:
     rows = [_Revision(2, TARGET, RevisionStatus.PENDING_APPROVAL)]
     catalog = RevisionCatalog(FakeRevisions(rows))
 
