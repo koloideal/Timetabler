@@ -208,14 +208,14 @@ class ServicesProvider(Provider):
         study_groups: StudyGroupRepository,
         timing: LessonTimingResolver,
         revisions_config: RevisionsConfig,
-        config: Config,
+        creator_config: CreatorConfig,
     ) -> ScheduleCatalog:
         return ScheduleCatalog(
             revisions,
             study_groups,
             timing,
             ZoneInfo(revisions_config.update_timezone),
-            config.bot.creator_id,
+            creator_config.creator_id,
         )
 
     @provide
@@ -226,7 +226,7 @@ class ServicesProvider(Provider):
         revisions: RevisionRepository,
         sent_messages: SentMessageRepository,
         revisions_config: RevisionsConfig,
-        config: Config,
+        creator_config: CreatorConfig,
     ) -> WithdrawDay:
         return WithdrawDay(
             sender,
@@ -234,7 +234,7 @@ class ServicesProvider(Provider):
             revisions,
             sent_messages,
             revisions_config,
-            config.bot.creator_id,
+            creator_config.creator_id,
         )
 
 
