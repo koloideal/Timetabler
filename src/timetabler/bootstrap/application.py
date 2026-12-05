@@ -9,7 +9,7 @@ from timetabler.bootstrap.scheduler import SheetsPollingRunner
 from timetabler.bootstrap.startup import run_startup
 from timetabler.infrastructure.config import load_config
 from timetabler.infrastructure.logging.logger import setup_logging
-from timetabler.infrastructure.telegram.bot import build_bot
+from timetabler.presentation.telegram.bot import build_bot
 from timetabler.presentation.registry import build_dispatcher
 
 
@@ -18,7 +18,7 @@ async def run_application() -> None:
     logger = getLogger('main')
     events = getLogger('events')
     config = load_config('secret_data/config.toml')
-    bot = build_bot(config)
+    bot = build_bot(config.bot.token)
     container = build_container(config, bot)
     creator_config = await container.get(CreatorConfig)
     dp = build_dispatcher(container, creator_config)

@@ -89,6 +89,7 @@ from timetabler.infrastructure.database.dao import (
 )
 from timetabler.infrastructure.database.scheduled_broadcast_store import SqlScheduledBroadcastStore
 from timetabler.infrastructure.database.unit_of_work import SqlAlchemyUnitOfWork
+from timetabler.infrastructure.hashing import OrjsonContentHasher
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 from timetabler.infrastructure.sheets import GoogleSheetsClient
 from timetabler.presentation.messages.config import MessagesConfig
@@ -112,6 +113,7 @@ class DatabaseProvider(Provider):
     sent_messages = provide(SentMessagesDAO, provides=WithParents[SentMessagesDAO])
     deliveries = provide(DeliveriesDAO, provides=WithParents[DeliveriesDAO])
     sheet_sources = provide(SheetSourcesDAO, provides=WithParents[SheetSourcesDAO])
+    content_hasher = provide(OrjsonContentHasher, provides=WithParents[OrjsonContentHasher], scope=Scope.APP)
     chat_messages = provide(ChatMessagesDAO, provides=WithParents[ChatMessagesDAO])
     settings = provide(SettingsDAO, provides=WithParents[SettingsDAO])
     scheduled_broadcasts = provide(

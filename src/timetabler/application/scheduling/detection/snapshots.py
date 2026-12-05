@@ -1,10 +1,9 @@
-import hashlib
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
 
-import orjson
 
+from timetabler.application.ports.content_hasher import ContentHasher
 from timetabler.application.ports.schedule_parser import CellValue
 from timetabler.application.ports.sheet_reader import SheetValuesReader
 
@@ -30,10 +29,6 @@ def normalize_grid(values: list[list[CellValue]]) -> list[list[str]]:
         if cells:
             rows.append(cells)
     return rows
-
-
-def grid_hash(values: list[list[CellValue]]) -> str:
-    return hashlib.sha256(orjson.dumps(normalize_grid(values))).hexdigest()
 
 
 def a1_indexes(ref: str) -> tuple[int, int] | None:
@@ -103,8 +98,11 @@ def parse_header_date(marker: str, formats: tuple[str, ...]) -> date | None:
 
 
 class SheetSnapshotReader:
-    def __init__(self, sheets_client: SheetValuesReader) -> None:
+    def __init__(
+        self, sheets_client: SheetValuesReader, content_hasher: ContentHasher
+    ) -> None:
         self.sheets_client = sheets_client
+        self.content_hasher = content_hasher
 
     async def read(
         self, spreadsheet_id: str, schedule_range: str, date_cell: str
@@ -118,7 +116,7 @@ class SheetSnapshotReader:
             marker = normalize_cell(raw_marker)
         return SheetSnapshot(
             values=values,
-            content_hash=grid_hash(values),
+            content_hash=self.content_hasher.digest(normalize_grid(values)),
             marker=marker,
         )
 

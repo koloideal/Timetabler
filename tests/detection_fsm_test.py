@@ -7,9 +7,16 @@ from timetabler.application.models import SheetSource, SheetsSettings
 from timetabler.application.scheduling.detection.service import DetectionState, DetectRevision
 from timetabler.application.scheduling.detection.snapshots import (
     SheetSnapshotReader,
-    grid_hash,
     normalize_cell,
+    normalize_grid,
 )
+from timetabler.infrastructure.hashing import OrjsonContentHasher
+
+HASHER = OrjsonContentHasher()
+
+
+def grid_hash(values):
+    return HASHER.digest(normalize_grid(values))
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision
@@ -272,7 +279,8 @@ def make_service(values, parsed, *, published=None, published_entries=None,
         rev_service.seed(published, published_entries)
     notifier = FakeNotifier()
     service = DetectRevision(
-        SheetSnapshotReader(client),
+        SheetSnapshotReader(client, HASHER),
+        HASHER,
         FakeParser(parsed),
         FakeSettingsService(require_confirmation),
         FakeSheetsService(last_hash),

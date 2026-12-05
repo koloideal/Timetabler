@@ -8,6 +8,7 @@ from timetabler.application.administration.settings import SettingsService
 from timetabler.application.config import DetectionConfig
 from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import SheetSource, SheetsSettings
+from timetabler.application.ports.content_hasher import ContentHasher
 from timetabler.application.ports import CreatorNotifier, ScheduleParser
 from timetabler.application.ports.repositories import RevisionReadRepository
 from timetabler.application.scheduling.detection.candidates import build_revision_candidate
@@ -54,6 +55,7 @@ class DetectRevision:
     def __init__(
         self,
         sheet_snapshots: SheetSnapshotReader,
+        content_hasher: ContentHasher,
         parser: ScheduleParser,
         settings_service: SettingsService,
         sheets_service: SheetsService,
@@ -79,6 +81,7 @@ class DetectRevision:
         self._events = logging.getLogger("events")
         self.state = state
         self.sheet_snapshots = sheet_snapshots
+        self.content_hasher = content_hasher
         self.error_reporter = ErrorReporter(notifier, state.reported_errors)
         self.lifecycle = RevisionLifecycleService(
             revision_writes, transitions, settings_service, notifier, config.revisions
@@ -290,7 +293,7 @@ class DetectRevision:
         published: Revision | None,
         parent_entries: list[ResolvedLesson],
     ) -> Revision | None:
-        candidate = build_revision_candidate(snapshot, published, parent_entries)
+        candidate = build_revision_candidate(snapshot, published, parent_entries, self.content_hasher)
         if candidate is None:
             self._events.info(
                 "⏭ Правка на %s без реальных изменений в группах — пропущена",
@@ -329,7 +332,7 @@ class DetectRevision:
         published: Revision | None,
         parent_entries: list[ResolvedLesson],
     ) -> Revision | None:
-        candidate = build_revision_candidate(snapshot, published, parent_entries)
+        candidate = build_revision_candidate(snapshot, published, parent_entries, self.content_hasher)
         if candidate is None:
             await self.revision_writes.delete(settling.id)
             self._events.info(
