@@ -29,10 +29,18 @@ def _user(groups, main):
     )
 
 
+class _FakeDelivery:
+    def __init__(self):
+        self.dropped = []
+
+    async def drop_group_messages(self, user_id, group_id):
+        self.dropped.append((user_id, group_id))
+
+
 def test_switching_main_group_drops_previous_from_subscriptions():
     async def run():
         user = _user([2123, 2124], 2123)
-        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user))
+        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user), _FakeDelivery())
         await service.set_main_group(1, 2124)
         assert sorted(user.groups) == [2124]
         assert user.main_group == 2124
@@ -42,7 +50,7 @@ def test_switching_main_group_drops_previous_from_subscriptions():
 def test_clearing_main_group_drops_it_from_subscriptions():
     async def run():
         user = _user([2123, 2124], 2123)
-        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user))
+        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user), _FakeDelivery())
         await service.set_main_group(1, None)
         assert sorted(user.groups) == [2124]
         assert user.main_group is None
@@ -52,7 +60,7 @@ def test_clearing_main_group_drops_it_from_subscriptions():
 def test_same_main_group_keeps_subscriptions():
     async def run():
         user = _user([2123, 2124], 2123)
-        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user))
+        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user), _FakeDelivery())
         await service.set_main_group(1, 2123)
         assert sorted(user.groups) == [2123, 2124]
     asyncio.run(run())

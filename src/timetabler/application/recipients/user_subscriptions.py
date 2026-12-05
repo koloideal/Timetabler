@@ -1,3 +1,4 @@
+from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
 from timetabler.application.ports.repositories import (
     UserLookupRepository,
     UserSubscriptionRepository,
@@ -10,9 +11,11 @@ class UserSubscriptionService:
         self,
         lookup: UserLookupRepository,
         subscriptions: UserSubscriptionRepository,
+        direct_delivery: "DirectMessageDeliveryService",
     ) -> None:
         self.lookup = lookup
         self.subscriptions = subscriptions
+        self.direct_delivery = direct_delivery
 
     async def set_group_membership(
         self, user_id: int, group_id: int, subscribed: bool
@@ -44,6 +47,11 @@ class UserSubscriptionService:
         user = await self.lookup.get_by_id(user_id)
         if user is None:
             return None
+        if (
+            user.main_group is not None
+            and user.main_group != group_id
+        ):
+            await self.direct_delivery.drop_group_messages(user_id, user.main_group)
         groups = set(user.groups)
         if user.main_group is not None and user.main_group != group_id:
             groups.discard(user.main_group)

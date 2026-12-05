@@ -100,7 +100,6 @@ async def on_main_group_picked(
     users: FromDishka[UserLookupRepository],
     subscriptions: FromDishka[UserSubscriptionService],
     registry: FromDishka[UserRegistry],
-    direct_delivery: FromDishka[DirectMessageDeliveryService],
     notifier: FromDishka[CreatorNotifier],
 ) -> None:
     if _onboarding(manager):
@@ -108,15 +107,6 @@ async def on_main_group_picked(
         await _finish_onboarding(call, manager, registry, notifier)
         await manager.switch_to(UserMenuSG.main)
         return
-    before = await users.get_by_id(call.from_user.id)
-    if (
-        before is not None
-        and before.main_group is not None
-        and before.main_group != int(item_id)
-    ):
-        await direct_delivery.drop_group_messages(
-            call.from_user.id, before.main_group
-        )
     await subscriptions.set_main_group(call.from_user.id, int(item_id))
     await call.answer(f"⭐ Ваша группа — {item_id}")
     await manager.switch_to(UserMenuSG.subscriptions)
