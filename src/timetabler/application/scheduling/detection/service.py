@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Hashable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from timetabler.application.administration.error_reporting import ErrorReporter
@@ -238,9 +238,11 @@ class DetectRevision:
         content_hash: str,
     ) -> ValidatedSnapshot | None:
         parsed = self.parser.parse(sheet.values, default_date=for_date)
+        entries = await self.teacher_directory.dedupe_entries(parsed.entries)
+        deduped = replace(parsed, entries=entries)
         snapshot = ResolvedTimetable(
-            source_entries=parsed.entries,
-            lessons=self.timing.resolve(parsed, for_date),
+            source_entries=entries,
+            lessons=self.timing.resolve(deduped, for_date),
             base_audiences=parsed.base_audiences,
         )
         conflicts = conflict_groups(snapshot)
