@@ -17,8 +17,9 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig
+from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.study_group import StudyGroupService
-from timetabler.application.recipients.user import UserService
+from timetabler.application.recipients.user_preferences import UserPreferenceService
 from timetabler.application.scheduling.browse import (
     lessons_for_teacher,
 )
@@ -109,7 +110,7 @@ async def _now_info(
 @inject
 async def get_user_menu_data(
     dialog_manager: DialogManager,
-    user_service: FromDishka[UserService],
+    user_service: FromDishka[UserLookupRepository],
     study_group_service: FromDishka[StudyGroupService],
     schedule_catalog: FromDishka[ScheduleCatalog],
     app_config: FromDishka[AppConfig],
@@ -167,11 +168,12 @@ async def on_toggle_notifications(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    user_service: FromDishka[UserLookupRepository],
+    preferences: FromDishka[UserPreferenceService],
 ) -> None:
     user = await user_service.get_by_id(call.from_user.id)
     enabled = not (user.notifications_enabled if user else True)
-    await user_service.set_notifications(call.from_user.id, enabled)
+    await preferences.set_notifications(call.from_user.id, enabled)
     await call.answer(
         "🔔 Обновления расписания — со звуком"
         if enabled
@@ -209,7 +211,7 @@ async def _show_schedule(
     call: CallbackQuery,
     manager: DialogManager,
     for_date: date,
-    user_service: UserService,
+    user_service: UserLookupRepository,
     schedule_catalog: ScheduleCatalog,
     notifier: TelegramNotifier,
     app_config: AppConfig,
@@ -271,7 +273,7 @@ async def on_show_today(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    user_service: FromDishka[UserLookupRepository],
     schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
@@ -287,7 +289,7 @@ async def on_show_tomorrow(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    user_service: FromDishka[UserLookupRepository],
     schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],

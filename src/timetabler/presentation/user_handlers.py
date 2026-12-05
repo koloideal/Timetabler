@@ -9,7 +9,8 @@ from dishka import FromDishka
 
 from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.recipients.group_chat import GroupChatService
-from timetabler.application.recipients.user import UserService
+from timetabler.application.recipients.user_registry import UserRegistry
+from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.domain.users import SubgroupMode
 from timetabler.presentation.messages import (
@@ -32,12 +33,12 @@ def new_user_router() -> Router:
     async def start(
         message: Message,
         dialog_manager: DialogManager,
-        user_service: FromDishka[UserService],
+        user_registry: FromDishka[UserRegistry],
         group_chat_service: FromDishka[GroupChatService],
     ) -> None:
         if message.from_user is None:
             return
-        user = await user_service.sync_username(
+        user = await user_registry.sync_username(
             message.from_user.id, message.from_user.username
         )
         await dialog_manager.start(
@@ -102,7 +103,7 @@ def new_user_router() -> Router:
     async def on_subgroup_mode(
         call: CallbackQuery,
         schedule_catalog: FromDishka[ScheduleCatalog],
-        user_service: FromDishka[UserService],
+        subscriptions: FromDishka[UserSubscriptionService],
         app_config: FromDishka[AppConfig],
     ) -> None:
         try:
@@ -154,7 +155,7 @@ def new_user_router() -> Router:
                     rich_message=InputRichMessage(blocks=blocks),
                     reply_markup=markup,
                 )
-        await user_service.set_subgroup_mode(call.from_user.id, group_id, selected_mode)
+        await subscriptions.set_subgroup_mode(call.from_user.id, group_id, selected_mode)
         await call.answer()
 
     return router

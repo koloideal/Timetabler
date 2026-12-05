@@ -16,7 +16,9 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig
-from timetabler.application.recipients.user import UserService
+from timetabler.application.ports.repositories import UserLookupRepository
+from timetabler.application.recipients.user_moderation import UserModerationService
+from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
 from timetabler.application.scheduling.browse import (
     day_teachers,
     fuzzy_match,
@@ -35,11 +37,11 @@ from timetabler.presentation.user_dialogs.states import UserMenuSG
 @inject
 async def get_teachers_data(
     dialog_manager: DialogManager,
-    user_service: FromDishka[UserService],
+    users: FromDishka[UserLookupRepository],
     **kwargs: Any,
 ) -> dict[str, Any]:
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
-    user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
+    user = await users.get_by_id(event_from_user.id) if event_from_user else None
     teachers = sorted(user.teachers, key=str.lower) if user else []
     is_teacher_role = user is not None and user.role == UserRole.TEACHER
     if user is not None and user.self_teacher:
@@ -74,9 +76,9 @@ async def on_teacher_remove(
     widget: Select[str],
     manager: DialogManager,
     item_id: str,
-    user_service: FromDishka[UserService],
+    subscriptions: FromDishka[UserSubscriptionService],
 ) -> None:
-    await user_service.set_teacher_membership(call.from_user.id, item_id, False)
+    await subscriptions.set_teacher_membership(call.from_user.id, item_id, False)
     await call.answer(f"➖ {item_id} убран из подписок")
 
 
@@ -85,14 +87,14 @@ async def get_teacher_add_data(
     dialog_manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
     teacher_directory: FromDishka[TeacherDirectory],
-    user_service: FromDishka[UserService],
+    users: FromDishka[UserLookupRepository],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     query = str(dialog_manager.dialog_data.get("teacher_query") or "")
     index = await _teacher_index(schedule_catalog, teacher_directory, app_config)
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
-    user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
+    user = await users.get_by_id(event_from_user.id) if event_from_user else None
     subscribed = set(user.teachers) if user else set()
     candidates = [
         t for t in index
@@ -127,9 +129,9 @@ async def on_teacher_pick(
     widget: Select[str],
     manager: DialogManager,
     item_id: str,
-    user_service: FromDishka[UserService],
+    subscriptions: FromDishka[UserSubscriptionService],
 ) -> None:
-    await user_service.set_teacher_membership(call.from_user.id, item_id, True)
+    await subscriptions.set_teacher_membership(call.from_user.id, item_id, True)
     await call.answer(f"✅ Подписка на {item_id}")
     manager.dialog_data.pop("teacher_query", None)
     await manager.switch_to(UserMenuSG.teachers)
@@ -188,7 +190,8 @@ async def on_self_query_input(
 async def _apply_self_teacher(
     call: CallbackQuery,
     manager: DialogManager,
-    user_service: UserService,
+    subscriptions: UserSubscriptionService,
+    moderation: UserModerationService,
     name: str,
 ) -> None:
     if _onboarding(manager):
@@ -197,8 +200,8 @@ async def _apply_self_teacher(
         await call.answer(f"👤 Вы — {name}")
         await manager.switch_to(UserMenuSG.pick_main)
         return
-    await user_service.set_self_teacher(call.from_user.id, name)
-    await user_service.set_role(call.from_user.id, UserRole.TEACHER)
+    await subscriptions.set_self_teacher(call.from_user.id, name)
+    await moderation.set_role(call.from_user.id, UserRole.TEACHER)
     await call.answer(f"👤 Вы — {name}")
     manager.dialog_data.pop("self_query", None)
     await manager.switch_to(UserMenuSG.teachers)
@@ -210,9 +213,10 @@ async def on_self_teacher_pick(
     widget: Select[str],
     manager: DialogManager,
     item_id: str,
-    user_service: FromDishka[UserService],
+    subscriptions: FromDishka[UserSubscriptionService],
+    moderation: FromDishka[UserModerationService],
 ) -> None:
-    await _apply_self_teacher(call, manager, user_service, item_id)
+    await _apply_self_teacher(call, manager, subscriptions, moderation, item_id)
 
 
 @inject
@@ -220,9 +224,10 @@ async def on_self_pe_pick(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    subscriptions: FromDishka[UserSubscriptionService],
+    moderation: FromDishka[UserModerationService],
 ) -> None:
-    await _apply_self_teacher(call, manager, user_service, pe_teacher_name())
+    await _apply_self_teacher(call, manager, subscriptions, moderation, pe_teacher_name())
 
 
 @inject
@@ -230,7 +235,7 @@ async def on_self_teacher_clear(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    subscriptions: FromDishka[UserSubscriptionService],
 ) -> None:
-    await user_service.set_self_teacher(call.from_user.id, None)
+    await subscriptions.set_self_teacher(call.from_user.id, None)
     await call.answer("👤 Фамилия убрана")

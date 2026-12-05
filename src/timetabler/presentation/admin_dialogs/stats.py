@@ -8,10 +8,9 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.stats import StatsService
 from timetabler.application.config import AppConfig
-from timetabler.application.ports.repositories import RevisionReadRepository
+from timetabler.application.ports.repositories import RevisionReadRepository, UserRosterRepository
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatService
-from timetabler.application.recipients.user import UserService
 from timetabler.domain.recipients import ChannelStatus, GroupChatStatus
 from timetabler.presentation.messages.admin_stats import format_admin_stats
 
@@ -19,7 +18,7 @@ from timetabler.presentation.messages.admin_stats import format_admin_stats
 @inject
 async def get_admin_main_data(
     dialog_manager: DialogManager,
-    user_service: FromDishka[UserService],
+    user_service: FromDishka[UserRosterRepository],
     group_chat_service: FromDishka[GroupChatService],
     channel_service: FromDishka[ChannelService],
     revision_service: FromDishka[RevisionReadRepository],
@@ -27,7 +26,7 @@ async def get_admin_main_data(
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    users = await user_service.list_users()
+    users = await user_service.get_all()
     chats = await group_chat_service.list_chats()
     channels = await channel_service.list_channels()
     stats = await stats_service.dashboard(datetime.now(ZoneInfo("UTC")))

@@ -6,9 +6,9 @@ from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
 from timetabler.application.administration.feedback import FeedbackService
-from timetabler.application.ports.repositories import RevisionReadRepository
+from timetabler.application.ports.repositories import RevisionReadRepository, UserLookupRepository
 from timetabler.application.recipients.channel import ChannelService
-from timetabler.application.recipients.user import UserService
+from timetabler.application.recipients.user_moderation import UserModerationService
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import RevisionStatus
@@ -67,7 +67,6 @@ def new_admin_router() -> Router:
     @router.message(FeedbackReplyFilter(), F.chat.type == "private")
     async def on_feedback_reply(
         message: Message,
-        user_service: FromDishka[UserService],
         feedback_service: FromDishka[FeedbackService],
     ) -> None:
         if message.reply_to_message is None or message.from_user is None:
@@ -104,14 +103,15 @@ def new_admin_router() -> Router:
     @router.callback_query(F.data.startswith("fb:ban:"))
     async def on_feedback_ban(
         call: CallbackQuery,
-        user_service: FromDishka[UserService],
+        users: FromDishka[UserLookupRepository],
+        moderation: FromDishka[UserModerationService],
     ) -> None:
         user_id = int((call.data or "").rsplit(":", 1)[-1])
-        target = await user_service.get_by_id(user_id)
+        target = await users.get_by_id(user_id)
         if target is None:
             await call.answer("❌ Пользователь не найден", show_alert=True)
             return
-        updated = await user_service.set_banned(user_id, not target.is_banned)
+        updated = await moderation.set_banned(user_id, not target.is_banned)
         banned = updated.is_banned if updated else not target.is_banned
         if isinstance(call.message, Message):
             label = "🟢 Разбанить" if banned else "🔴 Забанить"

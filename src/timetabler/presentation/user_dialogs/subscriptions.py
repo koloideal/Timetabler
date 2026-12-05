@@ -13,8 +13,10 @@ from aiogram_dialog.widgets.kbd import (
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
+from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.study_group import StudyGroupService
-from timetabler.application.recipients.user import UserService
+from timetabler.application.recipients.user_registry import UserRegistry
+from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
 from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
 from timetabler.domain.users import UserRole
 from timetabler.presentation.telegram import TelegramNotifier
@@ -27,12 +29,12 @@ from timetabler.presentation.user_dialogs.states import UserMenuSG
 @inject
 async def get_pick_main_data(
     dialog_manager: DialogManager,
-    user_service: FromDishka[UserService],
+    users: FromDishka[UserLookupRepository],
     study_group_service: FromDishka[StudyGroupService],
     **kwargs: Any,
 ) -> dict[str, Any]:
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
-    user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
+    user = await users.get_by_id(event_from_user.id) if event_from_user else None
     groups = await study_group_service.list_groups()
     onboarding = _onboarding(dialog_manager)
     return {
@@ -57,16 +59,18 @@ async def on_main_group_picked(
     widget: Select[str],
     manager: DialogManager,
     item_id: str,
-    user_service: FromDishka[UserService],
+    users: FromDishka[UserLookupRepository],
+    subscriptions: FromDishka[UserSubscriptionService],
+    registry: FromDishka[UserRegistry],
     direct_delivery: FromDishka[DirectMessageDeliveryService],
     notifier: FromDishka[TelegramNotifier],
 ) -> None:
     if _onboarding(manager):
         manager.dialog_data["pending_main"] = int(item_id)
-        await _finish_onboarding(call, manager, user_service, notifier)
+        await _finish_onboarding(call, manager, registry, notifier)
         await manager.switch_to(UserMenuSG.main)
         return
-    before = await user_service.get_by_id(call.from_user.id)
+    before = await users.get_by_id(call.from_user.id)
     if (
         before is not None
         and before.main_group is not None
@@ -75,7 +79,7 @@ async def on_main_group_picked(
         await direct_delivery.drop_group_messages(
             call.from_user.id, before.main_group
         )
-    await user_service.set_main_group(call.from_user.id, int(item_id))
+    await subscriptions.set_main_group(call.from_user.id, int(item_id))
     await call.answer(f"⭐ Ваша группа — {item_id}")
     await manager.switch_to(UserMenuSG.groups)
 
@@ -85,19 +89,20 @@ async def on_main_group_cleared(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    users: FromDishka[UserLookupRepository],
+    subscriptions: FromDishka[UserSubscriptionService],
     direct_delivery: FromDishka[DirectMessageDeliveryService],
 ) -> None:
     if _onboarding(manager):
         manager.dialog_data.pop("pending_main", None)
         await call.answer("⭐ Своя группа убрана")
         return
-    before = await user_service.get_by_id(call.from_user.id)
+    before = await users.get_by_id(call.from_user.id)
     if before is not None and before.main_group is not None:
         await direct_delivery.drop_group_messages(
             call.from_user.id, before.main_group
         )
-    await user_service.set_main_group(call.from_user.id, None)
+    await subscriptions.set_main_group(call.from_user.id, None)
     await call.answer("⭐ Своя группа убрана")
     await manager.switch_to(UserMenuSG.groups)
 
@@ -105,12 +110,12 @@ async def on_main_group_cleared(
 @inject
 async def get_user_groups_data(
     dialog_manager: DialogManager,
-    user_service: FromDishka[UserService],
+    users: FromDishka[UserLookupRepository],
     study_group_service: FromDishka[StudyGroupService],
     **kwargs: Any,
 ) -> dict[str, Any]:
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
-    user = await user_service.get_by_id(event_from_user.id) if event_from_user else None
+    user = await users.get_by_id(event_from_user.id) if event_from_user else None
     onboarding = _onboarding(dialog_manager)
     if onboarding:
         pending_main = dialog_manager.dialog_data.get("pending_main")
@@ -146,7 +151,7 @@ async def on_group_toggled(
     widget: ManagedMultiselect[str],
     manager: DialogManager,
     item_id: str,
-    user_service: FromDishka[UserService],
+    subscriptions: FromDishka[UserSubscriptionService],
     direct_delivery: FromDishka[DirectMessageDeliveryService],
 ) -> None:
     checked = widget.is_checked(item_id)
@@ -164,16 +169,16 @@ async def on_group_toggled(
         await direct_delivery.drop_group_messages(
             event_from_user.id, int(item_id)
         )
-    await user_service.set_group_membership(event_from_user.id, int(item_id), checked)
+    await subscriptions.set_group_membership(event_from_user.id, int(item_id), checked)
 
 
 async def _finish_onboarding(
     call: CallbackQuery,
     manager: DialogManager,
-    user_service: UserService,
+    registry: UserRegistry,
     notifier: TelegramNotifier,
 ) -> None:
-    user = await user_service.complete_onboarding(
+    user = await registry.complete_onboarding(
         call.from_user.id,
         call.from_user.username,
         main_group=manager.dialog_data.get("pending_main"),
@@ -192,7 +197,7 @@ async def on_pick_main_done(
     button: Button,
     manager: DialogManager,
     study_group_service: FromDishka[StudyGroupService],
-    user_service: FromDishka[UserService],
+    registry: FromDishka[UserRegistry],
     notifier: FromDishka[TelegramNotifier],
 ) -> None:
     if not _onboarding(manager):
@@ -207,7 +212,7 @@ async def on_pick_main_done(
             "⭐ Сначала выберите свою группу", show_alert=True
         )
         return
-    await _finish_onboarding(call, manager, user_service, notifier)
+    await _finish_onboarding(call, manager, registry, notifier)
     await manager.switch_to(UserMenuSG.main)
 
 
@@ -216,7 +221,7 @@ async def on_groups_done(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    registry: FromDishka[UserRegistry],
     study_group_service: FromDishka[StudyGroupService],
     notifier: FromDishka[TelegramNotifier],
 ) -> None:
@@ -231,5 +236,5 @@ async def on_groups_done(
             )
             await manager.switch_to(UserMenuSG.pick_main)
             return
-        await _finish_onboarding(call, manager, user_service, notifier)
+        await _finish_onboarding(call, manager, registry, notifier)
     await manager.switch_to(UserMenuSG.main)

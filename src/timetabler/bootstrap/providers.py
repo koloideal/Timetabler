@@ -43,8 +43,11 @@ from timetabler.application.recipients.manageable_chats import ManageableChatsSe
 from timetabler.application.recipients.prune_dead_chats import PruneDeadChats
 from timetabler.application.recipients.study_group import StudyGroupService
 from timetabler.application.recipients.track_user_activity import TrackUserActivity
-from timetabler.application.recipients.user import UserService
 from timetabler.application.recipients.user_directory import UserDirectory
+from timetabler.application.recipients.user_moderation import UserModerationService
+from timetabler.application.recipients.user_preferences import UserPreferenceService
+from timetabler.application.recipients.user_registry import UserRegistry
+from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.detection.service import DetectionState, DetectRevision
 from timetabler.application.scheduling.detection.snapshots import SheetSnapshotReader
@@ -157,7 +160,10 @@ class ServicesProvider(Provider):
     scope = Scope.REQUEST
 
     services = provide_all(
-        UserService,
+        UserRegistry,
+        UserSubscriptionService,
+        UserPreferenceService,
+        UserModerationService,
         CheckUserAccess,
         TrackUserActivity,
         UserDirectory,

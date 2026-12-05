@@ -14,7 +14,7 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.feedback import FeedbackService
 from timetabler.application.config import CreatorConfig
-from timetabler.application.recipients.user import UserService
+from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.domain.users import UserRole
 from timetabler.presentation.telegram import TelegramNotifier
 from timetabler.presentation.user_dialogs.states import UserMenuSG
@@ -25,7 +25,7 @@ async def on_feedback_input(
     message: ChatEvent,
     widget: MessageInput,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    user_service: FromDishka[UserLookupRepository],
     notifier: FromDishka[TelegramNotifier],
     config: FromDishka[CreatorConfig],
     feedback_service: FromDishka[FeedbackService],

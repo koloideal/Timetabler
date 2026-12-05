@@ -11,12 +11,12 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig, CreatorConfig
+from timetabler.application.ports.repositories import UserRosterRepository
 from timetabler.application.recipients.study_group import (
     GroupAliasTooLongError,
     StudyGroupInUseError,
     StudyGroupService,
 )
-from timetabler.application.recipients.user import UserService
 from timetabler.presentation.admin_dialogs.shared import (
     _is_creator,
     _user_button_label,
@@ -76,14 +76,14 @@ async def get_group_detail_data(
 @inject
 async def get_group_users_data(
     dialog_manager: DialogManager,
-    user_service: FromDishka[UserService],
+    user_service: FromDishka[UserRosterRepository],
     config: FromDishka[CreatorConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     group_id = dialog_manager.dialog_data.get("selected_group_id")
     if not group_id:
         return {}
-    users = await user_service.list_by_group(group_id)
+    users = await user_service.get_subscribed_to_group(group_id)
     rows = []
     for user in users:
         star = "⭐ " if user.main_group == int(group_id) else ""

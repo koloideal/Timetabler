@@ -22,6 +22,10 @@ from timetabler.application.ports.repositories import (
     UserRosterRepository,
     UserSubscriptionRepository,
 )
+from timetabler.application.recipients.user_moderation import UserModerationService
+from timetabler.application.recipients.user_preferences import UserPreferenceService
+from timetabler.application.recipients.user_registry import UserRegistry
+from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
 from timetabler.bootstrap.container import build_container
 from timetabler.infrastructure.config.models import BotConfig, Config, GoogleConfig, PostgresConfig
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
@@ -46,6 +50,13 @@ def test_composition_root_binds_sender_ports_and_leaf_adapters():
             ):
                 assert await container.get(port) is not None
             async with container() as request:
+                for service in (
+                    UserRegistry,
+                    UserSubscriptionService,
+                    UserPreferenceService,
+                    UserModerationService,
+                ):
+                    assert await request.get(service) is not None
                 for port in (
                     RevisionReadRepository,
                     RevisionWriteRepository,

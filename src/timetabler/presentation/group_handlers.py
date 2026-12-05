@@ -7,9 +7,9 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.types import ChatMemberUpdated
 from dishka import FromDishka
 
+from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatService
-from timetabler.application.recipients.user import UserService
 from timetabler.domain.recipients import GroupChatStatus
 from timetabler.presentation.messages import channel_approval_markup, group_setup_markup
 from timetabler.presentation.telegram import TelegramNotifier
@@ -25,7 +25,7 @@ def new_group_router() -> Router:
         event: ChatMemberUpdated,
         group_chat_service: FromDishka[GroupChatService],
         channel_service: FromDishka[ChannelService],
-        user_service: FromDishka[UserService],
+        user_service: FromDishka[UserLookupRepository],
         notifier: FromDishka[TelegramNotifier],
     ) -> None:
         status = event.new_chat_member.status

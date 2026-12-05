@@ -15,11 +15,10 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig
 from timetabler.application.exceptions import SheetAccessError
-from timetabler.application.ports.repositories import RevisionReadRepository
+from timetabler.application.ports.repositories import RevisionReadRepository, UserLookupRepository
 from timetabler.application.recipients.study_group import (
     StudyGroupService,
 )
-from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
@@ -200,7 +199,7 @@ async def _send_schedule_preview(
     schedule_catalog: ScheduleCatalog,
     notifier: TelegramNotifier,
     app_config: AppConfig,
-    user_service: UserService,
+    user_service: UserLookupRepository,
 ) -> None:
     target = _picked_schedule_date(manager, app_config)
     day = await schedule_catalog.day_schedule(target, call.from_user.id)
@@ -232,7 +231,7 @@ async def on_schedule_group_selected(
     schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
-    user_service: FromDishka[UserService],
+    user_service: FromDishka[UserLookupRepository],
 ) -> None:
     await _send_schedule_preview(
         call, manager, int(item_id),
@@ -248,7 +247,7 @@ async def on_schedule_all_groups(
     schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
-    user_service: FromDishka[UserService],
+    user_service: FromDishka[UserLookupRepository],
 ) -> None:
     await _send_schedule_preview(
         call, manager, None,

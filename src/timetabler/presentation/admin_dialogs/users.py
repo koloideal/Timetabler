@@ -16,8 +16,10 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.models import UserAccount
-from timetabler.application.recipients.user import UserService
+from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.user_directory import UserDirectory
+from timetabler.application.recipients.user_moderation import UserModerationService
+from timetabler.application.recipients.user_preferences import UserPreferenceService
 from timetabler.application.scheduling.browse import fuzzy_match
 from timetabler.domain.users import User, UserRole
 from timetabler.presentation.admin_dialogs.shared import (
@@ -270,11 +272,12 @@ async def on_ban_toggle(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    users: FromDishka[UserLookupRepository],
+    moderation: FromDishka[UserModerationService],
     config: FromDishka[CreatorConfig],
 ) -> None:
     user_id = manager.dialog_data.get("selected_user_id")
-    target = await user_service.get_by_id(user_id) if user_id else None
+    target = await users.get_by_id(user_id) if user_id else None
     if not target:
         await call.answer("❌ Пользователь не найден", show_alert=True)
         return
@@ -283,7 +286,7 @@ async def on_ban_toggle(
         await call.answer("❌ Нельзя заблокировать этого пользователя", show_alert=True)
         return
 
-    updated = await user_service.set_banned(target.user_id, not target.is_banned)
+    updated = await moderation.set_banned(target.user_id, not target.is_banned)
     if updated:
         await call.answer(
             "🟢 Пользователь разблокирован" if not updated.is_banned else "🔴 Пользователь заблокирован",
@@ -298,14 +301,15 @@ async def on_xlsx_toggle(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    users: FromDishka[UserLookupRepository],
+    preferences: FromDishka[UserPreferenceService],
 ) -> None:
     user_id = manager.dialog_data.get("selected_user_id")
-    target = await user_service.get_by_id(user_id) if user_id else None
+    target = await users.get_by_id(user_id) if user_id else None
     if not target:
         await call.answer("❌ Пользователь не найден", show_alert=True)
         return
-    updated = await user_service.set_xlsx_recipient(
+    updated = await preferences.set_xlsx_recipient(
         target.user_id, not target.xlsx_recipient
     )
     if updated:
@@ -320,11 +324,11 @@ async def on_xlsx_toggle(
 @inject
 async def get_xlsx_recipients_data(
     dialog_manager: DialogManager,
-    user_service: FromDishka[UserService],
+    preferences: FromDishka[UserPreferenceService],
     config: FromDishka[CreatorConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    recipients = await user_service.xlsx_recipients()
+    recipients = await preferences.xlsx_recipients()
     return {
         "users": _user_rows(recipients, config.creator_id),
         "total": len(recipients),
@@ -369,14 +373,14 @@ async def on_user_delete(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserService],
+    moderation: FromDishka[UserModerationService],
     config: FromDishka[CreatorConfig],
 ) -> None:
     user_id = manager.dialog_data.get("selected_user_id")
     if not user_id or user_id == config.creator_id:
         await call.answer("❌ Этого пользователя удалить нельзя", show_alert=True)
         return
-    deleted = await user_service.delete_user(user_id)
+    deleted = await moderation.delete_user(user_id)
     if not deleted:
         await call.answer("❌ Пользователь не найден", show_alert=True)
         return

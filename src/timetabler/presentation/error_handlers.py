@@ -6,7 +6,7 @@ from aiogram_dialog.api.exceptions import NoContextError, OutdatedIntent, Unknow
 from dishka import FromDishka
 
 from timetabler.application.config import CreatorConfig
-from timetabler.application.recipients.user import UserService
+from timetabler.application.recipients.user_registry import UserRegistry
 from timetabler.presentation.admin_dialogs import AdminPanelSG
 from timetabler.presentation.user_dialogs import UserMenuSG
 
@@ -23,7 +23,7 @@ async def _restart_menu(
     event: ErrorEvent,
     dialog_manager: DialogManager,
     config: CreatorConfig,
-    user_service: UserService,
+    user_service: UserRegistry,
 ) -> None:
     user_id = _extract_user_id(event)
     if user_id is None:
@@ -51,7 +51,7 @@ def new_error_router() -> Router:
         event: ErrorEvent,
         dialog_manager: DialogManager,
         config: FromDishka[CreatorConfig],
-        user_service: FromDishka[UserService],
+        user_service: FromDishka[UserRegistry],
     ) -> None:
         if not isinstance(event.exception, UnknownIntent):
             raise event.exception
@@ -62,7 +62,7 @@ def new_error_router() -> Router:
         event: ErrorEvent,
         dialog_manager: DialogManager,
         config: FromDishka[CreatorConfig],
-        user_service: FromDishka[UserService],
+        user_service: FromDishka[UserRegistry],
     ) -> None:
         if not isinstance(event.exception, OutdatedIntent):
             raise event.exception
@@ -73,7 +73,7 @@ def new_error_router() -> Router:
         event: ErrorEvent,
         dialog_manager: DialogManager,
         config: FromDishka[CreatorConfig],
-        user_service: FromDishka[UserService],
+        user_service: FromDishka[UserRegistry],
     ) -> None:
         if not isinstance(event.exception, UnknownState):
             raise event.exception
@@ -84,7 +84,7 @@ def new_error_router() -> Router:
         event: ErrorEvent,
         dialog_manager: DialogManager,
         config: FromDishka[CreatorConfig],
-        user_service: FromDishka[UserService],
+        user_service: FromDishka[UserRegistry],
     ) -> None:
         if not isinstance(event.exception, NoContextError):
             raise event.exception
