@@ -55,7 +55,9 @@ from timetabler.application.scheduling.poller import PollingState, SheetsPoller
 from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
 from timetabler.application.scheduling.publishing.deliver_group_chat import DeliverGroupChat
 from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
+from timetabler.application.scheduling.publishing.finalize_publication import FinalizePublication
 from timetabler.application.scheduling.publishing.group_chat_delivery import GroupChatDeliveryService
+from timetabler.application.scheduling.publishing.prepare_publication import PreparePublication
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.publishing.resend_day import ResendDay
 from timetabler.application.scheduling.publishing.revision_delivery import RevisionDeliveryExecutor
@@ -191,6 +193,8 @@ class ServicesProvider(Provider):
         DirectMessageDeliveryService,
         TeacherChangeDetector,
         RevisionDeliveryExecutor,
+        PreparePublication,
+        FinalizePublication,
         XlsxDistributionService,
         PublishRevision,
         ResendDay,

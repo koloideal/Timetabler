@@ -10,7 +10,9 @@ from timetabler.application.ports import ChatDelivery
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
 from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
+from timetabler.application.scheduling.publishing.finalize_publication import FinalizePublication
 from timetabler.application.scheduling.publishing.group_chat_delivery import GroupChatDeliveryService
+from timetabler.application.scheduling.publishing.prepare_publication import PreparePublication
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.publishing.revision_delivery import RevisionDeliveryExecutor
 from timetabler.application.scheduling.publishing.teacher_changes import TeacherChangeDetector
@@ -456,7 +458,8 @@ class PublishingHarness:
             self.config,
             None,
         )
-        self.publish_interactor = PublishRevision(
+        transitions = RevisionTransitions(self.revisions_dao)
+        prepare = PreparePublication(
             self.session,
             self.channels_dao,
             self.group_chats_dao,
@@ -464,11 +467,19 @@ class PublishingHarness:
             self.deliveries_dao,
             self.schedule_catalog,
             TeacherChangeDetector(self.revisions_dao, self.schedule_catalog),
-            self.delivery_executor,
-            self.xlsx_distribution,
+            transitions,
+        )
+        finalize = FinalizePublication(
+            self.session,
+            transitions,
             self.notifier,
             self.config,
-            RevisionTransitions(self.revisions_dao),
+        )
+        self.publish_interactor = PublishRevision(
+            prepare,
+            self.delivery_executor,
+            finalize,
+            self.xlsx_distribution,
         )
         self.withdraw_interactor = WithdrawDay(
             self.sender,
@@ -653,7 +664,7 @@ async def _test_channel_always_resends_and_deletes_old():
     sender = _ChannelSender()
     service = make_service(users=(), sender=sender, sent=sent)
     service.channels_dao = _ChannelsDAO()
-    service.publish_interactor.channels_dao = service.channels_dao
+    service.publish_interactor.prepare.channels_dao = service.channels_dao
     await service._publish(_revision())
     assert sender.events == [("send", -500), ("delete", 777)]
     assert [m.message_id for m in sent.rows] == [900]
