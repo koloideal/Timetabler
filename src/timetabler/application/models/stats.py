@@ -10,7 +10,7 @@ class UserStats:
     new_7d: int
     active_24h: int
     active_7d: int
-    top_groups: list[tuple[str, int]]
+    top_groups: list[tuple[int, int]]
     top_teachers: list[tuple[str, int]] = field(default_factory=list)
     top_active: list[tuple[str, int, int]] = field(default_factory=list)
 

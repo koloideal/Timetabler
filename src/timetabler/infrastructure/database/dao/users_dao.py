@@ -93,7 +93,7 @@ class UsersDAO(
         return [self._map_to_domain(u) for u in result.scalars().all()]
 
     async def get_subscribed_to_group(self, group_id: int) -> list[User]:
-        query = select(OrmUser).where(OrmUser.groups.any(literal(str(group_id))))
+        query = select(OrmUser).where(OrmUser.groups.any(literal(group_id)))
         result = await self.execute(query)
         return [self._map_to_domain(u) for u in result.scalars().all()]
 
@@ -101,7 +101,7 @@ class UsersDAO(
         stmt = (
             update(OrmUser)
             .where(OrmUser.user_id == user_id)
-            .values(groups=[str(g) for g in groups])
+            .values(groups=groups)
             .returning(OrmUser)
         )
         result = await self.execute(stmt)
@@ -392,7 +392,7 @@ class UsersDAO(
             username=orm_user.username,
             is_banned=orm_user.is_banned,
             notifications_enabled=orm_user.notifications_enabled,
-            groups=[int(g) for g in orm_user.groups if str(g).isdigit()],
+            groups=list(orm_user.groups),
             created_at=orm_user.created_at,
             subgroup_modes={
                 int(g): SubgroupMode(mode)

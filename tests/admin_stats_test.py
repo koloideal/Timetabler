@@ -12,7 +12,7 @@ def stats(**kw):
     base = dict(
         total=62, banned=2, notifications_off=5,
         new_24h=1, new_7d=6, active_24h=18, active_7d=41,
-        top_groups=[("2123", 14), ("2124", 11)],
+        top_groups=[(2123, 14), (2124, 11)],
     )
     base.update(kw)
     return DashboardStats(

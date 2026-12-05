@@ -67,7 +67,7 @@ class StudyGroupsDAO(SqlAlchemyDAO, StudyGroupRepository, StudyGroupUsageReposit
         )
         user_subscriptions = await self._count(
             select(func.count()).select_from(OrmUser).where(
-                OrmUser.groups.any(literal(str(group_id)))
+                OrmUser.groups.any(literal(group_id))
             )
         )
         main_group_users = await self._count(
