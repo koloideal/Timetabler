@@ -1,12 +1,16 @@
 from typing import Any
 
 from aiogram.types import CallbackQuery, Message
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
+    Row,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -22,7 +26,7 @@ from timetabler.presentation.admin_dialogs.shared import (
     _user_button_label,
 )
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
-from timetabler.presentation.admin_dialogs.users import _user_icons
+from timetabler.presentation.admin_dialogs.users import _user_icons, on_user_selected
 
 
 @inject
@@ -163,3 +167,85 @@ async def on_group_delete_confirm(
         return
     await call.answer("🗑 Группа удалена" if removed else "❌ Не удалось удалить", show_alert=True)
     await manager.switch_to(AdminPanelSG.groups_list)
+
+def build_group_windows() -> list[Window]:
+    return [
+        Window(
+            Format("<b>🎓 Группы</b>\n\nВсего: {total_groups}"),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="group_select",
+                    item_id_getter=lambda x: x[1],
+                    items="groups",
+                    on_click=on_group_selected,
+                ),
+                id="groups_scroll",
+                width=3,
+                height=7,
+                hide_on_single_page=True,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_main_groups", state=AdminPanelSG.main),
+            state=AdminPanelSG.groups_list,
+            getter=get_groups_list_data,
+        ),
+        Window(
+            Format(
+                "<b>🎓 Группа {group_id}</b>\n\n"
+                "<b>Алиас:</b> {alias}\n"
+                "<b>Создана:</b> {created_at}"
+            ),
+            SwitchTo(Const("👥 Подписчики"), id="group_users", state=AdminPanelSG.group_users),
+            SwitchTo(Const("✏️ Изменить алиас"), id="edit_alias", state=AdminPanelSG.group_alias_edit, when="is_creator"),
+            SwitchTo(Const("🗑 Удалить группу"), id="del_group", state=AdminPanelSG.group_del_confirm, when="is_creator"),
+            SwitchTo(Const("◀️ Назад"), id="back_groups", state=AdminPanelSG.groups_list),
+            state=AdminPanelSG.group_detail,
+            getter=get_group_detail_data,
+        ),
+        Window(
+            Format("<b>🎓 Группа {group_id}</b>\n\nПодписчиков: {total_users}"),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="group_user_select",
+                    item_id_getter=lambda x: x[1],
+                    items="users",
+                    on_click=on_user_selected,
+                ),
+                id="group_users_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_group_detail_users", state=AdminPanelSG.group_detail),
+            state=AdminPanelSG.group_users,
+            getter=get_group_users_data,
+        ),
+        Window(
+            Format(
+                "<b>🗑 Удаление группы</b>\n\n"
+                "Удалить группу {group_id}?\n\n"
+                "<blockquote><b>ID:</b> {group_id}\n<b>Алиас:</b> {alias}</blockquote>\n\n"
+                "⚠️ <i>Действие необратимо</i>"
+            ),
+            Row(
+                Button(Const("✅ Да, удалить"), id="confirm_del_group", on_click=on_group_delete_confirm),
+                SwitchTo(Const("❌ Отмена"), id="back_group_detail", state=AdminPanelSG.group_detail),
+            ),
+            state=AdminPanelSG.group_del_confirm,
+            getter=get_group_detail_data,
+        ),
+        Window(
+            Format(
+                "<b>🎓 Группа {group_id}</b>\n\n"
+                "<b>Текущий алиас:</b> {alias}\n\n"
+                "💬 <b>Введите новый алиас</b>:\n"
+                "<i>(максимум {max_alias} символов)</i>"
+            ),
+            MessageInput(on_edit_group_alias_input, content_types=["text"]),
+            Button(Const("🗑 Без алиаса"), id="clear_alias", on_click=on_group_alias_clear),
+            SwitchTo(Const("◀️ Назад"), id="back_group_detail_alias", state=AdminPanelSG.group_detail),
+            state=AdminPanelSG.group_alias_edit,
+            getter=get_group_detail_data,
+        ),
+    ]

@@ -3,12 +3,15 @@ import re
 from typing import Any
 
 from aiogram.types import CallbackQuery, Message
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -135,3 +138,49 @@ async def on_sheet_id_input(
     await sheets_service.set_spreadsheet(weekday, spreadsheet_id)
     await message.answer("✅ Таблица привязана")
     await manager.switch_to(AdminPanelSG.sheets_list)
+
+def build_sheet_windows() -> list[Window]:
+    return [
+        Window(
+            Const("<b>📊 Таблицы</b>\n\nВыберите день недели:"),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="sheet_select",
+                    item_id_getter=lambda x: x[1],
+                    items="sheets",
+                    on_click=on_weekday_selected,
+                ),
+                id="sheets_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_main_sheets", state=AdminPanelSG.main),
+            state=AdminPanelSG.sheets_list,
+            getter=get_sheets_list_data,
+        ),
+        Window(
+            Format(
+                "<b>📊 Таблица · {weekday_name}</b>\n\n"
+                "<b>ID:</b> {spreadsheet_id}\n"
+                "<b>Шапка:</b> {last_header}"
+            ),
+            SwitchTo(Const("✏️ Задать ID"), id="set_sheet_id", state=AdminPanelSG.sheet_set_input),
+            Button(Const("🗑 Очистить ID"), id="clear_sheet_id", on_click=on_sheet_clear, when="has_id"),
+            SwitchTo(Const("◀️ Назад"), id="back_sheets", state=AdminPanelSG.sheets_list),
+            state=AdminPanelSG.sheet_detail,
+            getter=get_sheet_detail_data,
+        ),
+        Window(
+            Format(
+                "<b>📊 Таблица · {weekday_name}</b>\n\n"
+                "💬 <b>Введите ID таблицы или ссылку</b>:\n"
+                "<i>docs.google.com/spreadsheets/d/&lt;ID&gt;/edit</i>"
+            ),
+            MessageInput(on_sheet_id_input, content_types=["text"]),
+            SwitchTo(Const("◀️ Назад"), id="back_sheet_detail", state=AdminPanelSG.sheet_detail),
+            state=AdminPanelSG.sheet_set_input,
+            getter=get_sheet_detail_data,
+        ),
+    ]

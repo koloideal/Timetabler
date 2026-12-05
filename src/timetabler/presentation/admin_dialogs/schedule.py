@@ -3,13 +3,19 @@ from typing import Any
 
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.kbd import (
     Button,
+    Calendar,
     ManagedCalendar,
+    Row,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -22,6 +28,7 @@ from timetabler.application.recipients.study_group import (
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
+from timetabler.application.scheduling.publishing.resend_day import ResendDay
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision, RevisionStatus
@@ -298,3 +305,102 @@ async def on_xlsx_selected(
     await _send_schedule_xlsx(
         call, _picked_schedule_date(manager, app_config), sheets_service
     )
+
+@inject
+async def on_resend_day(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    resend_day: FromDishka[ResendDay],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    target = _picked_schedule_date(manager, app_config)
+    await call.answer("📤 Дошлю тем, у кого нет свежего расписания…")
+    revision_id = await resend_day.execute(target)
+    if revision_id is None:
+        await call.answer("❌ Нет опубликованной ревизии за этот день", show_alert=True)
+
+
+@inject
+async def on_reparse_day(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    sheets_service: FromDishka[SheetsService],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    target = _picked_schedule_date(manager, app_config)
+    await sheets_service.set_last_hash(target.weekday(), "")
+    await call.answer(
+        "🔄 Лист будет перечитан на ближайшем опросе (до 3 минут)",
+        show_alert=True,
+    )
+
+
+def build_schedule_windows() -> list[Window]:
+    return [
+        Window(
+            Const(
+                "<b>📅 Расписание</b>\n\n"
+                "Выберите дату:"
+            ),
+            Calendar(id="schedule_cal", on_click=on_schedule_date_selected),
+            Row(
+                Button(Const("📅 Сегодня"), id="sched_today", on_click=on_schedule_today),
+                Button(Const("📅 Завтра"), id="sched_tomorrow", on_click=on_schedule_tomorrow),
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_main_sched", state=AdminPanelSG.main),
+            state=AdminPanelSG.schedule_view,
+        ),
+        Window(
+            Format(
+                "<b>📅 Расписание</b>\n\n"
+                "<b>День:</b> {schedule_date}\n"
+                "<b>Групп:</b> {groups}\n"
+                "<b>Пар:</b> {lessons}\n"
+                "<b>Ревизия:</b> {revision_status}\n\n"
+                "Выберите группу для просмотра:"
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="schedule_group_select",
+                    item_id_getter=lambda x: x[1],
+                    items="schedule_groups",
+                    on_click=SimpleEventProcessor(on_schedule_group_selected),
+                ),
+                id="schedule_groups_scroll",
+                width=3,
+                height=7,
+                hide_on_single_page=True,
+                when="has_schedule",
+            ),
+            Row(
+                Button(
+                    Const("👥 Все группы"), id="sched_all_groups",
+                    on_click=on_schedule_all_groups, when="has_schedule",
+                ),
+                Button(Const("📤 XLSX"), id="xlsx_selected", on_click=on_xlsx_selected),
+            ),
+            Row(
+                Button(
+                    Const("✅ Аппрув"), id="rev_approve_day",
+                    on_click=on_revision_approve_day, when="has_pending",
+                ),
+                Button(
+                    Const("❌ Реджект"), id="rev_reject_day",
+                    on_click=on_revision_reject_day, when="has_pending",
+                ),
+            ),
+            Row(
+                Button(
+                    Const("📤 Дослать всем"), id="resend_day",
+                    on_click=on_resend_day, when="has_schedule",
+                ),
+                Button(Const("🔄 Перепарсить"), id="reparse_day", on_click=on_reparse_day),
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_to_calendar", state=AdminPanelSG.schedule_view),
+            state=AdminPanelSG.schedule_day,
+            getter=get_schedule_view_data,
+        ),
+    ]

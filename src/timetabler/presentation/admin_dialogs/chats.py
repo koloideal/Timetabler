@@ -2,11 +2,15 @@ from typing import Any
 
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BufferedInputFile, CallbackQuery
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.kbd import (
     Button,
+    Row,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -195,3 +199,75 @@ async def on_chat_delete_confirm(
     await group_chat_service.remove(chat_id)
     await call.answer("🗑 Чат удалён, я вышел из него", show_alert=True)
     await manager.switch_to(AdminPanelSG.chats_list)
+
+def build_chat_windows() -> list[Window]:
+    return [
+        Window(
+            Format("<b>💬 Чаты</b>\n\nВсего: {total_chats}"),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="chat_select",
+                    item_id_getter=lambda x: x[1],
+                    items="chats",
+                    on_click=on_chat_selected,
+                ),
+                id="chats_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_main_chats", state=AdminPanelSG.main),
+            state=AdminPanelSG.chats_list,
+            getter=get_chats_list_data,
+        ),
+        Window(
+            Format(
+                "<b>💬 Чат</b>\n\n"
+                "<b>Название:</b> {title}\n"
+                "<b>ID:</b> {chat_id}\n"
+                "<b>Статус:</b> {status}\n"
+                "<b>Группы:</b> {groups}\n"
+                "<b>Закреп:</b> {pin}\n"
+                "<b>Добавлен:</b> {added_at}"
+            ),
+            Button(Const("🔴 Выключить"), id="chat_disable", on_click=on_chat_toggle, when="is_active"),
+            Button(Const("🟢 Включить"), id="chat_enable", on_click=on_chat_toggle, when="can_enable"),
+            Row(
+                Button(Const("📜 Лог"), id="chat_log_open", on_click=on_chat_log_open),
+                SwitchTo(Const("🗑 Удалить"), id="chat_delete", state=AdminPanelSG.chat_del_confirm),
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_to_chats", state=AdminPanelSG.chats_list),
+            state=AdminPanelSG.chat_detail,
+            getter=get_chat_detail_data,
+        ),
+        Window(
+            Format(
+                "<b>📜 Лог · {chat_title}</b>\n\n"
+                "<b>Всего сообщений:</b> {total}\n"
+                "<b>Страница:</b> {page}\n\n"
+                "Выберите страницу и нажмите «📤 HTML» — пришлю файл с перепиской."
+            ),
+            Row(
+                Button(Const("⏪ Старее"), id="chat_log_older", on_click=on_chat_log_older, when="has_older"),
+                Button(Const("Новее ⏩"), id="chat_log_newer", on_click=on_chat_log_newer, when="has_newer"),
+            ),
+            Button(Const("📤 HTML"), id="chat_log_export", on_click=on_chat_log_export, when="has_messages"),
+            SwitchTo(Const("◀️ Назад"), id="back_chat_detail_log", state=AdminPanelSG.chat_detail),
+            state=AdminPanelSG.chat_log,
+            getter=get_chat_log_data,
+        ),
+        Window(
+            Format(
+                "<b>🗑 Удаление чата</b>\n\n"
+                "Удалить чат «{title}» ({chat_id})?\n\n"
+                "⚠️ <i>Бот выйдет из чата, расписание туда приходить перестанет.</i>"
+            ),
+            Row(
+                Button(Const("✅ Да, удалить"), id="confirm_del_chat", on_click=on_chat_delete_confirm),
+                SwitchTo(Const("❌ Отмена"), id="back_chat_detail_del", state=AdminPanelSG.chat_detail),
+            ),
+            state=AdminPanelSG.chat_del_confirm,
+            getter=get_chat_detail_data,
+        ),
+    ]

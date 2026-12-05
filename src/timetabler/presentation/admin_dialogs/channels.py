@@ -2,11 +2,14 @@ from typing import Any
 
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.kbd import (
     Button,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -162,3 +165,43 @@ async def on_channel_delete(
     await channel_service.remove(chat_id)
     await call.answer("🗑 Канал удалён, я вышел из него")
     await manager.switch_to(AdminPanelSG.channels_list)
+
+def build_channel_windows() -> list[Window]:
+    return [
+        Window(
+            Format("<b>📢 Каналы</b>\n\nВсего: {total_channels}"),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="channel_select",
+                    item_id_getter=lambda x: x[1],
+                    items="channels",
+                    on_click=on_channel_selected,
+                ),
+                id="channels_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_main_channels", state=AdminPanelSG.main),
+            state=AdminPanelSG.channels_list,
+            getter=get_channels_list_data,
+        ),
+        Window(
+            Format(
+                "<b>📢 Канал</b>\n\n"
+                "<b>Название:</b> {title}\n"
+                "<b>ID:</b> {chat_id}\n"
+                "<b>Статус:</b> {status}\n"
+                "<b>Добавлен:</b> {added_at}"
+            ),
+            Button(Const("✅ Одобрить"), id="ch_approve", on_click=on_channel_approve_btn, when="is_pending"),
+            Button(Const("🔴 Отключить"), id="ch_disable", on_click=on_channel_disable, when="is_approved"),
+            Button(Const("🟢 Включить"), id="ch_enable", on_click=on_channel_enable, when="is_disabled"),
+            Button(Const("📅 Отправить расписание"), id="ch_schedule", on_click=on_channel_schedule, when="is_approved"),
+            Button(Const("🗑 Удалить"), id="ch_delete", on_click=on_channel_delete),
+            SwitchTo(Const("◀️ Назад"), id="back_to_channels", state=AdminPanelSG.channels_list),
+            state=AdminPanelSG.channel_detail,
+            getter=get_channel_detail_data,
+        ),
+    ]

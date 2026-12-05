@@ -2,20 +2,21 @@ import re
 from typing import Any
 
 from aiogram.types import CallbackQuery, Message
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.config import AppConfig
-from timetabler.application.scheduling.publishing.resend_day import ResendDay
-from timetabler.application.scheduling.sheets import SheetsService
-from timetabler.presentation.admin_dialogs.schedule import _picked_schedule_date
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 
 
@@ -116,38 +117,40 @@ async def on_setting_input(
     await manager.switch_to(AdminPanelSG.sheets_settings)
 
 
-@inject
-async def on_resend_day(
-    call: CallbackQuery,
-    button: Button,
-    manager: DialogManager,
-    resend_day: FromDishka[ResendDay],
-    app_config: FromDishka[AppConfig],
-) -> None:
-    target = _picked_schedule_date(manager, app_config)
-    await call.answer("📤 Дошлю тем, у кого нет свежего расписания…")
-    revision_id = await resend_day.execute(target)
-    if revision_id is None:
-        await call.answer("❌ Нет опубликованной ревизии за этот день", show_alert=True)
-
-
-@inject
-async def on_reparse_day(
-    call: CallbackQuery,
-    button: Button,
-    manager: DialogManager,
-    sheets_service: FromDishka[SheetsService],
-    app_config: FromDishka[AppConfig],
-) -> None:
-    target = _picked_schedule_date(manager, app_config)
-    await sheets_service.set_last_hash(target.weekday(), "")
-    await call.answer(
-        "🔄 Лист будет перечитан на ближайшем опросе (до 3 минут)",
-        show_alert=True,
-    )
-
-
 async def on_dash_refresh(
     call: CallbackQuery, button: Button, manager: DialogManager
 ) -> None:
     await call.answer("🔄")
+
+def build_settings_windows() -> list[Window]:
+    return [
+        Window(
+            Const("<b>⚙️ Настройки</b>\n\nВыберите параметр:"),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="setting_select",
+                    item_id_getter=lambda x: x[1],
+                    items="settings_items",
+                    on_click=SimpleEventProcessor(on_setting_selected),
+                ),
+                id="settings_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_sheets_settings", state=AdminPanelSG.main),
+            state=AdminPanelSG.sheets_settings,
+            getter=get_sheets_settings_data,
+        ),
+        Window(
+            Format(
+                "<b>⚙️ {setting_label}</b>\n\n"
+                "💬 <b>Введите новое значение</b>:"
+            ),
+            MessageInput(on_setting_input, content_types=["text"]),
+            SwitchTo(Const("◀️ Назад"), id="back_setting", state=AdminPanelSG.sheets_settings),
+            state=AdminPanelSG.setting_input,
+            getter=get_setting_input_data,
+        ),
+    ]

@@ -5,12 +5,16 @@ from zoneinfo import ZoneInfo
 
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, Message
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
+    Row,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -387,3 +391,143 @@ async def on_user_delete(
     manager.dialog_data.pop("selected_user_id", None)
     await call.answer("🗑 Пользователь удалён", show_alert=True)
     await manager.switch_to(AdminPanelSG.users_list)
+
+def build_user_windows() -> list[Window]:
+    return [
+        Window(
+            Format(
+                "<b>👥 Пользователи</b>\n\nВсего: {total_users}\n\n"
+                "💬 Напечатайте username или ID — отфильтрую список."
+            ),
+            Format("\n\n🔍 Поиск: <i>{query}</i>", when="has_query"),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="user_select",
+                    item_id_getter=lambda x: x[1],
+                    items="users",
+                    on_click=on_user_selected,
+                ),
+                id="users_scroll",
+                width=1,
+                height=5,
+                hide_on_single_page=True,
+            ),
+            Button(
+                Format("{sort_btn}"),
+                id="users_sort",
+                on_click=_cycle_option("users_sort", _user_sorts()),
+            ),
+            Button(
+                Format("{filter_btn}"),
+                id="users_filter",
+                on_click=_cycle_option("users_filter", _user_filters()),
+            ),
+            Button(
+                Const("✖️ Сброс поиска"),
+                id="user_search_reset",
+                on_click=on_user_search_reset,
+                when="has_query",
+            ),
+            SwitchTo(
+                Const("📊 XLSX-получатели"),
+                id="xlsx_recipients_open",
+                state=AdminPanelSG.xlsx_recipients,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_main_users", state=AdminPanelSG.main),
+            MessageInput(on_user_search_input, content_types=["text"]),
+            state=AdminPanelSG.users_list,
+            getter=get_users_list_data,
+        ),
+        Window(
+            Format("<b>📊 XLSX-получатели</b>\n\nВсего: {total}"),
+            Const(
+                "\n\nЭтим людям при выходе расписания уходит xlsx-файл.",
+                when="has_recipients",
+            ),
+            Const(
+                "\n\nСписок пуст — включайте «📊 XLSX-рассылка» в карточке "
+                "пользователя.",
+                when="not has_recipients",
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="xlsx_recipient_select",
+                    item_id_getter=lambda x: x[1],
+                    items="users",
+                    on_click=on_user_selected,
+                ),
+                id="xlsx_recipients_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+                when="has_recipients",
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_users_xlsx", state=AdminPanelSG.users_list),
+            state=AdminPanelSG.xlsx_recipients,
+            getter=get_xlsx_recipients_data,
+        ),
+        Window(
+            Format(
+                "<b>👤 {username}</b>  <code>{user_id}</code>\n\n"
+                "<b>Роль:</b> {role}\n"
+                "<b>Статус:</b> {ban_status}\n"
+                "<b>Уведомления:</b> {notify_status}\n\n"
+                "<b>Регистрация:</b> {registered_at}\n"
+                "<b>Активность:</b> {last_seen}\n"
+                "<b>🖱 Кнопки:</b> {button_clicks} · <b>▶️ /start:</b> {start_count}\n\n"
+                "<b>Группы:</b> {groups}\n"
+                "<b>Преподаватели:</b> {teachers}"
+            ),
+            Button(
+                Format("{ban_button_text}"),
+                id="ban_toggle",
+                on_click=on_ban_toggle,
+                when="can_ban",
+            ),
+            Button(
+                Format("{xlsx_button_text}"),
+                id="xlsx_toggle",
+                on_click=on_xlsx_toggle,
+            ),
+            Row(
+                SwitchTo(Const("✉️ Написать"), id="user_write", state=AdminPanelSG.user_message_input),
+                SwitchTo(
+                    Const("🗑 Удалить"),
+                    id="user_delete",
+                    state=AdminPanelSG.user_del_confirm,
+                    when="can_delete",
+                ),
+            ),
+            Button(Const("◀️ Назад"), id="back_to_list", on_click=on_detail_back),
+            state=AdminPanelSG.user_detail,
+            getter=get_user_detail_data,
+        ),
+        Window(
+            Format(
+                "<b>🗑 Удалить пользователя</b>\n\n"
+                "Удалить {username} ({user_id})?\n\n"
+                "Запись будет удалена безвозвратно — при следующем визите "
+                "пользователь зарегистрируется заново."
+            ),
+            Button(
+                Const("🗑 Да, удалить"),
+                id="user_delete_confirm",
+                on_click=on_user_delete,
+            ),
+            SwitchTo(Const("◀️ Отмена"), id="user_delete_cancel", state=AdminPanelSG.user_detail),
+            state=AdminPanelSG.user_del_confirm,
+            getter=get_user_detail_data,
+        ),
+        Window(
+            Const(
+                "<b>✉️ Сообщение пользователю</b>\n\n"
+                "💬 <b>Пришлите сообщение</b> — текст, фото, файл. "
+                "Оно уйдёт пользователю от имени бота."
+            ),
+            MessageInput(on_user_message_input),
+            SwitchTo(Const("◀️ Назад"), id="back_user_detail_msg", state=AdminPanelSG.user_detail),
+            state=AdminPanelSG.user_message_input,
+        ),
+    ]

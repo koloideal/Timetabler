@@ -3,11 +3,16 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from aiogram.types import CallbackQuery
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.kbd import (
     Button,
+    Row,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -145,3 +150,68 @@ async def on_error_delete(
         await call.answer("⚠️ Уже удалена")
     manager.dialog_data.pop("selected_error_id", None)
     await manager.switch_to(AdminPanelSG.delivery_errors)
+
+def build_delivery_error_windows() -> list[Window]:
+    return [
+        Window(
+            Const("<b>⚠️ Ошибки доставки</b>"),
+            Const(
+                "\n\nПоследние ошибки при рассылке расписания.",
+                when="has_errors",
+            ),
+            Const(
+                "\n\nОшибок нет — всё доставляется. 🎉",
+                when="not has_errors",
+            ),
+            Button(Format("{all_btn}"), id="err_f_all", on_click=_errors_filter("all")),
+            Row(
+                Button(Format("{blocked_btn}"), id="err_f_blocked", on_click=_errors_filter("blocked")),
+                Button(Format("{other_btn}"), id="err_f_other", on_click=_errors_filter("other")),
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[0]}"),
+                    id="delivery_error_select",
+                    item_id_getter=lambda x: x[1],
+                    items="errors",
+                    on_click=SimpleEventProcessor(on_error_selected),
+                ),
+                id="delivery_errors_scroll",
+                width=1,
+                height=8,
+                hide_on_single_page=True,
+                when="has_errors",
+            ),
+            SwitchTo(Const("◀️ Назад"), id="back_main_errors", state=AdminPanelSG.main),
+            state=AdminPanelSG.delivery_errors,
+            getter=get_delivery_errors_data,
+        ),
+        Window(
+            Format(
+                "<b>⚠️ Ошибка доставки</b>\n\n"
+                "<b>Когда:</b> {when}\n"
+                "<b>День расписания:</b> {day}\n"
+                "<b>Куда:</b> {kind} · <code>{chat_id}</code>\n"
+                "<b>Пользователь:</b> {user_label}\n\n"
+                "<b>Ошибка:</b>\n<code>{error}</code>"
+            ),
+            Button(
+                Const("👤 К пользователю"),
+                id="err_to_user",
+                on_click=on_error_user,
+                when="has_user",
+            ),
+            Button(
+                Const("🗑 Удалить запись"),
+                id="err_delete",
+                on_click=on_error_delete,
+            ),
+            SwitchTo(
+                Const("◀️ Назад"),
+                id="err_detail_back",
+                state=AdminPanelSG.delivery_errors,
+            ),
+            state=AdminPanelSG.delivery_error_detail,
+            getter=get_error_detail_data,
+        ),
+    ]
