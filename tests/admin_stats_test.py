@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 
 from timetabler.application.models import DashboardStats, UserStats
 from timetabler.domain.revisions import Revision
-from timetabler.presentation.admin_dialogs.admin_panel import format_admin_stats
+from timetabler.presentation.messages.admin_stats import format_admin_stats
 
 
 def stats(**kw):

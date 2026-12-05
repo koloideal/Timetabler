@@ -11,7 +11,7 @@ from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
-from timetabler.presentation.admin_dialogs.admin_panel import AdminPanelSG
+from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 from timetabler.presentation.user_dialogs.menu import resolve_feedback_target
 
 

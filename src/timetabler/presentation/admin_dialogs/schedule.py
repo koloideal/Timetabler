@@ -1,0 +1,299 @@
+from datetime import date
+from typing import Any
+
+from aiogram.exceptions import TelegramAPIError
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
+from aiogram_dialog import DialogManager
+from aiogram_dialog.api.entities import ChatEvent
+from aiogram_dialog.widgets.kbd import (
+    Button,
+    ManagedCalendar,
+    Select,
+)
+from dishka import FromDishka
+from dishka.integrations.aiogram_dialog import inject
+
+from timetabler.application.config import AppConfig
+from timetabler.application.exceptions import SheetAccessError
+from timetabler.application.recipients.study_group import (
+    StudyGroupService,
+)
+from timetabler.application.recipients.user import UserService
+from timetabler.application.scheduling.catalog import ScheduleCatalog
+from timetabler.application.scheduling.poller import next_study_day, schedule_today
+from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
+from timetabler.application.scheduling.revisions import RevisionService
+from timetabler.application.scheduling.sheets import SheetsService
+from timetabler.domain.revisions import Revision, RevisionStatus
+from timetabler.domain.users import SubgroupMode
+from timetabler.presentation.admin_dialogs.states import AdminPanelSG
+from timetabler.presentation.messages import preview as schedule_preview
+from timetabler.presentation.messages import subgroup_markup
+from timetabler.presentation.messages.day_schedule import with_schedule_notice
+from timetabler.presentation.telegram import TelegramNotifier
+
+
+def _picked_schedule_date(manager: DialogManager, app_config: AppConfig) -> date:
+    raw = manager.dialog_data.get("schedule_date")
+    if raw:
+        return date.fromisoformat(raw)
+    return next_study_day(schedule_today(app_config.revisions.update_timezone))
+
+
+async def _open_schedule_day(
+    event: ChatEvent,
+    manager: DialogManager,
+    for_date: date,
+    schedule_catalog: ScheduleCatalog,
+) -> None:
+    viewer = manager.middleware_data.get("event_from_user")
+    day = await schedule_catalog.day_schedule(for_date, viewer.id if viewer else None)
+    if not day.by_group:
+        if isinstance(event, CallbackQuery):
+            await event.answer("❌ Нет расписания на этот день", show_alert=True)
+        return
+    manager.dialog_data["schedule_date"] = for_date.isoformat()
+    await manager.switch_to(AdminPanelSG.schedule_day)
+
+
+@inject
+async def on_schedule_date_selected(
+    event: ChatEvent,
+    widget: ManagedCalendar,
+    manager: DialogManager,
+    selected_date: date,
+    schedule_catalog: FromDishka[ScheduleCatalog],
+) -> None:
+    await _open_schedule_day(event, manager, selected_date, schedule_catalog)
+
+
+@inject
+async def on_schedule_today(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    schedule_catalog: FromDishka[ScheduleCatalog],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    await _open_schedule_day(
+        call, manager,
+        schedule_today(app_config.revisions.update_timezone), schedule_catalog,
+    )
+
+
+@inject
+async def on_schedule_tomorrow(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    schedule_catalog: FromDishka[ScheduleCatalog],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    await _open_schedule_day(
+        call, manager,
+        next_study_day(schedule_today(app_config.revisions.update_timezone)),
+        schedule_catalog,
+    )
+
+
+@inject
+async def get_schedule_view_data(
+    dialog_manager: DialogManager,
+    schedule_catalog: FromDishka[ScheduleCatalog],
+    study_group_service: FromDishka[StudyGroupService],
+    revision_service: FromDishka[RevisionService],
+    app_config: FromDishka[AppConfig],
+    **kwargs: Any,
+) -> dict[str, Any]:
+    target = _picked_schedule_date(dialog_manager, app_config)
+    viewer = dialog_manager.middleware_data.get("event_from_user")
+    day = await schedule_catalog.day_schedule(target, viewer.id if viewer else None)
+    preview = schedule_preview(day, target, app_config)
+    groups = await study_group_service.list_groups()
+    weekday = app_config.weekdays_short[target.weekday()]
+
+    published = await revision_service.get_published(target)
+    settling = await revision_service.get_settling(target)
+    pending = next(
+        (
+            r
+            for r in await revision_service.get_by_status(RevisionStatus.PENDING_APPROVAL)
+            if r.for_date == target
+        ),
+        None,
+    )
+    if pending is not None:
+        revision_status = f"⏸ ожидает аппрува — рев. #{pending.id}"
+    elif settling is not None:
+        revision_status = f"⏳ собирается — рев. #{settling.id}"
+    elif published is not None:
+        revision_status = f"✅ опубликовано — рев. #{published.id}"
+    else:
+        revision_status = "нет ревизии"
+
+    return {
+        "schedule_date": f"{target.strftime('%d.%m.%Y')} ({weekday})",
+        "groups": preview.groups if preview else 0,
+        "lessons": preview.lessons if preview else 0,
+        "has_schedule": preview is not None,
+        "schedule_groups": [(str(g.group_id), str(g.group_id)) for g in groups],
+        "revision_status": revision_status,
+        "has_pending": pending is not None,
+    }
+
+
+async def _pending_for_date(
+    manager: DialogManager,
+    revision_service: RevisionService,
+    app_config: AppConfig,
+) -> Revision | None:
+    target = _picked_schedule_date(manager, app_config)
+    return next(
+        (
+            r
+            for r in await revision_service.get_by_status(RevisionStatus.PENDING_APPROVAL)
+            if r.for_date == target
+        ),
+        None,
+    )
+
+
+@inject
+async def on_revision_approve_day(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    revision_service: FromDishka[RevisionService],
+    publish_revision: FromDishka[PublishRevision],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    revision = await _pending_for_date(manager, revision_service, app_config)
+    if revision is None:
+        await call.answer("⚠️ Нет ревизии на аппрув", show_alert=True)
+        return
+    await publish_revision.execute(revision)
+    await call.answer("✅ Опубликовано", show_alert=True)
+
+
+@inject
+async def on_revision_reject_day(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    revision_service: FromDishka[RevisionService],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    revision = await _pending_for_date(manager, revision_service, app_config)
+    if revision is None:
+        await call.answer("⚠️ Нет ревизии на реджект", show_alert=True)
+        return
+    await revision_service.set_status(revision.id, RevisionStatus.REJECTED)
+    await call.answer("❌ Ревизия отклонена", show_alert=True)
+
+
+async def _send_schedule_preview(
+    call: CallbackQuery,
+    manager: DialogManager,
+    group_id: int | None,
+    schedule_catalog: ScheduleCatalog,
+    notifier: TelegramNotifier,
+    app_config: AppConfig,
+    user_service: UserService,
+) -> None:
+    target = _picked_schedule_date(manager, app_config)
+    day = await schedule_catalog.day_schedule(target, call.from_user.id)
+    user = await user_service.get_by_id(call.from_user.id)
+    mode = user.mode_for(group_id) if user and group_id is not None else SubgroupMode.ALL
+    preview = schedule_preview(
+        day, target, app_config, group_id, mode=mode, is_compact=True
+    )
+    if preview is None:
+        await call.answer("❌ Нет расписания", show_alert=True)
+        return
+    markup = (
+        subgroup_markup(group_id, target, mode)
+        if group_id is not None and group_id in day.split
+        else None
+    )
+    blocks = preview.blocks
+    blocks = with_schedule_notice(blocks, day, app_config)
+    await notifier.send_rich_to_creator(blocks, markup)
+    await call.answer()
+
+
+@inject
+async def on_schedule_group_selected(
+    call: CallbackQuery,
+    widget: Select[str],
+    manager: DialogManager,
+    item_id: str,
+    schedule_catalog: FromDishka[ScheduleCatalog],
+    notifier: FromDishka[TelegramNotifier],
+    app_config: FromDishka[AppConfig],
+    user_service: FromDishka[UserService],
+) -> None:
+    await _send_schedule_preview(
+        call, manager, int(item_id),
+        schedule_catalog, notifier, app_config, user_service,
+    )
+
+
+@inject
+async def on_schedule_all_groups(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    schedule_catalog: FromDishka[ScheduleCatalog],
+    notifier: FromDishka[TelegramNotifier],
+    app_config: FromDishka[AppConfig],
+    user_service: FromDishka[UserService],
+) -> None:
+    await _send_schedule_preview(
+        call, manager, None,
+        schedule_catalog, notifier, app_config, user_service,
+    )
+
+
+async def _send_schedule_xlsx(
+    call: CallbackQuery, for_date: date, sheets_service: SheetsService
+) -> None:
+    if call.bot is None or call.from_user is None:
+        return
+    status_msg = None
+    if isinstance(call.message, Message):
+        status_msg = await call.message.answer("⏳ Генерирую XLSX...")
+    try:
+        content = await sheets_service.export_xlsx(for_date)
+    except SheetAccessError as e:
+        await call.answer(f"❌ {e}", show_alert=True)
+    else:
+        if content is None:
+            await call.answer("❌ Нет таблицы для этого дня", show_alert=True)
+        else:
+            await call.bot.send_document(
+                call.from_user.id,
+                BufferedInputFile(
+                    content, filename=f"schedule_{for_date.strftime('%d.%m.%Y')}.xlsx"
+                ),
+                caption=f"📤 <b>Экспорт расписания:</b> {for_date.strftime('%d.%m.%Y')}",
+            )
+            await call.answer("✅ Отправлено")
+    finally:
+        if status_msg is not None:
+            try:
+                await status_msg.delete()
+            except TelegramAPIError:
+                pass
+
+
+@inject
+async def on_xlsx_selected(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    sheets_service: FromDishka[SheetsService],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    await _send_schedule_xlsx(
+        call, _picked_schedule_date(manager, app_config), sheets_service
+    )
