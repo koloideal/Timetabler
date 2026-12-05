@@ -65,3 +65,10 @@ class BroadcastReport:
     skipped: int
     seconds: float
     cancelled: bool
+
+
+@dataclass(frozen=True)
+class ChannelPendingNotice:
+    chat_id: int
+    title: str
+    added_by: str | None

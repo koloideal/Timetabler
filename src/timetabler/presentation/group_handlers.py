@@ -12,7 +12,7 @@ from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.domain.recipients import GroupChatStatus
-from timetabler.presentation.messages import channel_approval_buttons, group_setup_markup
+from timetabler.presentation.messages import group_setup_markup
 
 
 def new_group_router() -> Router:
@@ -32,19 +32,12 @@ def new_group_router() -> Router:
 
         if event.chat.type == ChatType.CHANNEL:
             if status == ChatMemberStatus.ADMINISTRATOR:
-                await channel_service.register_pending(event.chat.id, event.chat.title)
-                title = event.chat.title or str(event.chat.id)
-                byline = (
-                    f"\n<b>Добавил:</b> @{event.from_user.username}"
-                    if event.from_user and event.from_user.username
-                    else ""
-                )
-                await notifier.notify_creator(
-                    f"<b>📢 Новый канал</b>\n\n"
-                    f"<b>Название:</b> {title}\n"
-                    f"<b>ID:</b> <code>{event.chat.id}</code>{byline}\n\n"
-                    "Одобрить?",
-                    buttons=channel_approval_buttons(event.chat.id),
+                await channel_service.register_pending(
+                    event.chat.id,
+                    event.chat.title,
+                    added_by=(
+                        event.from_user.username if event.from_user else None
+                    ),
                 )
             elif status in (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED):
                 await channel_service.remove(event.chat.id)

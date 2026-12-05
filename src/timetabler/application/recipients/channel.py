@@ -1,20 +1,30 @@
 import logging
 
+from timetabler.application.models import ChannelPendingNotice
 from timetabler.application.ports.channel_greeter import ChannelGreeter
+from timetabler.application.ports.notifier import CreatorNotifier
 from timetabler.application.ports.repositories import ChannelRepository
 from timetabler.domain.recipients import Channel, ChannelStatus
 
 
 class ChannelService:
-    def __init__(self, channels_dao: ChannelRepository, greeter: ChannelGreeter) -> None:
+    def __init__(self, channels_dao: ChannelRepository, greeter: ChannelGreeter, notifier: CreatorNotifier) -> None:
         self.channels_dao = channels_dao
         self.greeter = greeter
+        self.notifier = notifier
         self._events = logging.getLogger("events")
 
-    async def register_pending(self, chat_id: int, title: str | None) -> Channel | None:
+    async def register_pending(
+        self, chat_id: int, title: str | None, added_by: str | None = None
+    ) -> Channel | None:
         channel = await self.channels_dao.upsert_pending(chat_id, title)
         if channel is not None:
             self._events.info("📢 Канал %s (%s) ожидает одобрения", chat_id, title or "—")
+            await self.notifier.notify_channel_pending(
+                ChannelPendingNotice(
+                    chat_id=chat_id, title=title or str(chat_id), added_by=added_by
+                )
+            )
         return channel
 
     async def get_by_id(self, chat_id: int) -> Channel | None:

@@ -180,7 +180,7 @@ async def _finish_onboarding(
     registry: UserRegistry,
     notifier: CreatorNotifier,
 ) -> None:
-    user = await registry.complete_onboarding(
+    await registry.complete_onboarding(
         call.from_user.id,
         call.from_user.username,
         main_group=manager.dialog_data.get("pending_main"),
@@ -188,8 +188,6 @@ async def _finish_onboarding(
         role=UserRole(manager.dialog_data.get("pending_role") or UserRole.STUDENT.value),
         self_teacher=manager.dialog_data.get("pending_self_teacher"),
     )
-    if user is not None:
-        await notifier.notify_new_user(user)
     manager.dialog_data["onboarding_done"] = True
 
 

@@ -1,5 +1,6 @@
 import logging
 
+from timetabler.application.ports.notifier import CreatorNotifier
 from timetabler.application.ports.repositories import (
     UserDeliveryStateRepository,
     UserIdentityRepository,
@@ -20,6 +21,7 @@ class UserRegistry:
         subscription_service: UserSubscriptionService,
         moderation: UserModerationRepository,
         delivery_states: UserDeliveryStateRepository,
+        notifier: CreatorNotifier,
     ) -> None:
         self.lookup = lookup
         self.identity = identity
@@ -27,6 +29,7 @@ class UserRegistry:
         self.subscription_service = subscription_service
         self.moderation = moderation
         self.delivery_states = delivery_states
+        self.notifier = notifier
         self._events = logging.getLogger("events")
 
     async def get_or_create(self, user_id: int, username: str | None) -> tuple[User, bool]:
@@ -84,4 +87,5 @@ class UserRegistry:
             updated = await self.subscription_service.set_self_teacher(user_id, self_teacher)
             if updated is not None:
                 user = updated
+        await self.notifier.notify_new_user(user)
         return user

@@ -18,9 +18,10 @@ from aiogram.types import (
 )
 
 from timetabler.application.config import CreatorConfig
+from timetabler.presentation.messages import channel_approval_buttons
 from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.application.exceptions import NotificationError
-from timetabler.application.models import BroadcastReport, FeedbackNotice, NoticeButton, PublishReport
+from timetabler.application.models import BroadcastReport, ChannelPendingNotice, FeedbackNotice, NoticeButton, PublishReport
 from timetabler.application.ports import CreatorNotifier
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
@@ -173,6 +174,18 @@ class TelegramNotifier(CreatorNotifier):
 
     async def notify_new_user(self, user: User) -> None:
         await self.notify_creator(new_user_text(user))
+
+    async def notify_channel_pending(self, notice: ChannelPendingNotice) -> None:
+        byline = (
+            f"\n<b>Добавил:</b> @{notice.added_by}" if notice.added_by else ""
+        )
+        await self.notify_creator(
+            f"<b>📢 Новый канал</b>\n\n"
+            f"<b>Название:</b> {notice.title}\n"
+            f"<b>ID:</b> <code>{notice.chat_id}</code>{byline}\n\n"
+            "Одобрить?",
+            buttons=channel_approval_buttons(notice.chat_id),
+        )
 
     async def notify_feedback(
         self, notice: FeedbackNotice, reply_to_message_id: int

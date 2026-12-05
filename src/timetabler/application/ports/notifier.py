@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Protocol
 
-from timetabler.application.models import BroadcastReport, FeedbackNotice, NoticeButton, PublishReport
+from timetabler.application.models import BroadcastReport, ChannelPendingNotice, FeedbackNotice, NoticeButton, PublishReport
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
 
@@ -27,6 +27,8 @@ class CreatorNotifier(Protocol):
     async def notify_feedback(
         self, notice: FeedbackNotice, reply_to_message_id: int
     ) -> None: ...
+
+    async def notify_channel_pending(self, notice: ChannelPendingNotice) -> None: ...
 
     async def notify_hidden_revision(self, for_date: date, marker: str) -> None: ...
 

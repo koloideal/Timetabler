@@ -1,3 +1,4 @@
+from .notifications import ChannelPendingNotice as ChannelPendingNotice
 from .broadcasting import Delivery as Delivery
 from .broadcasting import DeliveryErrorDashboard as DeliveryErrorDashboard
 from .broadcasting import DeliveryErrorFilter as DeliveryErrorFilter
@@ -29,3 +30,4 @@ from .stats import UserStats as UserStats
 from .users import UserAccount as UserAccount
 from .users import UserActivity as UserActivity
 from .users import UserDeliveryState as UserDeliveryState
+
