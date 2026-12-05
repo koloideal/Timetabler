@@ -25,7 +25,6 @@ from timetabler.domain.schedule import (
     TimetableEntry,
 )
 from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
-from timetabler.infrastructure.database.dao.known_teachers_dao import KnownTeachersDAO
 from timetabler.infrastructure.database.models import TimetableRevision as OrmRevision
 from timetabler.infrastructure.database.models import TimetableRevisionEntry as OrmEntry
 
@@ -129,11 +128,8 @@ def _deserialize_diff(raw: Any) -> dict[int, list[DiffLine]]:
 
 
 class RevisionsDAO(SqlAlchemyDAO, RevisionRepository):
-    def __init__(
-        self, session: AsyncSession, known_teachers: KnownTeachersDAO
-    ) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self.session = session
-        self._known_teachers = known_teachers
 
     async def get_by_id(self, revision_id: int) -> Revision | None:
         query = select(OrmRevision).where(OrmRevision.id == revision_id)
@@ -294,7 +290,6 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionRepository):
 
         entries = snapshot.lessons
         self._insert_entries(orm_rev.id, entries)
-        await self._touch_teachers(entries)
         await self.flush()
 
         return self._map_to_domain(orm_rev)
@@ -339,7 +334,6 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionRepository):
         )
         entries = snapshot.lessons
         self._insert_entries(revision_id, entries)
-        await self._touch_teachers(entries)
         await self.flush()
 
         return self._map_to_domain(orm_rev)
@@ -442,11 +436,6 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionRepository):
         stmt = delete(OrmRevision).where(OrmRevision.id == revision_id)
         result = await self.execute(stmt)
         return self.cursor_rowcount(result) > 0
-
-    async def _touch_teachers(self, entries: list[TimetableEntry] | list[ResolvedLesson]) -> None:
-        await self._known_teachers.touch(
-            e.teacher for e in entries if e.teacher is not None
-        )
 
     def _insert_entries(self, revision_id: int, entries: list[TimetableEntry] | list[ResolvedLesson]) -> None:
         for entry in entries:

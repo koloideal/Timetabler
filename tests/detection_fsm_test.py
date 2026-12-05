@@ -10,6 +10,7 @@ from timetabler.application.scheduling.detection.snapshots import (
     grid_hash,
     normalize_cell,
 )
+from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ParsedTimetable, ResolvedLesson, TimetableEntry
 from timetabler.presentation.messages.notifications import hidden_revision_text
@@ -162,6 +163,17 @@ class FakeNotifier:
         self.messages.append(hidden_revision_text(for_date, marker))
 
 
+class FakeKnownTeachers:
+    def __init__(self):
+        self.names = set()
+
+    async def list_names(self):
+        return sorted(self.names)
+
+    async def touch(self, names):
+        self.names.update(names)
+
+
 class FakeRevisionService:
     def __init__(self):
         self.revisions: dict[int, Revision] = {}
@@ -250,6 +262,7 @@ def make_service(values, parsed, *, published=None, published_entries=None,
         FakeSettingsService(require_confirmation),
         FakeSheetsService(last_hash),
         rev_service,
+        TeacherDirectory(FakeKnownTeachers(), AppConfig()),
         notifier,
         AppConfig(),
         FakeTiming(),

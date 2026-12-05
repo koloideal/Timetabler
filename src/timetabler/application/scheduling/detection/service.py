@@ -16,6 +16,7 @@ from timetabler.application.scheduling.detection.validation import (
 )
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.sheets import SheetsService
+from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.domain.revisions import Revision, RevisionKind
 from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
 from timetabler.domain.timing import LessonTimingResolver
@@ -29,6 +30,7 @@ class DetectRevision:
         settings_service: SettingsService,
         sheets_service: SheetsService,
         revision_service: RevisionService,
+        teacher_directory: TeacherDirectory,
         notifier: CreatorNotifier,
         config: AppConfig,
         timing: LessonTimingResolver,
@@ -37,6 +39,7 @@ class DetectRevision:
         self.settings_service = settings_service
         self.sheets_service = sheets_service
         self.revision_service = revision_service
+        self.teacher_directory = teacher_directory
         self.notifier = notifier
         self.config = config
         self.timing = timing
@@ -198,6 +201,7 @@ class DetectRevision:
             for_date.strftime("%d.%m.%Y"),
             candidate.changed_groups,
         )
+        await self.teacher_directory.record_snapshot(snapshot)
         if candidate.kind == RevisionKind.NEW:
             return await self.lifecycle.settle(revision)
         return None
@@ -230,6 +234,8 @@ class DetectRevision:
             parent_revision_id=candidate.parent_revision_id,
             snapshot=snapshot,
         )
+        if updated is not None:
+            await self.teacher_directory.record_snapshot(snapshot)
         if candidate.kind == RevisionKind.NEW and updated is not None:
             return await self.lifecycle.settle(updated)
         return None
