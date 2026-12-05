@@ -17,6 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    op.alter_column("users", "groups", server_default=None)
     op.alter_column(
         "users",
         "groups",
@@ -24,9 +25,11 @@ def upgrade() -> None:
         type_=sa.ARRAY(sa.BigInteger()),
         postgresql_using="groups::bigint[]",
     )
+    op.alter_column("users", "groups", server_default="{}")
 
 
 def downgrade() -> None:
+    op.alter_column("users", "groups", server_default=None)
     op.alter_column(
         "users",
         "groups",
@@ -34,3 +37,4 @@ def downgrade() -> None:
         type_=sa.ARRAY(sa.String()),
         postgresql_using="groups::varchar[]",
     )
+    op.alter_column("users", "groups", server_default="{}")
