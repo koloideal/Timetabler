@@ -20,7 +20,7 @@ from timetabler.application.scheduling.poller import PollingState, SheetsPoller
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
 from timetabler.bootstrap.scheduler import SheetsPollingRunner
-from timetabler.domain.revisions import Revision
+from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
 
 
 def _today() -> date:
@@ -30,9 +30,9 @@ def _today() -> date:
 def _settling(for_date: date) -> Revision:
     return Revision(
         id=1, for_date=for_date, weekday=for_date.weekday(), header=None,
-        content_hash="h", group_hashes={}, base_audiences={}, kind="edit",
+        content_hash="h", group_hashes={}, base_audiences={}, kind=RevisionKind.EDIT,
         changed_groups=[1], diff={}, parent_revision_id=None,
-        status="settling", stable_polls=0, detected_at=datetime.now(UTC),
+        status=RevisionStatus.SETTLING, stable_polls=0, detected_at=datetime.now(UTC),
         settled_at=None, published_at=None,
     )
 

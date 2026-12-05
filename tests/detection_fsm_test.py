@@ -13,7 +13,7 @@ from timetabler.application.scheduling.detection.snapshots import (
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision
-from timetabler.domain.schedule import ParsedTimetable, ResolvedLesson, TimetableEntry
+from timetabler.domain.schedule import LessonHalf, LessonKind, ParsedTimetable, ResolvedLesson, TimetableEntry
 from timetabler.presentation.messages.notifications import hidden_revision_text
 
 FOR_DATE = date(2026, 11, 5)  # Thursday
@@ -28,10 +28,10 @@ def _lesson(subject: str, position: int = 1) -> ResolvedLesson:
         subgroup=None,
         ordinal=1,
         slot=position,
-        half="full",
+        half=LessonHalf.FULL,
         start=32400,
         end=38100,
-        kind="lesson",
+        kind=LessonKind.LESSON,
         subject=subject,
         teacher=None,
         audience=None,
@@ -98,10 +98,10 @@ class FakeTiming:
                 subgroup=e.subgroup,
                 ordinal=e.position or 0,
                 slot=e.position,
-                half="full",
+                half=LessonHalf.FULL,
                 start=None,
                 end=None,
-                kind="lesson",
+                kind=LessonKind.LESSON,
                 subject=e.subject,
                 teacher=e.teacher,
                 audience=e.audience,
@@ -549,7 +549,7 @@ def _lessons_multi(groups, subject="Математика"):
     return [
         ResolvedLesson(
             group_id=g, date=FOR_DATE, position=1, subgroup=None, ordinal=1,
-            slot=1, half="full", start=32400, end=38100, kind="lesson",
+            slot=1, half=LessonHalf.FULL, start=32400, end=38100, kind=LessonKind.LESSON,
             subject=subject, teacher=None, audience=None, flags=frozenset(),
             source_time=None,
         )

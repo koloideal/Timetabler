@@ -3,7 +3,7 @@ from typing import Any
 
 from timetabler.application.config import AppConfig
 from timetabler.application.models import PublishReport
-from timetabler.domain.revisions import LessonDiffFacts, LessonDiffLine, Revision
+from timetabler.domain.revisions import LessonDiffFacts, LessonDiffLine, Revision, RevisionStatus
 from timetabler.presentation.messages import error_text, revision_report_blocks
 
 
@@ -12,7 +12,7 @@ def _report(kind="edit", **kw) -> PublishReport:
         id=7, for_date=date(2026, 11, 10), weekday=1, header="ШАПКА", content_hash="h",
         group_hashes={}, base_audiences={}, kind=kind, changed_groups=[2124, 3125],
         diff={2124: [LessonDiffLine(1, None, LessonDiffFacts("А", None, None, None), LessonDiffFacts("Б", None, None, None))]} if kind == "edit" else {},
-        parent_revision_id=None, status="approved", stable_polls=0,
+        parent_revision_id=None, status=RevisionStatus.APPROVED, stable_polls=0,
         detected_at=datetime.now(UTC), settled_at=None, published_at=None,
     )
     base: dict[str, Any] = dict(

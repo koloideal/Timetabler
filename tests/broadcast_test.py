@@ -21,7 +21,7 @@ from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxD
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.recipients import GroupChat
 from timetabler.domain.revisions import Revision
-from timetabler.domain.schedule import ResolvedLesson
+from timetabler.domain.schedule import LessonHalf, LessonKind, ResolvedLesson
 from timetabler.domain.users import SubgroupMode, User
 from timetabler.presentation.messages.notifications import (
     channel_send_failed_text,
@@ -40,10 +40,10 @@ def _lesson(group_id=2124, subject="Математика") -> ResolvedLesson:
         subgroup=None,
         ordinal=1,
         slot=1,
-        half="full",
+        half=LessonHalf.FULL,
         start=32400,
         end=38100,
-        kind="lesson",
+        kind=LessonKind.LESSON,
         subject=subject,
         teacher=None,
         audience=None,

@@ -15,7 +15,7 @@ from timetabler.application.mass_broadcast.audience import (
 from timetabler.application.mass_broadcast.service import MassBroadcastService
 from timetabler.application.ports.mass_sender import CopyResult
 from timetabler.domain.groups import StudyGroup, course_of
-from timetabler.domain.recipients import GroupChat
+from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.domain.users import User
 from timetabler.infrastructure.database.dao import GroupChatsDAO, StudyGroupsDAO, UsersDAO
 from timetabler.presentation.admin_dialogs import build_admin_panel_dialog
@@ -47,7 +47,7 @@ def _user(uid, groups, banned=False, main=None) -> User:
 
 def _chat(cid, groups) -> GroupChat:
     return GroupChat(
-        chat_id=cid, title="t", status="active", study_groups=list(groups),
+        chat_id=cid, title="t", status=GroupChatStatus.ACTIVE, study_groups=list(groups),
         pin_enabled=False, pinned_message_ids=[], added_by_user_id=None,
         configured_by_user_id=None, created_at=NOW,
     )

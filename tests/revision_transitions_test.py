@@ -7,7 +7,7 @@ from timetabler.application.scheduling.transitions import (
     InvalidRevisionTransitionError,
     RevisionTransitions,
 )
-from timetabler.domain.revisions import Revision, RevisionStatus
+from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
 
 FOR_DATE = date(2025, 1, 15)
 
@@ -21,7 +21,7 @@ def _revision(status=RevisionStatus.SETTLING) -> Revision:
         content_hash="h",
         group_hashes={},
         base_audiences={},
-        kind="new",
+        kind=RevisionKind.NEW,
         changed_groups=[],
         diff={},
         parent_revision_id=None,

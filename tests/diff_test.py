@@ -1,7 +1,7 @@
 from datetime import date, time
 
 from timetabler.domain.revision_diff import compute_diff
-from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
+from timetabler.domain.schedule import LessonHalf, LessonKind, ResolvedLesson, ResolvedTimetable
 from timetabler.presentation.messages.diff import render_diff_line
 
 D = date(2026, 11, 10)
@@ -14,8 +14,8 @@ def _lesson(
 ) -> ResolvedLesson:
     return ResolvedLesson(
         group_id=group, date=D, position=position, subgroup=subgroup,
-        ordinal=position, slot=position, half="full", start=start, end=end,
-        kind="lesson", subject=subject, teacher=teacher, audience=audience,
+        ordinal=position, slot=position, half=LessonHalf.FULL, start=start, end=end,
+        kind=LessonKind.LESSON, subject=subject, teacher=teacher, audience=audience,
         flags=frozenset(), source_time=source_time,
     )
 
