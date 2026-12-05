@@ -20,7 +20,6 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.models import UserAccount
-from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.recipients.user_moderation import UserModerationService
 from timetabler.application.recipients.user_preferences import UserPreferenceService
@@ -276,21 +275,15 @@ async def on_ban_toggle(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    users: FromDishka[UserLookupRepository],
     moderation: FromDishka[UserModerationService],
     config: FromDishka[CreatorConfig],
 ) -> None:
     user_id = manager.dialog_data.get("selected_user_id")
-    target = await users.get_by_id(user_id) if user_id else None
-    if not target:
-        await call.answer("❌ Пользователь не найден", show_alert=True)
-        return
-
-    if target.user_id == config.creator_id or target.user_id == call.from_user.id:
+    if not user_id or user_id == config.creator_id or user_id == call.from_user.id:
         await call.answer("❌ Нельзя заблокировать этого пользователя", show_alert=True)
         return
 
-    updated = await moderation.set_banned(target.user_id, not target.is_banned)
+    updated = await moderation.toggle_banned(user_id)
     if updated:
         await call.answer(
             "🟢 Пользователь разблокирован" if not updated.is_banned else "🔴 Пользователь заблокирован",
@@ -305,17 +298,13 @@ async def on_xlsx_toggle(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    users: FromDishka[UserLookupRepository],
     preferences: FromDishka[UserPreferenceService],
 ) -> None:
     user_id = manager.dialog_data.get("selected_user_id")
-    target = await users.get_by_id(user_id) if user_id else None
-    if not target:
+    if not user_id:
         await call.answer("❌ Пользователь не найден", show_alert=True)
         return
-    updated = await preferences.set_xlsx_recipient(
-        target.user_id, not target.xlsx_recipient
-    )
+    updated = await preferences.toggle_xlsx_recipient(user_id)
     if updated:
         await call.answer(
             "📊 XLSX-рассылка включена" if updated.xlsx_recipient

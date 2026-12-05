@@ -65,7 +65,7 @@ from timetabler.application.scheduling.publishing.revision_delivery import Revis
 from timetabler.application.scheduling.publishing.teacher_changes import TeacherChangeDetector
 from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
 from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxDistributionService
-from timetabler.application.scheduling.revisions import RevisionWriteService
+from timetabler.application.scheduling.revisions import RevisionCatalog, RevisionWriteService
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.application.scheduling.transitions import RevisionTransitions
@@ -184,6 +184,7 @@ class ServicesProvider(Provider):
         AudienceService,
         RevisionWriteService,
         RevisionTransitions,
+        RevisionCatalog,
         LessonTimingResolver,
         SheetSnapshotReader,
         TeacherDirectory,

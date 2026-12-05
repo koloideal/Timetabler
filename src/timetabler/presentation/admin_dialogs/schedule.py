@@ -21,7 +21,7 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig
 from timetabler.application.exceptions import SheetAccessError
-from timetabler.application.ports.repositories import RevisionReadRepository, UserLookupRepository
+from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.study_group import (
     StudyGroupService,
 )
@@ -29,9 +29,10 @@ from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.publishing.resend_day import ResendDay
+from timetabler.application.scheduling.revisions import RevisionCatalog
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.application.scheduling.transitions import RevisionTransitions
-from timetabler.domain.revisions import Revision, RevisionStatus
+from timetabler.domain.revisions import Revision
 from timetabler.domain.users import SubgroupMode
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 from timetabler.presentation.messages import preview as schedule_preview
@@ -108,7 +109,7 @@ async def get_schedule_view_data(
     dialog_manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
     study_group_service: FromDishka[StudyGroupService],
-    revision_service: FromDishka[RevisionReadRepository],
+    revision_catalog: FromDishka[RevisionCatalog],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -119,22 +120,14 @@ async def get_schedule_view_data(
     groups = await study_group_service.list_groups()
     weekday = app_config.weekdays_short[target.weekday()]
 
-    published = await revision_service.get_published(target)
-    settling = await revision_service.get_settling(target)
-    pending = next(
-        (
-            r
-            for r in await revision_service.get_by_status(RevisionStatus.PENDING_APPROVAL)
-            if r.for_date == target
-        ),
-        None,
-    )
+    overview = await revision_catalog.day_overview(target)
+    pending = overview.pending
     if pending is not None:
         revision_status = f"⏸ ожидает аппрува — рев. #{pending.id}"
-    elif settling is not None:
-        revision_status = f"⏳ собирается — рев. #{settling.id}"
-    elif published is not None:
-        revision_status = f"✅ опубликовано — рев. #{published.id}"
+    elif overview.settling is not None:
+        revision_status = f"⏳ собирается — рев. #{overview.settling.id}"
+    elif overview.published is not None:
+        revision_status = f"✅ опубликовано — рев. #{overview.published.id}"
     else:
         revision_status = "нет ревизии"
 
@@ -151,18 +144,11 @@ async def get_schedule_view_data(
 
 async def _pending_for_date(
     manager: DialogManager,
-    revision_service: RevisionReadRepository,
+    revision_catalog: RevisionCatalog,
     app_config: AppConfig,
 ) -> Revision | None:
     target = _picked_schedule_date(manager, app_config)
-    return next(
-        (
-            r
-            for r in await revision_service.get_by_status(RevisionStatus.PENDING_APPROVAL)
-            if r.for_date == target
-        ),
-        None,
-    )
+    return await revision_catalog.pending_for_date(target)
 
 
 @inject
@@ -170,11 +156,11 @@ async def on_revision_approve_day(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    revision_service: FromDishka[RevisionReadRepository],
+    revision_catalog: FromDishka[RevisionCatalog],
     publish_revision: FromDishka[PublishRevision],
     app_config: FromDishka[AppConfig],
 ) -> None:
-    revision = await _pending_for_date(manager, revision_service, app_config)
+    revision = await _pending_for_date(manager, revision_catalog, app_config)
     if revision is None:
         await call.answer("⚠️ Нет ревизии на аппрув", show_alert=True)
         return
@@ -187,11 +173,11 @@ async def on_revision_reject_day(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    revision_service: FromDishka[RevisionReadRepository],
+    revision_catalog: FromDishka[RevisionCatalog],
     transitions: FromDishka[RevisionTransitions],
     app_config: FromDishka[AppConfig],
 ) -> None:
-    revision = await _pending_for_date(manager, revision_service, app_config)
+    revision = await _pending_for_date(manager, revision_catalog, app_config)
     if revision is None:
         await call.answer("⚠️ Нет ревизии на реджект", show_alert=True)
         return

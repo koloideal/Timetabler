@@ -160,12 +160,10 @@ async def on_toggle_notifications(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    user_service: FromDishka[UserLookupRepository],
     preferences: FromDishka[UserPreferenceService],
 ) -> None:
-    user = await user_service.get_by_id(call.from_user.id)
-    enabled = not (user.notifications_enabled if user else True)
-    await preferences.set_notifications(call.from_user.id, enabled)
+    updated = await preferences.toggle_notifications(call.from_user.id)
+    enabled = updated.notifications_enabled if updated else True
     await call.answer(
         "🔔 Обновления расписания — со звуком"
         if enabled

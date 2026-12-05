@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import date
 
 from timetabler.application.ports.repositories import (
@@ -7,6 +8,43 @@ from timetabler.application.ports.repositories import (
 )
 from timetabler.domain.revisions import DiffLine, Revision, RevisionKind, RevisionStatus
 from timetabler.domain.schedule import ResolvedTimetable
+
+
+@dataclass(frozen=True)
+class DayRevisionOverview:
+    published: Revision | None
+    settling: Revision | None
+    pending: Revision | None
+
+
+class RevisionCatalog:
+    def __init__(self, revisions_read: RevisionReadRepository) -> None:
+        self.revisions_read = revisions_read
+
+    async def day_overview(self, for_date: date) -> DayRevisionOverview:
+        pending = next(
+            (
+                r
+                for r in await self.revisions_read.get_by_status(RevisionStatus.PENDING_APPROVAL)
+                if r.for_date == for_date
+            ),
+            None,
+        )
+        return DayRevisionOverview(
+            published=await self.revisions_read.get_published(for_date),
+            settling=await self.revisions_read.get_settling(for_date),
+            pending=pending,
+        )
+
+    async def pending_for_date(self, for_date: date) -> Revision | None:
+        return next(
+            (
+                r
+                for r in await self.revisions_read.get_by_status(RevisionStatus.PENDING_APPROVAL)
+                if r.for_date == for_date
+            ),
+            None,
+        )
 
 
 class RevisionWriteService:
