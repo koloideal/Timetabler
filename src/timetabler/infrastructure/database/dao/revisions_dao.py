@@ -1,5 +1,4 @@
 from datetime import date, datetime, time
-from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -382,11 +381,21 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionReadRepository, RevisionWriteRepositor
             revision_id, status=RevisionStatus.PUBLISHED, published_at=published_at
         )
 
-    async def _update_fields(self, revision_id: int, **values: Any) -> Revision | None:
-        db_values = {
-            key: value.value if isinstance(value, StrEnum) else value
-            for key, value in values.items()
-        }
+    async def _update_fields(
+        self,
+        revision_id: int,
+        *,
+        status: RevisionStatus | None = None,
+        settled_at: datetime | None = None,
+        published_at: datetime | None = None,
+    ) -> Revision | None:
+        db_values: dict[str, object] = {}
+        if status is not None:
+            db_values["status"] = status.value
+        if settled_at is not None:
+            db_values["settled_at"] = settled_at
+        if published_at is not None:
+            db_values["published_at"] = published_at
         stmt = (
             update(OrmRevision)
             .where(OrmRevision.id == revision_id)

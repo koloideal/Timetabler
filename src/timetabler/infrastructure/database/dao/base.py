@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any
 
 from sqlalchemy.engine import CursorResult, Result
 from sqlalchemy.exc import DBAPIError
@@ -31,4 +31,5 @@ class SqlAlchemyDAO:
             raise StorageError("database operation failed") from exc
 
     def cursor_rowcount(self, result: Result[Any]) -> int:
-        return cast(CursorResult[Any], result).rowcount
+        assert isinstance(result, CursorResult)
+        return result.rowcount
