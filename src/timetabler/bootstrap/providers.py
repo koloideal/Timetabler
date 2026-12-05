@@ -44,7 +44,7 @@ from timetabler.application.recipients.track_user_activity import TrackUserActiv
 from timetabler.application.recipients.user import UserService
 from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.scheduling.catalog import ScheduleCatalog
-from timetabler.application.scheduling.detection.service import DetectRevision
+from timetabler.application.scheduling.detection.service import DetectionState, DetectRevision
 from timetabler.application.scheduling.detection.snapshots import SheetSnapshotReader
 from timetabler.application.scheduling.poller import PollingState, SheetsPoller
 from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
@@ -188,6 +188,7 @@ class ServicesProvider(Provider):
     )
     mass_broadcast_service = provide(MassBroadcastService, scope=Scope.APP)
     polling_state = provide(PollingState, scope=Scope.APP)
+    detection_state = provide(DetectionState, scope=Scope.APP)
 
     @provide
     def get_study_group_service(

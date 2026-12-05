@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Hashable
 from datetime import date
 
 from timetabler.application.administration.error_reporting import ErrorReporter
@@ -22,6 +23,12 @@ from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
 from timetabler.domain.timing import LessonTimingResolver
 
 
+class DetectionState:
+    def __init__(self) -> None:
+        self.insane_hashes: set[str] = set()
+        self.reported_errors: set[tuple[Hashable, ...]] = set()
+
+
 class DetectRevision:
     def __init__(
         self,
@@ -34,6 +41,7 @@ class DetectRevision:
         notifier: CreatorNotifier,
         config: AppConfig,
         timing: LessonTimingResolver,
+        state: DetectionState,
     ) -> None:
         self.parser = parser
         self.settings_service = settings_service
@@ -45,9 +53,9 @@ class DetectRevision:
         self.timing = timing
         self._logger = logging.getLogger(__name__)
         self._events = logging.getLogger("events")
-        self._insane_hashes: set[str] = set()
+        self.state = state
         self.sheet_snapshots = sheet_snapshots
-        self.error_reporter = ErrorReporter(notifier)
+        self.error_reporter = ErrorReporter(notifier, state.reported_errors)
         self.lifecycle = RevisionLifecycleService(
             revision_service, settings_service, notifier, config.revisions
         )
@@ -84,7 +92,7 @@ class DetectRevision:
             )
             return None
 
-        if content_hash in self._insane_hashes:
+        if content_hash in self.state.insane_hashes:
             if settling is not None and self.lifecycle.settle_elapsed(settling):
                 return await self.lifecycle.settle(settling)
             return None
@@ -140,9 +148,9 @@ class DetectRevision:
             await self.revision_service.get_entries(published.id) if published else []
         )
         if not snapshot_is_sane(snapshot, parent_entries):
-            if len(self._insane_hashes) > 500:
-                self._insane_hashes.clear()
-            self._insane_hashes.add(content_hash)
+            if len(self.state.insane_hashes) > 500:
+                self.state.insane_hashes.clear()
+            self.state.insane_hashes.add(content_hash)
             self._logger.warning(
                 "Detected insane document for %s (empty or groups dropped), skipping",
                 for_date,

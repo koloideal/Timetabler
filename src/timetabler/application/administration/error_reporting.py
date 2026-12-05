@@ -6,9 +6,13 @@ from timetabler.application.ports import CreatorNotifier
 
 
 class ErrorReporter:
-    def __init__(self, notifier: CreatorNotifier) -> None:
+    def __init__(
+        self,
+        notifier: CreatorNotifier,
+        reported: set[tuple[Hashable, ...]] | None = None,
+    ) -> None:
         self.notifier = notifier
-        self._reported: set[tuple[Hashable, ...]] = set()
+        self._reported = reported if reported is not None else set()
         self._logger = logging.getLogger(__name__)
 
     async def report_once(

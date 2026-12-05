@@ -4,7 +4,7 @@ from typing import Any
 
 from timetabler.application.config import AppConfig
 from timetabler.application.models import SheetSource, SheetsSettings
-from timetabler.application.scheduling.detection.service import DetectRevision
+from timetabler.application.scheduling.detection.service import DetectionState, DetectRevision
 from timetabler.application.scheduling.detection.snapshots import (
     SheetSnapshotReader,
     grid_hash,
@@ -266,6 +266,7 @@ def make_service(values, parsed, *, published=None, published_entries=None,
         notifier,
         AppConfig(),
         FakeTiming(),
+        DetectionState(),
     )
     return service, rev_service, notifier
 
