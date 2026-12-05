@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from aiogram.types import InlineKeyboardMarkup, InputRichBlockUnion, RichTextItalic, RichTextUnion
 
-from timetabler.application.config import AppConfig
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.domain.schedule import DaySchedule
 from timetabler.domain.users import SubgroupMode
 from timetabler.presentation.messages.notifications import hidden_schedule_note
@@ -24,17 +24,17 @@ def group_display_name(day: DaySchedule, group_id: int) -> str:
     return f"{group_id} — {alias}" if alias else str(group_id)
 
 
-def schedule_notice(day: DaySchedule, config: AppConfig) -> str | None:
+def schedule_notice(day: DaySchedule, config: MessagesConfig) -> str | None:
     if day.hidden:
         return hidden_schedule_note()
     if day.updated_at is None:
         return None
-    moment = day.updated_at.astimezone(ZoneInfo(config.revisions.update_timezone))
+    moment = day.updated_at.astimezone(ZoneInfo(config.update_timezone))
     return f"Обновлено {moment.strftime('%d.%m в %H:%M')}"
 
 
 def with_schedule_notice(
-    blocks: list[InputRichBlockUnion], day: DaySchedule, config: AppConfig
+    blocks: list[InputRichBlockUnion], day: DaySchedule, config: MessagesConfig
 ) -> list[InputRichBlockUnion]:
     notice = schedule_notice(day, config)
     return blocks + note_blocks(notice) if notice else blocks
@@ -50,7 +50,7 @@ class SchedulePreview:
 def _part(
     day: DaySchedule,
     group_id: int,
-    config: AppConfig,
+    config: MessagesConfig,
     mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> list[InputRichBlockUnion]:
@@ -68,7 +68,7 @@ def group_messages(
     day: DaySchedule,
     for_date: date,
     groups: Iterable[int],
-    config: AppConfig,
+    config: MessagesConfig,
     mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]]:
@@ -91,7 +91,7 @@ def group_content(
     for_date: date,
     group_id: int,
     mode: SubgroupMode,
-    config: AppConfig,
+    config: MessagesConfig,
     is_compact: bool = False,
 ) -> tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None] | None:
     if group_id not in day.by_group:
@@ -108,7 +108,7 @@ def group_content(
 def preview(
     day: DaySchedule,
     for_date: date,
-    config: AppConfig,
+    config: MessagesConfig,
     group_id: int | None = None,
     mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
@@ -134,7 +134,7 @@ def preview(
 def channel_blocks(
     day: DaySchedule,
     for_date: date,
-    config: AppConfig,
+    config: MessagesConfig,
     is_compact: bool = False,
 ) -> list[InputRichBlockUnion]:
     parts = []

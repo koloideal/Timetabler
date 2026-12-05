@@ -20,7 +20,7 @@ from aiogram.types import (
     RichTextItalic,
 )
 
-from timetabler.application.config import AppConfig
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.application.models import RecipientNotice, RevisionXlsxDocument
 from timetabler.application.ports import ChatDelivery, ScheduleSender
 from timetabler.application.scheduling.browse import lessons_for_teacher
@@ -76,9 +76,9 @@ def _with_note(
 
 
 class TelegramScheduleSender(ScheduleSender):
-    def __init__(self, bot: Bot, app_config: AppConfig) -> None:
+    def __init__(self, bot: Bot, messages_config: MessagesConfig) -> None:
         self.bot = bot
-        self.config = app_config
+        self.config = messages_config
         self._logger = logging.getLogger(__name__)
         self._max_retries = 3
         self._max_retry_wait = 60

@@ -16,9 +16,10 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.settings import SettingsService
-from timetabler.application.config import AppConfig
+from timetabler.application.config import SheetsSettingsConfig
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.scheduling.sheets import SheetsService
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 
 
@@ -26,7 +27,8 @@ from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 async def get_sheets_list_data(
     dialog_manager: DialogManager,
     sheets_service: FromDishka[SheetsService],
-    app_config: FromDishka[AppConfig],
+    sheets_settings_config: FromDishka[SheetsSettingsConfig],
+    messages_config: FromDishka[MessagesConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     sources = {s.weekday: s for s in await sheets_service.list_sources()}
@@ -35,7 +37,7 @@ async def get_sheets_list_data(
         source = sources.get(weekday)
         spreadsheet_id = source.spreadsheet_id if source else None
         sheets_data.append((
-            f"{app_config.weekdays_short[weekday]} — {spreadsheet_id or '—'}",
+            f"{messages_config.weekdays_short[weekday]} — {spreadsheet_id or '—'}",
             str(weekday),
         ))
     return {"sheets": sheets_data}
@@ -55,7 +57,8 @@ async def on_weekday_selected(
 async def get_sheet_detail_data(
     dialog_manager: DialogManager,
     sheets_service: FromDishka[SheetsService],
-    app_config: FromDishka[AppConfig],
+    sheets_settings_config: FromDishka[SheetsSettingsConfig],
+    messages_config: FromDishka[MessagesConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     weekday = dialog_manager.dialog_data.get("selected_weekday")
@@ -64,7 +67,7 @@ async def get_sheet_detail_data(
 
     source = await sheets_service.get_source(weekday)
     return {
-        "weekday_name": app_config.weekdays_short[weekday],
+        "weekday_name": messages_config.weekdays_short[weekday],
         "spreadsheet_id": (source.spreadsheet_id if source else None) or "—",
         "last_header": (source.last_header if source else None) or "—",
         "has_id": bool(source and source.spreadsheet_id),
@@ -95,7 +98,8 @@ async def on_sheet_id_input(
     manager: DialogManager,
     sheets_service: FromDishka[SheetsService],
     settings_service: FromDishka[SettingsService],
-    app_config: FromDishka[AppConfig],
+    sheets_settings_config: FromDishka[SheetsSettingsConfig],
+    messages_config: FromDishka[MessagesConfig],
 ) -> None:
     weekday = manager.dialog_data.get("selected_weekday")
     if weekday is None:
@@ -103,10 +107,10 @@ async def on_sheet_id_input(
         return
 
     text = (message.text or "").strip()
-    url_match = re.search(app_config.sheets_settings.spreadsheet_url_pattern, text)
+    url_match = re.search(sheets_settings_config.spreadsheet_url_pattern, text)
     spreadsheet_id = url_match.group(1) if url_match else text
 
-    if not re.fullmatch(app_config.sheets_settings.spreadsheet_id_pattern, spreadsheet_id):
+    if not re.fullmatch(sheets_settings_config.spreadsheet_id_pattern, spreadsheet_id):
         await message.answer(
             "❌ Не похоже на ID таблицы\n\n"
             "<i>Пришлите ID или ссылку вида docs.google.com/spreadsheets/d/&lt;ID&gt;/edit</i>"

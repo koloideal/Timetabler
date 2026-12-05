@@ -19,7 +19,7 @@ from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.study_group import (
@@ -37,15 +37,16 @@ from timetabler.domain.users import SubgroupMode
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 from timetabler.presentation.messages import preview as schedule_preview
 from timetabler.presentation.messages import subgroup_markup
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.telegram.rich import send_rich_blocks
 
 
-def _picked_schedule_date(manager: DialogManager, app_config: AppConfig) -> date:
+def _picked_schedule_date(manager: DialogManager, revisions_config: RevisionsConfig) -> date:
     raw = manager.dialog_data.get("schedule_date")
     if raw:
         return date.fromisoformat(raw)
-    return next_study_day(schedule_today(app_config.revisions.update_timezone))
+    return next_study_day(schedule_today(revisions_config.update_timezone))
 
 
 async def _open_schedule_day(
@@ -81,11 +82,11 @@ async def on_schedule_today(
     button: Button,
     manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
     await _open_schedule_day(
         call, manager,
-        schedule_today(app_config.revisions.update_timezone), schedule_catalog,
+        schedule_today(revisions_config.update_timezone), schedule_catalog,
     )
 
 
@@ -95,11 +96,11 @@ async def on_schedule_tomorrow(
     button: Button,
     manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
     await _open_schedule_day(
         call, manager,
-        next_study_day(schedule_today(app_config.revisions.update_timezone)),
+        next_study_day(schedule_today(revisions_config.update_timezone)),
         schedule_catalog,
     )
 
@@ -110,15 +111,16 @@ async def get_schedule_view_data(
     schedule_catalog: FromDishka[ScheduleCatalog],
     study_group_service: FromDishka[StudyGroupService],
     revision_catalog: FromDishka[RevisionCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
+    messages_config: FromDishka[MessagesConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    target = _picked_schedule_date(dialog_manager, app_config)
+    target = _picked_schedule_date(dialog_manager, revisions_config)
     viewer = dialog_manager.middleware_data.get("event_from_user")
     day = await schedule_catalog.day_schedule(target, viewer.id if viewer else None)
-    preview = schedule_preview(day, target, app_config)
+    preview = schedule_preview(day, target, messages_config)
     groups = await study_group_service.list_groups()
-    weekday = app_config.weekdays_short[target.weekday()]
+    weekday = messages_config.weekdays_short[target.weekday()]
 
     overview = await revision_catalog.day_overview(target)
     pending = overview.pending
@@ -145,9 +147,9 @@ async def get_schedule_view_data(
 async def _pending_for_date(
     manager: DialogManager,
     revision_catalog: RevisionCatalog,
-    app_config: AppConfig,
+    revisions_config: RevisionsConfig,
 ) -> Revision | None:
-    target = _picked_schedule_date(manager, app_config)
+    target = _picked_schedule_date(manager, revisions_config)
     return await revision_catalog.pending_for_date(target)
 
 
@@ -158,9 +160,9 @@ async def on_revision_approve_day(
     manager: DialogManager,
     revision_catalog: FromDishka[RevisionCatalog],
     publish_revision: FromDishka[PublishRevision],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
-    revision = await _pending_for_date(manager, revision_catalog, app_config)
+    revision = await _pending_for_date(manager, revision_catalog, revisions_config)
     if revision is None:
         await call.answer("⚠️ Нет ревизии на аппрув", show_alert=True)
         return
@@ -175,9 +177,9 @@ async def on_revision_reject_day(
     manager: DialogManager,
     revision_catalog: FromDishka[RevisionCatalog],
     transitions: FromDishka[RevisionTransitions],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
-    revision = await _pending_for_date(manager, revision_catalog, app_config)
+    revision = await _pending_for_date(manager, revision_catalog, revisions_config)
     if revision is None:
         await call.answer("⚠️ Нет ревизии на реджект", show_alert=True)
         return
@@ -190,15 +192,16 @@ async def _send_schedule_preview(
     manager: DialogManager,
     group_id: int | None,
     schedule_catalog: ScheduleCatalog,
-    app_config: AppConfig,
+    revisions_config: RevisionsConfig,
+    messages_config: MessagesConfig,
     user_service: UserLookupRepository,
 ) -> None:
-    target = _picked_schedule_date(manager, app_config)
+    target = _picked_schedule_date(manager, revisions_config)
     day = await schedule_catalog.day_schedule(target, call.from_user.id)
     user = await user_service.get_by_id(call.from_user.id)
     mode = user.mode_for(group_id) if user and group_id is not None else SubgroupMode.ALL
     preview = schedule_preview(
-        day, target, app_config, group_id, mode=mode, is_compact=True
+        day, target, messages_config, group_id, mode=mode, is_compact=True
     )
     if preview is None:
         await call.answer("❌ Нет расписания", show_alert=True)
@@ -209,7 +212,7 @@ async def _send_schedule_preview(
         else None
     )
     blocks = preview.blocks
-    blocks = with_schedule_notice(blocks, day, app_config)
+    blocks = with_schedule_notice(blocks, day, messages_config)
     if call.bot is not None:
         await send_rich_blocks(call.bot, call.from_user.id, blocks, markup)
     await call.answer()
@@ -222,12 +225,13 @@ async def on_schedule_group_selected(
     manager: DialogManager,
     item_id: str,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
+    messages_config: FromDishka[MessagesConfig],
     user_service: FromDishka[UserLookupRepository],
 ) -> None:
     await _send_schedule_preview(
         call, manager, int(item_id),
-        schedule_catalog, app_config, user_service,
+        schedule_catalog, revisions_config, messages_config, user_service,
     )
 
 
@@ -237,12 +241,13 @@ async def on_schedule_all_groups(
     button: Button,
     manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
+    messages_config: FromDishka[MessagesConfig],
     user_service: FromDishka[UserLookupRepository],
 ) -> None:
     await _send_schedule_preview(
         call, manager, None,
-        schedule_catalog, app_config, user_service,
+        schedule_catalog, revisions_config, messages_config, user_service,
     )
 
 
@@ -284,10 +289,10 @@ async def on_xlsx_selected(
     button: Button,
     manager: DialogManager,
     sheets_service: FromDishka[SheetsService],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
     await _send_schedule_xlsx(
-        call, _picked_schedule_date(manager, app_config), sheets_service
+        call, _picked_schedule_date(manager, revisions_config), sheets_service
     )
 
 @inject
@@ -296,9 +301,9 @@ async def on_resend_day(
     button: Button,
     manager: DialogManager,
     resend_day: FromDishka[ResendDay],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
-    target = _picked_schedule_date(manager, app_config)
+    target = _picked_schedule_date(manager, revisions_config)
     await call.answer("📤 Дошлю тем, у кого нет свежего расписания…")
     revision_id = await resend_day.execute(target)
     if revision_id is None:
@@ -311,9 +316,9 @@ async def on_reparse_day(
     button: Button,
     manager: DialogManager,
     sheets_service: FromDishka[SheetsService],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
-    target = _picked_schedule_date(manager, app_config)
+    target = _picked_schedule_date(manager, revisions_config)
     await sheets_service.set_last_hash(target.weekday(), "")
     await call.answer(
         "🔄 Лист будет перечитан на ближайшем опросе (до 3 минут)",

@@ -3,7 +3,7 @@ from datetime import date
 
 from aiogram_dialog import DialogManager
 
-from timetabler.application.config import AppConfig
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.application.scheduling.browse import (
     lessons_for_teacher,
     unique_lessons,
@@ -46,8 +46,8 @@ def _user_lessons(day: DaySchedule, user: User) -> list[ResolvedLesson]:
     ]
 
 
-def _day_btn_label(for_date: date, app_config: AppConfig) -> str:
-    weekday = app_config.weekdays_short[for_date.weekday()]
+def _day_btn_label(for_date: date, messages_config: MessagesConfig) -> str:
+    weekday = messages_config.weekdays_short[for_date.weekday()]
     return f"📅 {weekday}, {for_date.strftime('%d.%m')}"
 
 

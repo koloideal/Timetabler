@@ -137,7 +137,6 @@ class AppConfig:
     required_columns: tuple[str, ...] = ("group", "position", "subject")
     date_formats: tuple[str, ...] = ("%d.%m.%Y", "%Y-%m-%d")
     max_alias_length: int = 64
-    separator: str = "━━━━━━━━━━━━━━━━━━"
     rich_message_limit: int = 32000
     grid: GridParserConfig = field(default_factory=GridParserConfig)
     sheets_client: SheetsClientConfig = field(default_factory=SheetsClientConfig)

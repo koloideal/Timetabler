@@ -15,7 +15,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.chat_log import ChatLogService
-from timetabler.application.config import AppConfig
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.recipients.group_chat import GroupChatNotConfigurableError, GroupChatService
 from timetabler.domain.recipients import GroupChatStatus
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
@@ -153,7 +153,7 @@ async def on_chat_log_export(
     manager: DialogManager,
     chat_log_service: FromDishka[ChatLogService],
     group_chat_service: FromDishka[GroupChatService],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
     chat_id = manager.dialog_data.get("selected_chat_id")
     if chat_id is None or call.bot is None:
@@ -168,7 +168,7 @@ async def on_chat_log_export(
     await call.answer("⏳ Собираю HTML…")
     html_doc = await render_chat_html(
         call.bot, title, messages, page, ChatLogService.PAGE_SIZE,
-        total, app_config.revisions.update_timezone,
+        total, revisions_config.update_timezone,
     )
     await call.bot.send_document(
         call.from_user.id,

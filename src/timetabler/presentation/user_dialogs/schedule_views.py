@@ -19,7 +19,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.study_group import StudyGroupService
 from timetabler.application.recipients.user_preferences import UserPreferenceService
@@ -37,6 +37,7 @@ from timetabler.presentation.messages import (
     now_status_text,
     with_home_button,
 )
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.telegram.rich import send_rich_blocks
 from timetabler.presentation.user_dialogs.chats import on_my_chats
@@ -52,7 +53,7 @@ from timetabler.presentation.user_dialogs.states import UserMenuSG
 async def _section_status(
     lessons_fn: Callable[[DaySchedule], list[ResolvedLesson]],
     schedule_catalog: ScheduleCatalog,
-    app_config: AppConfig,
+    messages_config: MessagesConfig,
     tz: ZoneInfo,
     now: datetime,
     viewer_id: int,
@@ -68,7 +69,7 @@ async def _section_status(
         next_first = first_event(lessons_fn(next_day))
         if next_date != now.date() + timedelta(days=1):
             next_label = (
-                f"{app_config.weekdays_full[next_date.weekday()]} "
+                f"{messages_config.weekdays_full[next_date.weekday()]} "
                 f"{next_date.strftime('%d.%m')}"
             )
     return now_status_text(status, next_first, next_label)
@@ -77,32 +78,33 @@ async def _section_status(
 async def _now_info(
     user: User | None,
     schedule_catalog: ScheduleCatalog,
-    app_config: AppConfig,
+    revisions_config: RevisionsConfig,
+    messages_config: MessagesConfig,
 ) -> str:
     if user is None:
         return ""
     is_teacher = user.role == UserRole.TEACHER and user.self_teacher
     if not is_teacher and not user.groups and user.main_group is None:
         return ""
-    tz = ZoneInfo(app_config.revisions.update_timezone)
+    tz = ZoneInfo(revisions_config.update_timezone)
     now = datetime.now(tz)
 
     if not is_teacher:
         return await _section_status(
             lambda day: _user_lessons(day, user),
-            schedule_catalog, app_config, tz, now, user.user_id,
+            schedule_catalog, messages_config, tz, now, user.user_id,
         )
 
     sections = []
     own = await _section_status(
         lambda day: _teacher_lessons(day, user.self_teacher or ""),
-        schedule_catalog, app_config, tz, now, user.user_id,
+        schedule_catalog, messages_config, tz, now, user.user_id,
     )
     sections.append(f"👤 <b>Ваши занятия</b>\n{own}")
     if user.groups or user.main_group is not None:
         group_part = await _section_status(
             lambda day: _user_lessons(day, user),
-            schedule_catalog, app_config, tz, now, user.user_id,
+            schedule_catalog, messages_config, tz, now, user.user_id,
         )
         if user.main_group is not None:
             label = f"⭐ <b>Курируемая {user.main_group}</b>"
@@ -118,7 +120,8 @@ async def get_user_menu_data(
     user_service: FromDishka[UserLookupRepository],
     study_group_service: FromDishka[StudyGroupService],
     schedule_catalog: FromDishka[ScheduleCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
+    messages_config: FromDishka[MessagesConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
@@ -139,15 +142,15 @@ async def get_user_menu_data(
     if main:
         title += f" · <b>{main}</b>"
     enabled = user.notifications_enabled if user else True
-    now_info = await _now_info(user, schedule_catalog, app_config)
-    today = schedule_today(app_config.revisions.update_timezone)
+    now_info = await _now_info(user, schedule_catalog, revisions_config, messages_config)
+    today = schedule_today(revisions_config.update_timezone)
     next_date = next_study_day(today)
     return {
         "title": title,
         "watched_block": (
             f"\n\n👀 <b>Наблюдаю:</b> {', '.join(labels)}" if labels else ""
         ),
-        "tomorrow_btn": _day_btn_label(next_date, app_config),
+        "tomorrow_btn": _day_btn_label(next_date, messages_config),
         "notifications_btn": (
             "🔔 Рассылка со звуком" if enabled else "🔕 Рассылка без звука"
         ),
@@ -204,7 +207,7 @@ async def _show_schedule(
     for_date: date,
     user_service: UserLookupRepository,
     schedule_catalog: ScheduleCatalog,
-    app_config: AppConfig,
+    messages_config: MessagesConfig,
 ) -> None:
     user = await user_service.get_by_id(call.from_user.id)
     is_teacher = (
@@ -223,7 +226,7 @@ async def _show_schedule(
         msg
         for g in groups
         for msg in group_messages(
-            day, for_date, [g], app_config,
+            day, for_date, [g], messages_config,
             mode=user.mode_for(g),
             is_compact=True,
         )
@@ -245,12 +248,12 @@ async def _show_schedule(
     views: list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]] = []
     if teacher_lessons and user is not None and user.self_teacher:
         blocks = format_browse_schedule(
-            "teacher", user.self_teacher, for_date, teacher_lessons, day, app_config
+            "teacher", user.self_teacher, for_date, teacher_lessons, day, messages_config
         )
-        blocks = with_schedule_notice(blocks, day, app_config)
+        blocks = with_schedule_notice(blocks, day, messages_config)
         views.append((blocks, None))
     for blocks, markup in messages:
-        blocks = with_schedule_notice(blocks, day, app_config)
+        blocks = with_schedule_notice(blocks, day, messages_config)
         views.append((blocks, markup))
     await _send_view_messages(
         call, manager, views, f"sched:{for_date.isoformat()}"
@@ -265,11 +268,12 @@ async def on_show_today(
     manager: DialogManager,
     user_service: FromDishka[UserLookupRepository],
     schedule_catalog: FromDishka[ScheduleCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
+    messages_config: FromDishka[MessagesConfig],
 ) -> None:
     await _show_schedule(
-        call, manager, schedule_today(app_config.revisions.update_timezone),
-        user_service, schedule_catalog, app_config,
+        call, manager, schedule_today(revisions_config.update_timezone),
+        user_service, schedule_catalog, messages_config,
     )
 
 
@@ -280,12 +284,13 @@ async def on_show_tomorrow(
     manager: DialogManager,
     user_service: FromDishka[UserLookupRepository],
     schedule_catalog: FromDishka[ScheduleCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
+    messages_config: FromDishka[MessagesConfig],
 ) -> None:
     await _show_schedule(
         call, manager,
-        next_study_day(schedule_today(app_config.revisions.update_timezone)),
-        user_service, schedule_catalog, app_config,
+        next_study_day(schedule_today(revisions_config.update_timezone)),
+        user_service, schedule_catalog, messages_config,
     )
 
 def build_schedule_view_windows() -> list[Window]:

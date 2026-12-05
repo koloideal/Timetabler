@@ -7,7 +7,7 @@ from aiogram.types import CallbackQuery, InputRichMessage, Message
 from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
-from timetabler.application.config import AppConfig, CreatorConfig
+from timetabler.application.config import CreatorConfig
 from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.user_registry import UserRegistry
@@ -22,6 +22,7 @@ from timetabler.presentation.messages import (
     subgroup_markup_mode,
     with_home_button,
 )
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.messages.notifications import creator_help_text, group_help_text, user_help_text
 from timetabler.presentation.telegram.chat_membership import is_chat_admin
@@ -60,7 +61,6 @@ def new_user_router() -> Router:
     async def help_handler(
         message: Message,
         config: FromDishka[CreatorConfig],
-        app_config: FromDishka[AppConfig],
     ) -> None:
         if message.chat.type != "private":
             await message.answer(group_help_text())
@@ -136,7 +136,7 @@ def new_user_router() -> Router:
         call: CallbackQuery,
         schedule_catalog: FromDishka[ScheduleCatalog],
         subscriptions: FromDishka[UserSubscriptionService],
-        app_config: FromDishka[AppConfig],
+        messages_config: FromDishka[MessagesConfig],
     ) -> None:
         try:
             _, gid_s, date_s, mode = (call.data or "").split(":")
@@ -160,13 +160,13 @@ def new_user_router() -> Router:
 
         day = await schedule_catalog.day_schedule(for_date, call.from_user.id)
         content = group_content(
-            day, for_date, group_id, selected_mode, app_config, is_compact=True
+            day, for_date, group_id, selected_mode, messages_config, is_compact=True
         )
         if content is None or not isinstance(call.message, Message):
             await call.answer("❌ Нет расписания за этот день", show_alert=True)
             return
         blocks, markup = content
-        blocks = with_schedule_notice(blocks, day, app_config)
+        blocks = with_schedule_notice(blocks, day, messages_config)
         if has_home_button(
             call.message.reply_markup if isinstance(call.message, Message) else None
         ):

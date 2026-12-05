@@ -13,7 +13,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.ports import ChannelScheduleSender
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
@@ -125,14 +125,14 @@ async def on_channel_schedule(
     manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
     schedule_sender: FromDishka[ChannelScheduleSender],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
     chat_id = manager.dialog_data.get("selected_channel_id")
     if chat_id is None:
         return
     try:
         target = next_study_day(
-            schedule_today(app_config.revisions.update_timezone)
+            schedule_today(revisions_config.update_timezone)
         )
         day = await schedule_catalog.day_schedule(target)
         sent = await schedule_sender.send_channel_schedule(

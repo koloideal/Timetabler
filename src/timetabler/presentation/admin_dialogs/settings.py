@@ -16,7 +16,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.settings import SettingsService
-from timetabler.application.config import AppConfig
+from timetabler.application.config import SheetsSettingsConfig
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 
 
@@ -24,11 +24,11 @@ from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 async def get_sheets_settings_data(
     dialog_manager: DialogManager,
     settings_service: FromDishka[SettingsService],
-    app_config: FromDishka[AppConfig],
+    sheets_settings_config: FromDishka[SheetsSettingsConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     settings = await settings_service.get_sheets_settings()
-    cfg = app_config.sheets_settings
+    cfg = sheets_settings_config
     values = {
         cfg.schedule_range_key: settings.schedule_range,
         cfg.date_cell_key: settings.date_cell,
@@ -50,9 +50,9 @@ async def on_setting_selected(
     manager: DialogManager,
     item_id: str,
     settings_service: FromDishka[SettingsService],
-    app_config: FromDishka[AppConfig],
+    sheets_settings_config: FromDishka[SheetsSettingsConfig],
 ) -> None:
-    cfg = app_config.sheets_settings
+    cfg = sheets_settings_config
     if item_id == cfg.confirmation_key:
         settings = await settings_service.get_sheets_settings()
         enabled = not settings.require_confirmation
@@ -69,11 +69,11 @@ async def on_setting_selected(
 @inject
 async def get_setting_input_data(
     dialog_manager: DialogManager,
-    app_config: FromDishka[AppConfig],
+    sheets_settings_config: FromDishka[SheetsSettingsConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     key = dialog_manager.dialog_data.get("setting_key") or ""
-    label = dict(app_config.sheets_settings.fields).get(key, "?")
+    label = dict(sheets_settings_config.fields).get(key, "?")
     return {"setting_label": label[:1].upper() + label[1:]}
 
 
@@ -83,9 +83,9 @@ async def on_setting_input(
     widget: MessageInput,
     manager: DialogManager,
     settings_service: FromDishka[SettingsService],
-    app_config: FromDishka[AppConfig],
+    sheets_settings_config: FromDishka[SheetsSettingsConfig],
 ) -> None:
-    cfg = app_config.sheets_settings
+    cfg = sheets_settings_config
     key = manager.dialog_data.get("setting_key")
     if key not in dict(cfg.text_fields):
         await manager.switch_to(AdminPanelSG.sheets_settings)

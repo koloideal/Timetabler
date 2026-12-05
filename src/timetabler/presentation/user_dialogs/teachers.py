@@ -20,7 +20,7 @@ from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.user_moderation import UserModerationService
 from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
@@ -57,9 +57,9 @@ async def get_teachers_data(
 async def _teacher_index(
     schedule_catalog: ScheduleCatalog,
     teacher_directory: TeacherDirectory,
-    app_config: AppConfig,
+    revisions_config: RevisionsConfig,
 ) -> list[str]:
-    today = schedule_today(app_config.revisions.update_timezone)
+    today = schedule_today(revisions_config.update_timezone)
     names: set[str] = set()
     for for_date in (today, next_study_day(today)):
         day = await schedule_catalog.day_schedule(for_date)
@@ -117,11 +117,11 @@ async def get_teacher_add_data(
     schedule_catalog: FromDishka[ScheduleCatalog],
     teacher_directory: FromDishka[TeacherDirectory],
     users: FromDishka[UserLookupRepository],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     query = str(dialog_manager.dialog_data.get("teacher_query") or "")
-    index = await _teacher_index(schedule_catalog, teacher_directory, app_config)
+    index = await _teacher_index(schedule_catalog, teacher_directory, revisions_config)
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await users.get_by_id(event_from_user.id) if event_from_user else None
     subscribed = set(user.teachers) if user else set()
@@ -191,11 +191,11 @@ async def get_teacher_self_data(
     dialog_manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
     teacher_directory: FromDishka[TeacherDirectory],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     query = str(dialog_manager.dialog_data.get("self_query") or "")
-    index = await _teacher_index(schedule_catalog, teacher_directory, app_config)
+    index = await _teacher_index(schedule_catalog, teacher_directory, revisions_config)
     matched = fuzzy_match(query, index) if query else index
     candidates = [t for t in matched if t != pe_teacher_name()]
     return {

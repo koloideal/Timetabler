@@ -91,6 +91,7 @@ from timetabler.infrastructure.database.scheduled_broadcast_store import SqlSche
 from timetabler.infrastructure.database.unit_of_work import SqlAlchemyUnitOfWork
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 from timetabler.infrastructure.sheets import GoogleSheetsClient
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.presentation.telegram import (
     TelegramChatInspector,
     TelegramChatMembershipProbe,
@@ -332,6 +333,10 @@ class AppConfigProvider(Provider):
     @provide
     def get_logs_config(self) -> LogsConfig:
         return LogsConfig()
+
+    @provide
+    def get_messages_config(self, revisions_config: RevisionsConfig) -> MessagesConfig:
+        return MessagesConfig(update_timezone=revisions_config.update_timezone)
 
     @provide
     def get_lesson_timing_config(self, app_config: AppConfig) -> LessonTimingConfig:

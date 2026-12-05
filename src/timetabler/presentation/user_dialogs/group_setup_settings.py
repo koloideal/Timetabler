@@ -9,7 +9,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.models import GroupChatDeliveryResult
 from timetabler.application.recipients.group_chat import GroupChatNotConfigurableError, GroupChatService
 from timetabler.application.recipients.manageable_chats import ManageableChatsService
@@ -108,7 +108,7 @@ async def on_send_test(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
     deliver_group_chat: FromDishka[DeliverGroupChat],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
     chat = await _current_chat(dialog_manager, group_chat_service)
     bot = callback.bot
@@ -119,7 +119,7 @@ async def on_send_test(
         await callback.answer("❌ Нужны права администратора чата", show_alert=True)
         return
     result = await deliver_group_chat.execute(
-        chat, next_study_day(schedule_today(app_config.revisions.update_timezone))
+        chat, next_study_day(schedule_today(revisions_config.update_timezone))
     )
     text = {
         GroupChatDeliveryResult.SENT: "✅ Отправлено",

@@ -16,7 +16,7 @@ from aiogram.types import (
     RichTextUnion,
 )
 
-from timetabler.application.config import AppConfig
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.domain.schedule import DaySchedule, LessonKind, NowStatus, NowStatusKind, ResolvedLesson
 from timetabler.domain.users import SubgroupMode
 from timetabler.presentation.messages.formatting import format_range, format_time
@@ -182,7 +182,7 @@ def _row_text_len(row: list[RichBlockTableCell]) -> int:
 def schedule_table(
     lessons: list[ResolvedLesson],
     base_audience: str | None,
-    config: AppConfig,
+    config: MessagesConfig,
     mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> InputRichBlockTable:
@@ -207,7 +207,7 @@ def schedule_table(
 def format_group_schedule_body(
     base_audience: str | None,
     lessons: list[ResolvedLesson],
-    config: AppConfig,
+    config: MessagesConfig,
     mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> list[InputRichBlockUnion]:
@@ -218,7 +218,7 @@ def format_group_schedule(
     group_label: str,
     base_audience: str | None,
     lessons: list[ResolvedLesson],
-    config: AppConfig,
+    config: MessagesConfig,
     mode: SubgroupMode = SubgroupMode.ALL,
     is_compact: bool = False,
 ) -> list[InputRichBlockUnion]:
@@ -237,7 +237,7 @@ def format_group_schedule(
 def build_broadcast_blocks(
     for_date: date,
     parts: list[list[InputRichBlockUnion]],
-    config: AppConfig,
+    config: MessagesConfig,
 ) -> list[InputRichBlockUnion]:
     weekday = config.weekdays_short[for_date.weekday()]
     blocks: list[InputRichBlockUnion] = [
@@ -257,7 +257,7 @@ def build_broadcast_blocks(
 def build_channel_blocks(
     for_date: date,
     parts: list[tuple[RichTextUnion, list[InputRichBlockUnion]]],
-    config: AppConfig,
+    config: MessagesConfig,
 ) -> list[InputRichBlockUnion]:
     weekday = config.weekdays_short[for_date.weekday()]
     blocks: list[InputRichBlockUnion] = [
@@ -279,7 +279,7 @@ def format_browse_schedule(
     for_date: date,
     lessons: list[ResolvedLesson],
     day: DaySchedule,
-    config: AppConfig,
+    config: MessagesConfig,
 ) -> list[InputRichBlockUnion]:
     weekday = config.weekdays_short[for_date.weekday()]
     icon, title = ("👤", entity) if kind == "teacher" else ("🚪", f"Ауд. {entity}")

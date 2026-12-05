@@ -17,7 +17,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.ports.repositories import RevisionReadRepository
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
@@ -59,7 +59,7 @@ async def on_groups_save(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],
     deliver_group_chat: FromDishka[DeliverGroupChat],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
     chat = await _current_chat(dialog_manager, group_chat_service)
     bot = callback.bot
@@ -95,7 +95,7 @@ async def on_groups_save(
             )
         await deliver_group_chat.execute(
             updated,
-            next_study_day(schedule_today(app_config.revisions.update_timezone)),
+            next_study_day(schedule_today(revisions_config.update_timezone)),
         )
 
     await callback.answer("✅ Группы сохранены")

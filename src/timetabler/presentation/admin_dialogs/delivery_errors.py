@@ -17,7 +17,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.delivery_errors import DeliveryErrorsService
-from timetabler.application.config import AppConfig
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.models import DeliveryErrorFilter
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 
@@ -30,10 +30,10 @@ def _error_kind_icons() -> dict[str, str]:
 async def get_delivery_errors_data(
     dialog_manager: DialogManager,
     delivery_errors: FromDishka[DeliveryErrorsService],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    tz = ZoneInfo(app_config.revisions.update_timezone)
+    tz = ZoneInfo(revisions_config.update_timezone)
     flt = DeliveryErrorFilter(dialog_manager.dialog_data.get("errors_filter") or "all")
     dashboard = await delivery_errors.dashboard(50, flt)
     items = []
@@ -89,7 +89,7 @@ async def on_error_selected(
 async def get_error_detail_data(
     dialog_manager: DialogManager,
     delivery_errors: FromDishka[DeliveryErrorsService],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     delivery_id = dialog_manager.dialog_data.get("selected_error_id")
@@ -98,7 +98,7 @@ async def get_error_detail_data(
     row = await delivery_errors.get_failed(int(delivery_id))
     if row is None:
         return {}
-    tz = ZoneInfo(app_config.revisions.update_timezone)
+    tz = ZoneInfo(revisions_config.update_timezone)
     icon = _error_kind_icons().get(row.kind, "❓")
     user_label = (
         f"@{row.username} ({row.chat_id})" if row.username

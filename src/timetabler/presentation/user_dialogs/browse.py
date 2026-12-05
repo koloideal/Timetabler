@@ -24,7 +24,7 @@ from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.scheduling.browse import (
     day_audiences,
@@ -37,6 +37,7 @@ from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.domain.users import SubgroupMode
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.presentation.messages import (
     format_browse_schedule,
     group_messages,
@@ -82,10 +83,10 @@ async def on_browse_day_today(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
     manager.dialog_data["browse_date"] = schedule_today(
-        app_config.revisions.update_timezone
+        revisions_config.update_timezone
     ).isoformat()
     manager.dialog_data.pop("browse_query", None)
     await call.answer()
@@ -97,10 +98,10 @@ async def on_browse_day_next(
     button: Button,
     manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
 ) -> None:
     next_date = next_study_day(
-        schedule_today(app_config.revisions.update_timezone)
+        schedule_today(revisions_config.update_timezone)
     )
     day = await schedule_catalog.day_schedule(next_date, call.from_user.id)
     if not day.by_group:
@@ -125,10 +126,11 @@ async def get_browse_pick_data(
     dialog_manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
     teacher_directory: FromDishka[TeacherDirectory],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
+    messages_config: FromDishka[MessagesConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    today = schedule_today(app_config.revisions.update_timezone)
+    today = schedule_today(revisions_config.update_timezone)
     kind, for_date = _browse_context(dialog_manager, today)
     viewer = dialog_manager.middleware_data.get("event_from_user")
     day = await schedule_catalog.day_schedule(for_date, viewer.id if viewer else None)
@@ -142,7 +144,7 @@ async def get_browse_pick_data(
     total = len(entities)
     if query and entities:
         entities = fuzzy_match(query, entities)
-    weekday = app_config.weekdays_short[for_date.weekday()]
+    weekday = messages_config.weekdays_short[for_date.weekday()]
     next_date = next_study_day(today)
     browse_kinds = {
         "teacher": "👤 Преподаватель",
@@ -166,7 +168,7 @@ async def get_browse_pick_data(
         ),
         "next_btn": (
             f"{'🟢' if for_date == next_date else '⚪'} "
-            f"{app_config.weekdays_short[next_date.weekday()]}, "
+            f"{messages_config.weekdays_short[next_date.weekday()]}, "
             f"{next_date.strftime('%d.%m')}"
         ),
     }
@@ -195,23 +197,24 @@ async def on_browse_entity(
     manager: DialogManager,
     item_id: str,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
+    messages_config: FromDishka[MessagesConfig],
     users: FromDishka[UserLookupRepository],
 ) -> None:
     kind, for_date = _browse_context(
-        manager, schedule_today(app_config.revisions.update_timezone)
+        manager, schedule_today(revisions_config.update_timezone)
     )
     day = await schedule_catalog.day_schedule(for_date, call.from_user.id)
     if kind == "group":
         messages = group_messages(
-            day, for_date, [int(item_id)], app_config, mode=SubgroupMode.ALL, is_compact=True
+            day, for_date, [int(item_id)], messages_config, mode=SubgroupMode.ALL, is_compact=True
         )
         if not messages:
             await call.answer(_no_schedule_alert(), show_alert=True)
             return
         views: list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]] = [
             (
-                with_schedule_notice(blocks, day, app_config),
+                with_schedule_notice(blocks, day, messages_config),
                 markup,
             )
             for blocks, markup in messages
@@ -236,9 +239,9 @@ async def on_browse_entity(
         )
         return
     blocks = format_browse_schedule(
-        kind, item_id, for_date, lessons, day, app_config
+        kind, item_id, for_date, lessons, day, messages_config
     )
-    blocks = with_schedule_notice(blocks, day, app_config)
+    blocks = with_schedule_notice(blocks, day, messages_config)
     markup = None
     if kind == "teacher":
         user = await users.get_by_id(call.from_user.id)

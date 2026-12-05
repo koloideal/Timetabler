@@ -14,7 +14,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig, CreatorConfig
+from timetabler.application.config import CreatorConfig
 from timetabler.application.ports.repositories import UserRosterRepository
 from timetabler.application.recipients.study_group import (
     GroupAliasTooLongError,
@@ -57,7 +57,6 @@ async def get_group_detail_data(
     dialog_manager: DialogManager,
     study_group_service: FromDishka[StudyGroupService],
     config: FromDishka[CreatorConfig],
-    app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     group_id = dialog_manager.dialog_data.get("selected_group_id")
@@ -72,7 +71,7 @@ async def get_group_detail_data(
         "group_id": group.group_id,
         "alias": group.alias or "—",
         "created_at": group.created_at.strftime("%d.%m.%Y %H:%M"),
-        "max_alias": app_config.max_alias_length,
+        "max_alias": study_group_service.max_alias_length,
         "is_creator": _is_creator(dialog_manager, config),
     }
 

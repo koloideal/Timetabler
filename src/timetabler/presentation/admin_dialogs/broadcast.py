@@ -14,7 +14,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig, CreatorConfig
+from timetabler.application.config import RevisionsConfig, CreatorConfig
 from timetabler.application.mass_broadcast.audience import (
     Audience,
     AudienceMode,
@@ -297,7 +297,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         config: FromDishka[CreatorConfig],
         audience_service: FromDishka[AudienceService],
         mass_service: FromDishka[MassBroadcastService],
-        app_config: FromDishka[AppConfig],
+        revisions_config: FromDishka[RevisionsConfig],
     ) -> None:
         if not _is_creator(manager, config):
             return
@@ -311,7 +311,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         if not match or int(match.group(1)) > 23 or int(match.group(2)) > 59:
             await message.answer("❌ Время в формате ЧЧ:ММ, например 19:00")
             return
-        tz = ZoneInfo(app_config.revisions.update_timezone)
+        tz = ZoneInfo(revisions_config.update_timezone)
         now = datetime.now(tz)
         run_at = now.replace(
             hour=int(match.group(1)), minute=int(match.group(2)),
@@ -343,7 +343,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
     async def get_status_data(
         dialog_manager: DialogManager,
         mass_service: FromDishka[MassBroadcastService],
-        app_config: FromDishka[AppConfig],
+        revisions_config: FromDishka[RevisionsConfig],
         **kwargs: Any,
     ) -> dict[str, Any]:
         job_id = dialog_manager.dialog_data.get("bc_job_id")
@@ -351,7 +351,7 @@ def build_broadcast_windows(sg: _BroadcastSG) -> list[Window]:
         job = job or mass_service.latest()
         if job is None:
             return {"status_text": "Рассылок ещё не было", "can_stop": False}
-        tz = app_config.revisions.update_timezone
+        tz = revisions_config.update_timezone
         return {"status_text": _job_text(job, tz), "can_stop": job.running}
 
     @inject

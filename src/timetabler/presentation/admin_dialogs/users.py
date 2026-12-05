@@ -18,7 +18,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
-from timetabler.application.config import AppConfig, CreatorConfig
+from timetabler.application.config import RevisionsConfig, CreatorConfig
 from timetabler.application.models import UserAccount
 from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.recipients.user_moderation import UserModerationService
@@ -213,7 +213,7 @@ async def get_user_detail_data(
     dialog_manager: DialogManager,
     user_directory: FromDishka[UserDirectory],
     config: FromDishka[CreatorConfig],
-    app_config: FromDishka[AppConfig],
+    revisions_config: FromDishka[RevisionsConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     user_id = dialog_manager.dialog_data.get("selected_user_id")
@@ -238,7 +238,7 @@ async def get_user_detail_data(
     )
     if user.self_teacher:
         role += f" ({user.self_teacher})"
-    tz = ZoneInfo(app_config.revisions.update_timezone)
+    tz = ZoneInfo(revisions_config.update_timezone)
     ban_status = "🔴 Заблокирован" if user.is_banned else "🟢 Активен"
     if account.delivery.bot_blocked:
         ban_status += " · 🚫 заблокировал бота"

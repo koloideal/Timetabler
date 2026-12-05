@@ -17,7 +17,8 @@ from aiogram.types import (
     ReplyParameters,
 )
 
-from timetabler.application.config import AppConfig, CreatorConfig
+from timetabler.application.config import CreatorConfig
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import BroadcastReport, FeedbackNotice, NoticeButton, PublishReport
 from timetabler.application.ports import CreatorNotifier
@@ -40,10 +41,10 @@ from timetabler.presentation.messages.notifications import (
 
 
 class TelegramNotifier(CreatorNotifier):
-    def __init__(self, bot: Bot, config: CreatorConfig, app_config: AppConfig) -> None:
+    def __init__(self, bot: Bot, config: CreatorConfig, messages_config: MessagesConfig) -> None:
         self.bot = bot
         self.config = config
-        self.app_config = app_config
+        self.messages_config = messages_config
         self._logger = logging.getLogger(__name__)
         self._recent_errors: dict[str, float] = {}
         self._error_ttl = 1800
@@ -130,7 +131,7 @@ class TelegramNotifier(CreatorNotifier):
     async def ask_revision_approval(self, revision: Revision) -> None:
         try:
             await self.send_rich_to_creator(
-                revision_approval_blocks(revision, self.app_config),
+                revision_approval_blocks(revision, self.messages_config),
                 reply_markup=revision_approval_markup(revision.id),
             )
         except TelegramAPIError as e:
@@ -139,7 +140,7 @@ class TelegramNotifier(CreatorNotifier):
     async def notify_revision_report(self, report: PublishReport) -> None:
         try:
             await self.send_rich_to_creator(
-                revision_report_blocks(report, self.app_config)
+                revision_report_blocks(report, self.messages_config)
             )
         except TelegramAPIError:
             self._logger.warning(

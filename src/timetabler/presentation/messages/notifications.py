@@ -16,7 +16,7 @@ from aiogram.types import (
     RichTextUnion,
 )
 
-from timetabler.application.config import AppConfig
+from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.application.models import (
     BroadcastReport,
     ChatPinDisabledNotice,
@@ -142,7 +142,7 @@ def _diff_blocks(revision: Revision, is_open: bool) -> list[InputRichBlockUnion]
 
 
 def revision_approval_blocks(
-    revision: Revision, config: AppConfig
+    revision: Revision, config: MessagesConfig
 ) -> list[InputRichBlockUnion]:
     kind = "новое расписание" if revision.kind == RevisionKind.NEW else "правка"
     weekday = config.weekdays_short[revision.weekday]
@@ -160,7 +160,7 @@ def revision_approval_blocks(
 
 
 def revision_report_blocks(
-    report: PublishReport, config: AppConfig
+    report: PublishReport, config: MessagesConfig
 ) -> list[InputRichBlockUnion]:
     rev = report.revision
     is_new = rev.kind == RevisionKind.NEW
