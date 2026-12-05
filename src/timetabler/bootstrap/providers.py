@@ -30,7 +30,7 @@ from timetabler.application.ports import (
     ScheduleSender,
 )
 from timetabler.application.ports.repositories import (
-    RevisionRepository,
+    RevisionReadRepository,
     SentMessageRepository,
     StudyGroupRepository,
     StudyGroupUsageRepository,
@@ -206,7 +206,7 @@ class ServicesProvider(Provider):
     @provide
     def get_schedule_catalog(
         self,
-        revisions: RevisionRepository,
+        revisions: RevisionReadRepository,
         study_groups: StudyGroupRepository,
         timing: LessonTimingResolver,
         revisions_config: RevisionsConfig,
@@ -225,7 +225,7 @@ class ServicesProvider(Provider):
         self,
         sender: ScheduleSender,
         uow: UnitOfWork,
-        revisions: RevisionRepository,
+        revisions: RevisionReadRepository,
         sent_messages: SentMessageRepository,
         revisions_config: RevisionsConfig,
         creator_config: CreatorConfig,

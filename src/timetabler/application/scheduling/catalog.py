@@ -3,7 +3,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from timetabler.application.ports.repositories import (
-    RevisionRepository,
+    RevisionReadRepository,
     StudyGroupRepository,
 )
 from timetabler.domain.revisions import Revision, RevisionStatus
@@ -14,7 +14,7 @@ from timetabler.domain.timing import LessonTimingResolver
 class ScheduleCatalog:
     def __init__(
         self,
-        revisions_dao: RevisionRepository,
+        revisions_dao: RevisionReadRepository,
         study_groups_dao: StudyGroupRepository,
         timing: LessonTimingResolver,
         update_timezone: ZoneInfo,

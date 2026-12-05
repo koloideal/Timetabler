@@ -4,7 +4,7 @@ from timetabler.application.config import PollerConfig
 from timetabler.application.models import DashboardStats
 from timetabler.application.ports.repositories import (
     DeliveryRepository,
-    RevisionRepository,
+    RevisionReadRepository,
     SettingsRepository,
     UserActivityRepository,
 )
@@ -15,7 +15,7 @@ class StatsService:
         self,
         users_dao: UserActivityRepository,
         deliveries_dao: DeliveryRepository,
-        revisions_dao: RevisionRepository,
+        revisions_dao: RevisionReadRepository,
         settings_dao: SettingsRepository,
         poller_config: PollerConfig,
     ) -> None:

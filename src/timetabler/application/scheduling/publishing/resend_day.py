@@ -3,7 +3,7 @@ from datetime import date
 from timetabler.application.models import DeliveryKind
 from timetabler.application.ports.repositories import (
     DeliveryRepository,
-    RevisionRepository,
+    RevisionReadRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
@@ -13,7 +13,7 @@ class ResendDay:
     def __init__(
         self,
         uow: UnitOfWork,
-        revisions_dao: RevisionRepository,
+        revisions_dao: RevisionReadRepository,
         deliveries_dao: DeliveryRepository,
         publish_revision: PublishRevision,
     ) -> None:

@@ -8,7 +8,7 @@ from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.models import RevisionXlsxDocument
 from timetabler.application.ports import CreatorNotifier, RevisionDocumentSender
 from timetabler.application.ports.repositories import (
-    RevisionRepository,
+    RevisionReadRepository,
     UserDeliveryStateRepository,
     UserRepository,
 )
@@ -25,7 +25,7 @@ class XlsxDistributionService:
         uow: UnitOfWork,
         users_dao: UserRepository,
         delivery_states: UserDeliveryStateRepository,
-        revisions_dao: RevisionRepository,
+        revisions_dao: RevisionReadRepository,
         notifier: CreatorNotifier,
         config: RevisionsConfig,
         sheets_service: SheetsService,

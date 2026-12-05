@@ -1,7 +1,7 @@
 from datetime import date
 
 from timetabler.application.models import GroupChatDeliveryResult
-from timetabler.application.ports.repositories import RevisionRepository
+from timetabler.application.ports.repositories import RevisionReadRepository
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.publishing.group_chat_delivery import GroupChatDeliveryService
 from timetabler.domain.recipients import GroupChat
@@ -12,7 +12,7 @@ class DeliverGroupChat:
     def __init__(
         self,
         schedule_catalog: ScheduleCatalog,
-        revisions_dao: RevisionRepository,
+        revisions_dao: RevisionReadRepository,
         group_chat_delivery: GroupChatDeliveryService,
     ) -> None:
         self.schedule_catalog = schedule_catalog

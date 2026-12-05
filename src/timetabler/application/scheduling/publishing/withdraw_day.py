@@ -5,7 +5,7 @@ from datetime import date
 from timetabler.application.config import RevisionsConfig
 from timetabler.application.ports import MessageMaintenanceSender
 from timetabler.application.ports.repositories import (
-    RevisionRepository,
+    RevisionReadRepository,
     SentMessageRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
@@ -16,7 +16,7 @@ class WithdrawDay:
         self,
         sender: MessageMaintenanceSender,
         uow: UnitOfWork,
-        revisions_dao: RevisionRepository,
+        revisions_dao: RevisionReadRepository,
         sent_messages_dao: SentMessageRepository,
         config: RevisionsConfig,
         creator_id: int,

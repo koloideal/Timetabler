@@ -8,6 +8,10 @@ from timetabler.application.ports import (
     RevisionDocumentSender,
     ScheduleSender,
 )
+from timetabler.application.ports.repositories import (
+    RevisionReadRepository,
+    RevisionWriteRepository,
+)
 from timetabler.bootstrap.container import build_container
 from timetabler.infrastructure.config.models import BotConfig, Config, GoogleConfig, PostgresConfig
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
@@ -31,6 +35,9 @@ def test_composition_root_binds_sender_ports_and_leaf_adapters():
                 GridScheduleParser,
             ):
                 assert await container.get(port) is not None
+            async with container() as request:
+                assert await request.get(RevisionReadRepository) is not None
+                assert await request.get(RevisionWriteRepository) is not None
         finally:
             await container.close()
             await bot.session.close()

@@ -1,6 +1,6 @@
 from collections.abc import Hashable
 
-from timetabler.application.ports.repositories import RevisionRepository
+from timetabler.application.ports.repositories import RevisionReadRepository
 from timetabler.application.scheduling.browse import lesson_teacher, lessons_for_teacher
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.domain.revisions import Revision, RevisionKind
@@ -34,7 +34,7 @@ def canonical_teacher_names(day: DaySchedule) -> set[str]:
 class TeacherChangeDetector:
     def __init__(
         self,
-        revisions_dao: RevisionRepository,
+        revisions_dao: RevisionReadRepository,
         schedule_catalog: ScheduleCatalog,
     ) -> None:
         self.revisions_dao = revisions_dao
