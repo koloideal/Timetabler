@@ -40,10 +40,12 @@ class _FakeDelivery:
 def test_switching_main_group_drops_previous_from_subscriptions() -> None:
     async def run() -> None:
         user = _user([2123, 2124], 2123)
-        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user), _FakeDelivery())
+        delivery = _FakeDelivery()
+        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user), delivery)
         await service.set_main_group(1, 2124)
         assert sorted(user.groups) == [2124]
         assert user.main_group == 2124
+        assert delivery.dropped == [(1, 2123)]
     asyncio.run(run())
 
 
@@ -60,7 +62,9 @@ def test_clearing_main_group_drops_it_from_subscriptions() -> None:
 def test_same_main_group_keeps_subscriptions() -> None:
     async def run() -> None:
         user = _user([2123, 2124], 2123)
-        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user), _FakeDelivery())
+        delivery = _FakeDelivery()
+        service = UserSubscriptionService(_FakeDAO(user), _FakeDAO(user), delivery)
         await service.set_main_group(1, 2123)
         assert sorted(user.groups) == [2123, 2124]
+        assert delivery.dropped == []
     asyncio.run(run())
