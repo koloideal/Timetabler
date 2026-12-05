@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Any, Protocol
+from typing import Protocol
 
 from timetabler.application.models import (
     Delivery,
@@ -65,7 +65,11 @@ class RevisionRepository(Protocol):
 
     async def bump_stable(self, revision_id: int) -> Revision | None: ...
 
-    async def update_fields(self, revision_id: int, **values: Any) -> Revision | None: ...
+    async def mark_settled(self, revision_id: int, settled_at: datetime) -> Revision | None: ...
+
+    async def set_status(self, revision_id: int, status: RevisionStatus) -> Revision | None: ...
+
+    async def mark_published(self, revision_id: int, published_at: datetime) -> Revision | None: ...
 
     async def get_entries(self, revision_id: int) -> list[ResolvedLesson]: ...
 

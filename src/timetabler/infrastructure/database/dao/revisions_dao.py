@@ -359,7 +359,18 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionRepository):
 
         return self._map_to_domain(orm_rev)
 
-    async def update_fields(self, revision_id: int, **values: Any) -> Revision | None:
+    async def mark_settled(self, revision_id: int, settled_at: datetime) -> Revision | None:
+        return await self._update_fields(revision_id, settled_at=settled_at)
+
+    async def set_status(self, revision_id: int, status: RevisionStatus) -> Revision | None:
+        return await self._update_fields(revision_id, status=status)
+
+    async def mark_published(self, revision_id: int, published_at: datetime) -> Revision | None:
+        return await self._update_fields(
+            revision_id, status=RevisionStatus.PUBLISHED, published_at=published_at
+        )
+
+    async def _update_fields(self, revision_id: int, **values: Any) -> Revision | None:
         db_values = {
             key: value.value if isinstance(value, StrEnum) else value
             for key, value in values.items()

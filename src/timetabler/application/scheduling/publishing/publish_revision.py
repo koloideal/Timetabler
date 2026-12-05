@@ -20,7 +20,7 @@ from timetabler.application.scheduling.publishing.planning import select_broadca
 from timetabler.application.scheduling.publishing.revision_delivery import RevisionDeliveryExecutor
 from timetabler.application.scheduling.publishing.teacher_changes import TeacherChangeDetector
 from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxDistributionService
-from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
+from timetabler.domain.revisions import Revision, RevisionKind
 from timetabler.domain.schedule import DaySchedule
 
 
@@ -101,10 +101,9 @@ class PublishRevision:
         stats = await self.delivery_executor.execute(
             revision, day, audience, changed, changed_teachers
         )
-        await self.revisions_dao.update_fields(
+        await self.revisions_dao.mark_published(
             revision.id,
-            status=RevisionStatus.PUBLISHED,
-            published_at=datetime.now(ZoneInfo(self.config.update_timezone)),
+            datetime.now(ZoneInfo(self.config.update_timezone)),
         )
         await self.uow.commit()
 

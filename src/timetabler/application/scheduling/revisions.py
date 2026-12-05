@@ -105,15 +105,13 @@ class RevisionService:
         return await self.revisions_dao.bump_stable(revision_id)
 
     async def mark_settled(self, revision_id: int, settled_at: datetime) -> Revision | None:
-        return await self.revisions_dao.update_fields(revision_id, settled_at=settled_at)
+        return await self.revisions_dao.mark_settled(revision_id, settled_at)
 
     async def set_status(self, revision_id: int, status: RevisionStatus) -> Revision | None:
-        return await self.revisions_dao.update_fields(revision_id, status=status)
+        return await self.revisions_dao.set_status(revision_id, status)
 
     async def mark_published(self, revision_id: int, published_at: datetime) -> Revision | None:
-        return await self.revisions_dao.update_fields(
-            revision_id, status=RevisionStatus.PUBLISHED, published_at=published_at
-        )
+        return await self.revisions_dao.mark_published(revision_id, published_at)
 
     async def delete(self, revision_id: int) -> bool:
         return await self.revisions_dao.remove(revision_id)

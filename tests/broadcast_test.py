@@ -259,8 +259,14 @@ class FakeRevisionsDAO:
         found = [r for r in self.revisions if r.for_date == for_date and r.status == status]
         return max(found, key=lambda r: r.id) if found else None
 
-    async def update_fields(self, revision_id, **values):
-        self.updated.append(values)
+    async def mark_settled(self, revision_id, settled_at):
+        self.updated.append({"settled_at": settled_at})
+
+    async def set_status(self, revision_id, status):
+        self.updated.append({"status": status})
+
+    async def mark_published(self, revision_id, published_at):
+        self.updated.append({"status": "published", "published_at": published_at})
 
     async def count_published(self, for_date):
         return sum(
