@@ -3,6 +3,8 @@ import asyncio
 from timetabler.application.administration.feedback import FeedbackService
 from timetabler.application.config import CreatorConfig
 from timetabler.application.exceptions import NotificationError
+from timetabler.application.models import FeedbackReplyStatus
+from timetabler.application.ports.message_copier import CopyOutcome
 from timetabler.domain.users import UserRole
 
 
@@ -29,13 +31,14 @@ class FakeUsers:
 
 
 class FakeCopier:
-    def __init__(self, copy_id=777):
+    def __init__(self, copy_id=777, error=None):
         self.copy_id = copy_id
+        self.error = error
         self.calls = []
 
-    async def copy_message(self, from_chat_id, message_id, to_chat_id):
-        self.calls.append((from_chat_id, message_id, to_chat_id))
-        return self.copy_id
+    async def copy_message(self, from_chat_id, message_id, to_chat_id, reply_to_message_id=None):
+        self.calls.append((from_chat_id, message_id, to_chat_id, reply_to_message_id))
+        return CopyOutcome(message_id=self.copy_id, error=self.error)
 
 
 class FakeNotifier:
@@ -70,7 +73,7 @@ def test_submit_copies_records_and_notifies():
     ok = asyncio.run(service.submit(42, "student", 100, 55))
 
     assert ok is True
-    assert copier.calls == [(100, 55, 999)]
+    assert copier.calls == [(100, 55, 999, None)]
     assert service.feedback_links.rows == [(777, 42, 55)]
     notice, reply_to = notifier.notices[0]
     assert reply_to == 777
@@ -114,3 +117,49 @@ def test_submit_handles_unknown_user():
     notice, _ = notifier.notices[0]
     assert notice.role is None
     assert notice.groups == ()
+
+
+def test_reply_uses_link_target_with_original():
+    copier = FakeCopier(copy_id=888)
+    notifier = FakeNotifier()
+    service = _service(copier, notifier)
+    service.feedback_links.rows.append((777, 42, 55))
+
+    result = asyncio.run(service.reply(777, None, None, 999, 60))
+
+    assert result.status == FeedbackReplyStatus.SENT
+    assert copier.calls == [(999, 60, 42, 55)]
+
+
+def test_reply_falls_back_to_legacy_user_id():
+    copier = FakeCopier(copy_id=888)
+    notifier = FakeNotifier()
+    service = _service(copier, notifier)
+
+    result = asyncio.run(service.reply(777, None, 42, 999, 60))
+
+    assert result.status == FeedbackReplyStatus.SENT
+    assert copier.calls == [(999, 60, 42, None)]
+
+
+def test_reply_no_target_when_nothing_resolves():
+    copier = FakeCopier(copy_id=888)
+    notifier = FakeNotifier()
+    service = _service(copier, notifier)
+
+    result = asyncio.run(service.reply(777, None, None, 999, 60))
+
+    assert result.status == FeedbackReplyStatus.NO_TARGET
+    assert copier.calls == []
+
+
+def test_reply_failed_with_error_detail():
+    copier = FakeCopier(copy_id=None, error="bot was blocked")
+    notifier = FakeNotifier()
+    service = _service(copier, notifier)
+    service.feedback_links.rows.append((777, 42, 55))
+
+    result = asyncio.run(service.reply(777, None, None, 999, 60))
+
+    assert result.status == FeedbackReplyStatus.FAILED
+    assert result.error == "bot was blocked"

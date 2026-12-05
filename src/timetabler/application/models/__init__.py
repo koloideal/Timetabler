@@ -14,6 +14,8 @@ from .notifications import BroadcastReport as BroadcastReport
 from .notifications import ChatDeliveryDisabledNotice as ChatDeliveryDisabledNotice
 from .notifications import ChatPinDisabledNotice as ChatPinDisabledNotice
 from .notifications import FeedbackNotice as FeedbackNotice
+from .notifications import FeedbackReplyResult as FeedbackReplyResult
+from .notifications import FeedbackReplyStatus as FeedbackReplyStatus
 from .notifications import NoticeButton as NoticeButton
 from .notifications import RecipientNotice as RecipientNotice
 from .notifications import RevisionXlsxDocument as RevisionXlsxDocument

@@ -1,7 +1,20 @@
 from dataclasses import dataclass
 from datetime import date, datetime
+from enum import StrEnum
 
 from timetabler.domain.users import UserRole
+
+
+class FeedbackReplyStatus(StrEnum):
+    SENT = "sent"
+    NO_TARGET = "no_target"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class FeedbackReplyResult:
+    status: FeedbackReplyStatus
+    error: str | None = None
 
 
 @dataclass(frozen=True)

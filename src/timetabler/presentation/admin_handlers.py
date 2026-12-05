@@ -1,12 +1,13 @@
 from aiogram import F, Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import BaseFilter, Command
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyParameters
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
 from timetabler.application.administration.feedback import FeedbackService
-from timetabler.application.ports.repositories import RevisionReadRepository, UserLookupRepository
+from timetabler.application.models import FeedbackReplyStatus
+from timetabler.application.ports.repositories import RevisionReadRepository
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.user_moderation import UserModerationService
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
@@ -72,47 +73,31 @@ def new_admin_router() -> Router:
         if message.reply_to_message is None or message.from_user is None:
             return
         replied = message.reply_to_message
-        link = await feedback_service.find_linked_target(
+        result = await feedback_service.reply(
             replied.message_id,
             replied.reply_to_message.message_id if replied.reply_to_message is not None else None,
+            resolve_feedback_target(replied),
+            message.chat.id,
+            message.message_id,
         )
-        target: int | None
-        original_id: int | None
-        if link is not None:
-            target, original_id = link
-        else:
-            target = resolve_feedback_target(replied)
-            original_id = None
-        if target is None:
+        if result.status == FeedbackReplyStatus.NO_TARGET:
             return
-        try:
-            await message.copy_to(
-                target,
-                reply_parameters=(
-                    ReplyParameters(chat_id=target, message_id=original_id)
-                    if original_id
-                    else None
-                ),
-                allow_sending_without_reply=True,
-            )
-        except TelegramAPIError as e:
-            await message.answer(f"❌ Не доставлено: {e}")
+        if result.status == FeedbackReplyStatus.FAILED:
+            await message.answer(f"❌ Не доставлено: {result.error or 'ошибка отправки'}")
             return
         await message.answer("✅ Ответ отправлен пользователю")
 
     @router.callback_query(F.data.startswith("fb:ban:"))
     async def on_feedback_ban(
         call: CallbackQuery,
-        users: FromDishka[UserLookupRepository],
         moderation: FromDishka[UserModerationService],
     ) -> None:
         user_id = int((call.data or "").rsplit(":", 1)[-1])
-        target = await users.get_by_id(user_id)
-        if target is None:
+        updated = await moderation.toggle_banned(user_id)
+        if updated is None:
             await call.answer("❌ Пользователь не найден", show_alert=True)
             return
-        updated = await moderation.set_banned(user_id, not target.is_banned)
-        banned = updated.is_banned if updated else not target.is_banned
+        banned = updated.is_banned
         if isinstance(call.message, Message):
             label = "🟢 Разбанить" if banned else "🔴 Забанить"
             await call.message.edit_reply_markup(
