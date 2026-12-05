@@ -18,7 +18,7 @@ from timetabler.domain.schedule import (LessonFlag, LessonHalf, LessonKind, Pars
                                         ResolvedLesson, ResolvedTimetable, TimetableEntry)
 from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver
 from timetabler.infrastructure.config.loader import load_config
-from timetabler.infrastructure.database.config import new_session_maker
+from timetabler.infrastructure.database.config import new_engine, new_session_maker
 from timetabler.infrastructure.database.dao.revisions_dao import _serialize_diff
 from timetabler.infrastructure.database.models import TimetableRevision as OrmRevision
 from timetabler.infrastructure.database.models import TimetableRevisionEntry as OrmEntry
@@ -100,7 +100,8 @@ async def _entries(session, revision_id: int, for_date, timing) -> list[Resolved
 
 async def migrate(config_path: str, dry_run: bool) -> None:
     config = load_config(config_path)
-    session_maker = new_session_maker(config.postgres.dsn)
+    engine = new_engine(config.postgres.dsn)
+    session_maker = new_session_maker(engine)
     timing = LessonTimingResolver(LessonTimingConfig())
 
     scanned = migrated = 0
@@ -143,6 +144,8 @@ async def migrate(config_path: str, dry_run: bool) -> None:
             await session.rollback()
         else:
             await session.commit()
+
+    await engine.dispose()
 
     action = "would migrate" if dry_run else "migrated"
     print(f"done: {action} {migrated}, legacy rows scanned {scanned}")
