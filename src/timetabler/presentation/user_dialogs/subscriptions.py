@@ -1,3 +1,4 @@
+import html
 from typing import Any, cast
 
 from aiogram import F
@@ -30,6 +31,45 @@ from timetabler.presentation.user_dialogs.shared import (
     _onboarding,
 )
 from timetabler.presentation.user_dialogs.states import UserMenuSG
+
+
+def _teacher_summary(teachers: list[str]) -> str:
+    if not teachers:
+        return "нет"
+    shown = [html.escape(t) for t in teachers[:3]]
+    suffix = f" +{len(teachers) - 3}" if len(teachers) > 3 else ""
+    return ", ".join(shown) + suffix
+
+
+@inject
+async def get_subscriptions_data(
+    dialog_manager: DialogManager,
+    users: FromDishka[UserLookupRepository],
+    **kwargs: Any,
+) -> dict[str, Any]:
+    event_from_user = dialog_manager.middleware_data.get("event_from_user")
+    user = await users.get_by_id(event_from_user.id) if event_from_user else None
+    main = str(user.main_group) if user and user.main_group is not None else None
+    watched_count = 0
+    if user:
+        watched_count = len({g for g in user.groups if str(g) != main})
+    teachers = sorted(user.teachers, key=str.lower) if user else []
+    can_self_teacher = bool(
+        user and (user.role == UserRole.TEACHER or user.self_teacher)
+    )
+    return {
+        "main_summary": f"<b>{main}</b>" if main else "не выбрана",
+        "watched_summary": str(watched_count) if watched_count else "нет",
+        "teachers_summary": _teacher_summary(teachers),
+        "main_btn": (
+            f"⭐ Моя группа: {main}" if main else "⭐ Выбрать мою группу"
+        ),
+        "self_teacher_label": (
+            f"👤 Я — {user.self_teacher}"
+            if user and user.self_teacher else "👤 Я — преподаватель"
+        ),
+        "can_self_teacher": can_self_teacher,
+    }
 
 
 @inject
@@ -87,7 +127,7 @@ async def on_main_group_picked(
         )
     await subscriptions.set_main_group(call.from_user.id, int(item_id))
     await call.answer(f"⭐ Ваша группа — {item_id}")
-    await manager.switch_to(UserMenuSG.groups)
+    await manager.switch_to(UserMenuSG.subscriptions)
 
 
 @inject
@@ -110,7 +150,7 @@ async def on_main_group_cleared(
         )
     await subscriptions.set_main_group(call.from_user.id, None)
     await call.answer("⭐ Своя группа убрана")
-    await manager.switch_to(UserMenuSG.groups)
+    await manager.switch_to(UserMenuSG.subscriptions)
 
 
 @inject
@@ -207,7 +247,7 @@ async def on_pick_main_done(
     notifier: FromDishka[TelegramNotifier],
 ) -> None:
     if not _onboarding(manager):
-        await manager.switch_to(UserMenuSG.groups)
+        await manager.switch_to(UserMenuSG.subscriptions)
         return
     if (
         manager.dialog_data.get("pending_role") != "teacher"
@@ -243,10 +283,33 @@ async def on_groups_done(
             await manager.switch_to(UserMenuSG.pick_main)
             return
         await _finish_onboarding(call, manager, registry, notifier)
-    await manager.switch_to(UserMenuSG.main)
+        await manager.switch_to(UserMenuSG.main)
+        return
+    await manager.switch_to(UserMenuSG.subscriptions)
+
 
 def build_subscription_windows() -> list[Window]:
     return [
+        Window(
+            Format(
+                "<b>⭐ Подписки</b>\n\n"
+                "Моя группа: {main_summary}\n"
+                "Наблюдаемые группы: {watched_summary}\n"
+                "Преподаватели: {teachers_summary}"
+            ),
+            SwitchTo(Format("{main_btn}"), id="sub_main", state=UserMenuSG.pick_main),
+            SwitchTo(Const("🎓 Наблюдаемые группы"), id="sub_groups", state=UserMenuSG.groups),
+            SwitchTo(Const("👤 Преподаватели"), id="sub_teachers", state=UserMenuSG.teachers),
+            SwitchTo(
+                Format("{self_teacher_label}"),
+                id="sub_self_teacher",
+                state=UserMenuSG.teacher_self,
+                when=F["can_self_teacher"],
+            ),
+            SwitchTo(Const("◀️ Назад"), id="sub_back", state=UserMenuSG.main),
+            state=UserMenuSG.subscriptions,
+            getter=get_subscriptions_data,
+        ),
         Window(
             Const(
                 "<b>⭐ Курируемая группа</b>\n\n"

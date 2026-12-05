@@ -8,6 +8,7 @@ from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
 from timetabler.application.config import AppConfig, CreatorConfig
+from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.application.recipients.user_registry import UserRegistry
 from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
@@ -17,6 +18,7 @@ from timetabler.presentation.messages import (
     group_content,
     group_setup_markup,
     has_home_button,
+    parse_teacher_follow_callback,
     subgroup_markup_mode,
     with_home_button,
 )
@@ -98,6 +100,36 @@ def new_user_router() -> Router:
     ) -> None:
         await dialog_manager.start(UserMenuSG.main, mode=StartMode.RESET_STACK)
         await call.answer()
+
+    @router.callback_query(F.data.startswith("tf:"))
+    async def on_teacher_follow_toggle(
+        call: CallbackQuery,
+        users: FromDishka[UserLookupRepository],
+        subscriptions: FromDishka[UserSubscriptionService],
+    ) -> None:
+        parsed = parse_teacher_follow_callback(call.data or "")
+        if parsed is None:
+            await call.answer()
+            return
+        subscribe, teacher = parsed
+        user = await users.get_by_id(call.from_user.id)
+        subscribed = bool(user and teacher in user.teachers)
+        if subscribe and subscribed:
+            await call.answer(f"🔔 Вы уже следите за {teacher}")
+            return
+        if not subscribe and not subscribed:
+            await call.answer(f"🔕 Вы не следите за {teacher}")
+            return
+        updated = await subscriptions.set_teacher_membership(
+            call.from_user.id, teacher, subscribe
+        )
+        if updated is None:
+            await call.answer("❌ Сначала откройте меню через /start", show_alert=True)
+            return
+        if subscribe:
+            await call.answer(f"🔔 Подписка на {teacher}")
+        else:
+            await call.answer(f"🔕 {teacher} убран из подписок")
 
     @router.callback_query(F.data.startswith("sg:"))
     async def on_subgroup_mode(

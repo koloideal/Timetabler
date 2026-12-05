@@ -12,6 +12,8 @@ from .notifications import new_user_text as new_user_text
 from .notifications import revision_approval_blocks as revision_approval_blocks
 from .notifications import revision_approval_markup as revision_approval_markup
 from .notifications import revision_report_blocks as revision_report_blocks
+from .teacher_actions import parse_teacher_follow_callback as parse_teacher_follow_callback
+from .teacher_actions import teacher_follow_markup as teacher_follow_markup
 from .timetable_text import format_browse_schedule as format_browse_schedule
 from .timetable_text import has_home_button as has_home_button
 from .timetable_text import note_blocks as note_blocks

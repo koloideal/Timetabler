@@ -6,11 +6,13 @@ class UserMenuSG(StatesGroup):
     role_pick = State()
     teacher_self = State()
     pick_main = State()
+    subscriptions = State()
     groups = State()
     browse = State()
     browse_pick = State()
     teachers = State()
     teacher_add = State()
+    teacher_remove_confirm = State()
     feedback = State()
 
 

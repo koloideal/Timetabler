@@ -119,3 +119,19 @@ def test_rows_ordered_by_slot_not_position():
     assert numbers == ['2', '3']
     assert 'Математика' in rows[1][1]
     assert 'Практика' in rows[2][1]
+
+
+def test_now_status_lines_are_visually_separated():
+    from timetabler.domain.schedule import NowStatus, NowStatusKind
+    from timetabler.presentation.messages.timetable_text import now_status_text
+
+    text = now_status_text(NowStatus(
+        kind=NowStatusKind.LESSON,
+        current_subjects=["Математика"],
+        current_end=36000,
+        next_subjects=["Физика"],
+        next_start=39000,
+        last_end=48000,
+    ))
+    assert "\n\n➡️" in text
+    assert "\n\n🏁" in text

@@ -135,28 +135,15 @@ async def get_user_menu_data(
         f"{g} — <i>{aliases[str(g)]}</i>" if aliases.get(str(g)) else str(g)
         for g in sorted(subscribed)
     ]
-    is_teacher = user is not None and user.role == UserRole.TEACHER
-    if is_teacher and user is not None and user.self_teacher:
-        main_label = user.self_teacher
-    else:
-        main_label = (
-            f"{main} — <i>{aliases[main]}</i>" if main and aliases.get(main)
-            else main or "не выбрана"
-        )
+    title = "📅 Timetabler"
+    if main:
+        title += f" · <b>{main}</b>"
     enabled = user.notifications_enabled if user else True
     now_info = await _now_info(user, schedule_catalog, app_config)
     today = schedule_today(app_config.revisions.update_timezone)
     next_date = next_study_day(today)
-    curator_block = ""
-    if is_teacher and main:
-        curator_label = (
-            f"{main} — <i>{aliases[main]}</i>" if aliases.get(main) else main
-        )
-        curator_block = f"\n⭐ <b>Курируемая:</b> {curator_label}"
     return {
-        "main_group_label": main_label,
-        "curator_block": curator_block,
-        "self_label": "👤 <b>Вы:</b>" if is_teacher else "⭐ <b>Моя группа:</b>",
+        "title": title,
         "watched_block": (
             f"\n\n👀 <b>Наблюдаю:</b> {', '.join(labels)}" if labels else ""
         ),
@@ -309,21 +296,17 @@ def build_schedule_view_windows() -> list[Window]:
     return [
         Window(
             Format(
-                "<b>📅 Timetabler</b>\n\n\n"
-                "{self_label} {main_group_label}"
-                "{curator_block}{watched_block}"
+                "{title}"
+                "{watched_block}"
                 "{now_block}"
             ),
-            Const("\n\n<i>powered by <b>kolo</b></i>"),
+            Const("\n\n<i>powered by <b>kolo</b></i> 🦀"),
             Row(
                 Button(Const("📅 Сегодня"), id="u_sched_today", on_click=on_show_today),
                 Button(Format("{tomorrow_btn}"), id="u_sched_tomorrow", on_click=on_show_tomorrow),
             ),
             SwitchTo(Const("🔍 Поиск по расписанию"), id="u_browse", state=UserMenuSG.browse),
-            Row(
-                SwitchTo(Const("🎓 Подписки"), id="u_groups", state=UserMenuSG.groups),
-                SwitchTo(Const("👤 Преподаватели"), id="u_teachers", state=UserMenuSG.teachers),
-            ),
+            SwitchTo(Const("⭐ Подписки"), id="u_groups", state=UserMenuSG.subscriptions),
             Row(
                 Button(Const("💬 Чаты"), id="u_chats", on_click=on_my_chats),
                 SwitchTo(Const("✉️ Обратная связь"), id="u_feedback", state=UserMenuSG.feedback),

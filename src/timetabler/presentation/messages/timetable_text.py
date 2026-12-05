@@ -358,22 +358,22 @@ def now_status_text(
                 f"— в <i>{format_time(status.next_start)}</i>"
             )
         lines.append(f"🏁 <b>Конец пар:</b> <i>{format_time(status.last_end)}</i>")
-        return "\n".join(lines)
+        return "\n\n".join(lines)
     if status.kind == NowStatusKind.BREAK:
         if status.next_start is None or status.last_end is None:
             raise RuntimeError("inconsistent NowStatus for break")
         return (
-            f"⏸ <b>Перемена</b> — до <i>{format_time(status.next_start)}</i>\n"
-            f"➡️ <b>Дальше:</b> {_subjects_line(status.next_subjects, status.next_audiences)}\n"
+            f"⏸ <b>Перемена</b> — до <i>{format_time(status.next_start)}</i>\n\n"
+            f"➡️ <b>Дальше:</b> {_subjects_line(status.next_subjects, status.next_audiences)}\n\n"
             f"🏁 <b>Конец пар:</b> <i>{format_time(status.last_end)}</i>"
         )
     if status.kind == NowStatusKind.BEFORE:
         if status.next_start is None or status.last_end is None:
             raise RuntimeError("inconsistent NowStatus for before")
         return (
-            "🌅 <b>Пары ещё не начались</b>\n"
+            "🌅 <b>Пары ещё не начались</b>\n\n"
             f"▶️ <b>Первая:</b> {_subjects_line(status.next_subjects, status.next_audiences)} "
-            f"— в <i>{format_time(status.next_start)}</i>\n"
+            f"— в <i>{format_time(status.next_start)}</i>\n\n"
             f"🏁 <b>Конец пар:</b> <i>{format_time(status.last_end)}</i>"
         )
     head = (

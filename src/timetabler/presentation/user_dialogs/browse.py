@@ -25,6 +25,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig
+from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.scheduling.browse import (
     day_audiences,
     day_teachers,
@@ -38,6 +39,7 @@ from timetabler.domain.users import SubgroupMode
 from timetabler.presentation.messages import (
     format_browse_schedule,
     group_messages,
+    teacher_follow_markup,
 )
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.telegram import TelegramNotifier
@@ -194,6 +196,7 @@ async def on_browse_entity(
     schedule_catalog: FromDishka[ScheduleCatalog],
     notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
+    users: FromDishka[UserLookupRepository],
 ) -> None:
     kind, for_date = _browse_context(
         manager, schedule_today(app_config.revisions.update_timezone)
@@ -231,8 +234,14 @@ async def on_browse_entity(
         kind, item_id, for_date, lessons, day, app_config
     )
     blocks = with_schedule_notice(blocks, day, app_config)
+    markup = None
+    if kind == "teacher":
+        user = await users.get_by_id(call.from_user.id)
+        markup = teacher_follow_markup(
+            item_id, bool(user and item_id in user.teachers)
+        )
     await _send_view_messages(
-        call, manager, notifier, [(blocks, None)],
+        call, manager, notifier, [(blocks, markup)],
         f"browse:{for_date.isoformat()}:{kind}:{item_id}",
     )
     await call.answer()
@@ -246,17 +255,17 @@ def build_browse_windows() -> list[Window]:
                 "преподавателю или аудитории:"
             ),
             Button(
-                Const("🎓 Группа"),
+                Const("🎓 Расписание группы"),
                 id="br_group",
                 on_click=on_browse_group,
             ),
             Button(
-                Const("👤 Преподаватель"),
+                Const("👤 Расписание преподавателя"),
                 id="br_teacher",
                 on_click=on_browse_teacher,
             ),
             Button(
-                Const("🚪 Аудитория"),
+                Const("🚪 Занятость аудитории"),
                 id="br_audience",
                 on_click=on_browse_audience,
             ),

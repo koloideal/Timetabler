@@ -48,17 +48,9 @@ async def get_teachers_data(
     event_from_user = dialog_manager.middleware_data.get("event_from_user")
     user = await users.get_by_id(event_from_user.id) if event_from_user else None
     teachers = sorted(user.teachers, key=str.lower) if user else []
-    is_teacher_role = user is not None and user.role == UserRole.TEACHER
-    if user is not None and user.self_teacher:
-        self_label = f"👤 Я — {user.self_teacher} (сменить)"
-    elif is_teacher_role:
-        self_label = "👤 Указать свою фамилию"
-    else:
-        self_label = "👤 Я — преподаватель"
     return {
         "teachers": [(t, t) for t in teachers],
         "has_teachers": bool(teachers),
-        "self_teacher_label": self_label,
     }
 
 
@@ -75,16 +67,48 @@ async def _teacher_index(
     return await teacher_directory.merged_index(names)
 
 
-@inject
 async def on_teacher_remove(
     call: CallbackQuery,
     widget: Select[str],
     manager: DialogManager,
     item_id: str,
+) -> None:
+    manager.dialog_data["teacher_remove_pending"] = item_id
+    await manager.switch_to(UserMenuSG.teacher_remove_confirm)
+
+
+async def get_teacher_remove_data(
+    dialog_manager: DialogManager,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    teacher = str(dialog_manager.dialog_data.get("teacher_remove_pending") or "")
+    return {"teacher_safe": html.escape(teacher)}
+
+
+@inject
+async def on_teacher_remove_confirm(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
     subscriptions: FromDishka[UserSubscriptionService],
 ) -> None:
-    await subscriptions.set_teacher_membership(call.from_user.id, item_id, False)
-    await call.answer(f"➖ {item_id} убран из подписок")
+    teacher = str(manager.dialog_data.pop("teacher_remove_pending", ""))
+    if teacher:
+        await subscriptions.set_teacher_membership(call.from_user.id, teacher, False)
+        await call.answer(f"➖ {teacher} убран из подписок")
+    else:
+        await call.answer()
+    await manager.switch_to(UserMenuSG.teachers)
+
+
+async def on_teacher_remove_cancel(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+) -> None:
+    manager.dialog_data.pop("teacher_remove_pending", None)
+    await call.answer()
+    await manager.switch_to(UserMenuSG.teachers)
 
 
 @inject
@@ -209,7 +233,7 @@ async def _apply_self_teacher(
     await moderation.set_role(call.from_user.id, UserRole.TEACHER)
     await call.answer(f"👤 Вы — {name}")
     manager.dialog_data.pop("self_query", None)
-    await manager.switch_to(UserMenuSG.teachers)
+    await manager.switch_to(UserMenuSG.subscriptions)
 
 
 @inject
@@ -305,7 +329,7 @@ def build_teacher_windows() -> list[Window]:
             SwitchTo(
                 Const("◀️ Назад"),
                 id="self_back",
-                state=UserMenuSG.teachers,
+                state=UserMenuSG.subscriptions,
                 when=~F["onboarding"],
             ),
             MessageInput(on_self_query_input),
@@ -341,14 +365,27 @@ def build_teacher_windows() -> list[Window]:
                 when=F["has_teachers"],
             ),
             SwitchTo(Const("➕ Добавить"), id="teacher_add_btn", state=UserMenuSG.teacher_add),
-            SwitchTo(
-                Format("{self_teacher_label}"),
-                id="self_teacher_btn",
-                state=UserMenuSG.teacher_self,
-            ),
-            SwitchTo(Const("◀️ Назад"), id="teachers_back", state=UserMenuSG.main),
+            SwitchTo(Const("◀️ Назад"), id="teachers_back", state=UserMenuSG.subscriptions),
             state=UserMenuSG.teachers,
             getter=get_teachers_data,
+        ),
+        Window(
+            Format(
+                "<b>👤 Отписка от преподавателя</b>\n\n"
+                "Точно отписаться от {teacher_safe}?"
+            ),
+            Button(
+                Const("✅ Да, отписаться"),
+                id="teacher_remove_yes",
+                on_click=on_teacher_remove_confirm,
+            ),
+            Button(
+                Const("◀️ Отмена"),
+                id="teacher_remove_no",
+                on_click=on_teacher_remove_cancel,
+            ),
+            state=UserMenuSG.teacher_remove_confirm,
+            getter=get_teacher_remove_data,
         ),
         Window(
             Format(

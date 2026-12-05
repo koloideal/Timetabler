@@ -127,3 +127,35 @@ def test_resolve_feedback_target_from_header_text():
 
     alien = SimpleNamespace(message_id=5, text="От: @x (id 555)")
     assert resolve_feedback_target(alien) is None
+
+
+def test_teacher_follow_markup_fits_callback_budget():
+    from timetabler.presentation.messages.teacher_actions import teacher_follow_markup
+
+    markup = teacher_follow_markup("Винник Р.А.", subscribed=False)
+    assert markup is not None
+    button = markup.inline_keyboard[0][0]
+    assert button.text == "🔔 Следить за преподавателем"
+    assert button.callback_data == "tf:+:Винник Р.А."
+
+    markup = teacher_follow_markup("Винник Р.А.", subscribed=True)
+    assert markup is not None
+    assert markup.inline_keyboard[0][0].text == "🔕 Не следить за преподавателем"
+
+    assert teacher_follow_markup("Очень" * 30, subscribed=False) is None
+
+
+def test_teacher_follow_callback_roundtrip():
+    from timetabler.presentation.messages.teacher_actions import (
+        parse_teacher_follow_callback,
+        teacher_follow_callback,
+    )
+
+    assert parse_teacher_follow_callback(
+        teacher_follow_callback("Винник Р.А.", subscribed=False)
+    ) == (True, "Винник Р.А.")
+    assert parse_teacher_follow_callback(
+        teacher_follow_callback("Винник Р.А.", subscribed=True)
+    ) == (False, "Винник Р.А.")
+    assert parse_teacher_follow_callback("tf:bad") is None
+    assert parse_teacher_follow_callback("sg:1") is None
