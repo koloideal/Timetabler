@@ -1,7 +1,12 @@
 from datetime import date
 
 from timetabler.application.config import RevisionsConfig
-from timetabler.application.models import DeliveryKind, GroupChatDeliveryResult
+from timetabler.application.models import (
+    ChatDeliveryDisabledNotice,
+    ChatPinDisabledNotice,
+    DeliveryKind,
+    GroupChatDeliveryResult,
+)
 from timetabler.application.ports import ScheduleSender
 from timetabler.application.ports.repositories import (
     GroupChatRepository,
@@ -161,20 +166,16 @@ class GroupChatDeliveryService:
         await self.group_chats_dao.set_pin_enabled(chat.chat_id, False)
         notify_id = chat.configured_by_user_id or chat.added_by_user_id
         if notify_id:
-            await self.sender.send_text(
+            await self.sender.send_recipient_notice(
                 notify_id,
-                self.config.chat_pin_failed_text.format(
-                    title=chat.title or chat.chat_id
-                ),
+                ChatPinDisabledNotice(str(chat.title or chat.chat_id)),
             )
 
     async def disable_chat(self, chat: GroupChat) -> None:
         await self.group_chats_dao.set_status(chat.chat_id, GroupChatStatus.DISABLED)
         notify_id = chat.configured_by_user_id or chat.added_by_user_id
         if notify_id:
-            await self.sender.send_text(
+            await self.sender.send_recipient_notice(
                 notify_id,
-                self.config.chat_send_failed_text.format(
-                    title=chat.title or chat.chat_id
-                ),
+                ChatDeliveryDisabledNotice(str(chat.title or chat.chat_id)),
             )

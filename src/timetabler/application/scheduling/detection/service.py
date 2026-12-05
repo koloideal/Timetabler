@@ -1,4 +1,3 @@
-import html
 import logging
 from datetime import date
 
@@ -245,11 +244,6 @@ class DetectRevision:
             for_date.strftime("%d.%m.%Y"), [r.id for r in hidden], marker,
         )
         try:
-            await self.notifier.notify_creator(
-                self.config.revisions.hidden_notice_text.format(
-                    date=for_date.strftime("%d.%m.%Y"),
-                    marker=html.escape(marker or "пусто"),
-                )
-            )
+            await self.notifier.notify_hidden_revision(for_date, marker)
         except NotificationError:
             self._logger.exception("Cannot send hidden notice to creator")

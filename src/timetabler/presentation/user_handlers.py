@@ -20,6 +20,7 @@ from timetabler.presentation.messages import (
     with_home_button,
 )
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
+from timetabler.presentation.messages.notifications import creator_help_text, group_help_text, user_help_text
 from timetabler.presentation.telegram.chat_membership import is_chat_admin
 from timetabler.presentation.user_dialogs import GroupSetupSG, UserMenuSG
 
@@ -59,14 +60,14 @@ def new_user_router() -> Router:
         app_config: FromDishka[AppConfig],
     ) -> None:
         if message.chat.type != "private":
-            await message.answer(app_config.group_help)
+            await message.answer(group_help_text())
             return
         if message.from_user is None:
             return
         if message.from_user.id == config.creator_id:
-            await message.answer(app_config.creator_help)
+            await message.answer(creator_help_text())
         else:
-            await message.answer(app_config.user_help)
+            await message.answer(user_help_text())
 
     @router.callback_query(F.data.startswith("gchat:setup:"))
     async def on_group_setup_invite(

@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from timetabler.application.config import RevisionsConfig
 from timetabler.application.exceptions import SheetAccessError
+from timetabler.application.models import RevisionXlsxDocument
 from timetabler.application.ports import CreatorNotifier, ScheduleSender
 from timetabler.application.ports.repositories import (
     RevisionRepository,
@@ -64,17 +65,17 @@ class XlsxDistributionService:
             if revision.published_at is not None
             else datetime.now(tz)
         )
-        caption = (
-            f"📊 <b>Расписание на {revision.for_date.strftime('%d.%m.%Y')}</b>\n"
-            f"Обновлено: {moment.strftime('%d.%m в %H:%M')}\n"
-            f"Изменение №{number}"
-        )
         filename = f"schedule_{revision.for_date.strftime('%d.%m.%Y')}.xlsx"
+        document = RevisionXlsxDocument(
+            content=content,
+            filename=filename,
+            for_date=revision.for_date,
+            updated_at=moment,
+            change_number=number,
+        )
         sent = 0
         for user in recipients:
-            delivery = await self.sender.send_document(
-                user.user_id, content, filename, caption
-            )
+            delivery = await self.sender.send_revision_document(user.user_id, document)
             if delivery.forbidden:
                 await self.delivery_states.set_bot_blocked(user.user_id, True)
                 await self.uow.commit()

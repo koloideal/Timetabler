@@ -43,9 +43,7 @@ class ChannelDeliveryService:
         )
         if message_id is None:
             await self.channels_dao.set_status(chat_id, ChannelStatus.DISABLED)
-            await self.notifier.notify_creator(
-                self.config.channel_send_failed_text.format(chat_id=chat_id)
-            )
+            await self.notifier.notify_channel_send_failed(chat_id)
             return False, "send failed, channel disabled"
         await self.sent_messages_dao.add(
             revision.id,

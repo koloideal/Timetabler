@@ -7,6 +7,11 @@ from .broadcasting import PublishReport as PublishReport
 from .broadcasting import ScheduledBroadcast as ScheduledBroadcast
 from .broadcasting import SentMessage as SentMessage
 from .chat_log import ChatMessage as ChatMessage
+from .notifications import BroadcastReport as BroadcastReport
+from .notifications import ChatDeliveryDisabledNotice as ChatDeliveryDisabledNotice
+from .notifications import ChatPinDisabledNotice as ChatPinDisabledNotice
+from .notifications import RecipientNotice as RecipientNotice
+from .notifications import RevisionXlsxDocument as RevisionXlsxDocument
 from .recipients import ChatInspection as ChatInspection
 from .recipients import StudyGroupUsage as StudyGroupUsage
 from .sheets import SheetSource as SheetSource

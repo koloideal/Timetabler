@@ -1,4 +1,5 @@
 import html
+from datetime import date
 
 from aiogram.types import (
     InlineKeyboardButton,
@@ -16,7 +17,13 @@ from aiogram.types import (
 )
 
 from timetabler.application.config import AppConfig
-from timetabler.application.models import PublishReport
+from timetabler.application.models import (
+    BroadcastReport,
+    ChatPinDisabledNotice,
+    PublishReport,
+    RecipientNotice,
+    RevisionXlsxDocument,
+)
 from timetabler.domain.revisions import DiffLine, Revision, RevisionKind
 from timetabler.domain.users import User, UserRole
 from timetabler.presentation.messages.diff import render_diff_line
@@ -206,3 +213,109 @@ def error_text(title: str, details: str = "") -> str:
     if not details:
         return head
     return f"{head}\n<code>{html.escape(shorten(details, 500))}</code>"
+
+
+def chat_recipient_notice_text(notice: RecipientNotice) -> str:
+    if isinstance(notice, ChatPinDisabledNotice):
+        return (
+            f"⚠️ <b>Не смог закрепить расписание в «{html.escape(notice.title)}»</b> — закреп выключен.\n\n"
+            "Выдайте мне право «Закрепление сообщений» и включите его снова в «💬 Мои чаты»."
+        )
+    return (
+        f"⚠️ <b>Не смог отправить расписание в «{html.escape(notice.title)}»</b> — рассылка выключена.\n\n"
+        "Проверьте, что я состою в чате и могу писать, "
+        "затем включите её снова в «💬 Мои чаты»."
+    )
+
+
+def hidden_revision_text(for_date: date, marker: str) -> str:
+    day = for_date.strftime("%d.%m.%Y")
+    return (
+        f"🙈 <b>Расписание на {day} скрыто</b>\n\n"
+        f"В шапке таблицы: «{html.escape(marker or 'пусто')}». Сообщения в канале, чатах и ЛС удаляю, "
+        f"по кнопкам оно недоступно — видно только тебе.\n"
+        f"Как только в шапке снова будет {day}, разошлю расписание заново."
+    )
+
+
+def channel_send_failed_text(chat_id: int) -> str:
+    return f"⚠️ <b>Не смог отправить расписание в канал <code>{chat_id}</code></b> — канал отключён."
+
+
+def revision_xlsx_caption(document: RevisionXlsxDocument) -> str:
+    return (
+        f"📊 <b>Расписание на {document.for_date.strftime('%d.%m.%Y')}</b>\n"
+        f"Обновлено: {document.updated_at.strftime('%d.%m в %H:%M')}\n"
+        f"Изменение №{document.change_number}"
+    )
+
+
+def broadcast_report_text(report: BroadcastReport) -> str:
+    head = "⛔ Рассылка остановлена" if report.cancelled else "📣 Рассылка завершена"
+    lines = [
+        f"<b>{head}</b> · #{report.job_id}",
+        f"<b>Аудитория:</b> {html.escape(report.audience_label)}",
+        f"✅ Доставлено: {report.sent} из {report.total}",
+    ]
+    if report.blocked:
+        lines.append(f"🚫 Заблокировали бота / нет доступа: {report.blocked}")
+    if report.failed:
+        lines.append(f"❌ Ошибки: {report.failed}")
+    if report.skipped:
+        lines.append(f"⏭ Не отправлено (остановлена): {report.skipped}")
+    lines.append(f"⏱ Время: {report.seconds:.0f} с")
+    return "\n".join(lines)
+
+
+def user_help_text() -> str:
+    return (
+        "<b>ℹ️ Справка</b>\n\n"
+        "Я присылаю расписание пар: в личку по вашим подпискам "
+        "и в чаты, куда меня добавили. Когда расписание меняется — "
+        "приходит обновление.\n\n"
+        "<b>Команды</b>\n"
+        "/start — главное меню\n"
+        "/help — эта справка\n\n"
+        "<b>Меню</b>\n"
+        "📅 Сегодня / Завтра — расписание на ближайшие учебные дни\n"
+        "🔍 Поиск — занятия по группе, преподавателю или аудитории\n"
+        "🎓 Подписки — своя группа и группы для наблюдения\n"
+        "👤 Преподаватели — подписка на преподавателей с обновлениями\n"
+        "💬 Чаты — настройка чатов, где вы админ\n"
+        "✉️ Обратная связь — написать автору бота\n"
+        "🔔/🔕 Звук рассылки — обновления со звуком или тихие\n"
+    )
+
+
+def creator_help_text() -> str:
+    return (
+        "👑 <b>Панель создателя</b>\n\n"
+        "/admin — открыть панель управления\n\n"
+        "<b>Разделы панели</b>\n"
+        "👥 Пользователи — список, блокировка\n"
+        "📊 Таблицы — привязка Google-таблиц по дням недели\n"
+        "🎓 Группы — номера и алиасы учебных групп\n"
+        "📅 Расписание — превью по группам и скачивание XLSX\n"
+        "💬 Чаты — подключённые групповые чаты\n"
+        "📢 Каналы — модерация каналов, отправка расписания\n"
+        "⚙️ Настройки — диапазон, ячейка даты, интервал опроса, "
+        "подтверждение рассылки\n\n"
+        "Бот сам следит за таблицами: новая версия или правка — "
+        "уведомление на одобрение (если включено в настройках) "
+        "или сразу рассылка."
+    )
+
+
+def group_help_text() -> str:
+    return (
+        "<b>ℹ️ Справка</b>\n\n"
+        "Я присылаю в этот чат расписание выбранных учебных групп "
+        "и присылаю обновления при изменениях.\n\n"
+        "Настройка — только в личке: админ группы открывает диалог со мной, "
+        "жмёт «💬 Мои чаты» в меню и выбирает этот чат — там группы "
+        "расписания, закреп и вкл/выкл рассылки."
+    )
+
+
+def hidden_schedule_note() -> str:
+    return "🙈 Скрыто от пользователей — в шапке таблицы невалидная дата"

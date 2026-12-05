@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
+from timetabler.application.models import RecipientNotice, RevisionXlsxDocument
 from timetabler.domain.revisions import DiffLine
 from timetabler.domain.schedule import DaySchedule
 from timetabler.domain.users import SubgroupMode
@@ -48,7 +49,15 @@ class ScheduleSender(Protocol):
 
     async def send_text(self, chat_id: int, text: str) -> bool: ...
 
+    async def send_recipient_notice(
+        self, chat_id: int, notice: RecipientNotice
+    ) -> bool: ...
+
     async def send_document(
         self, chat_id: int, content: bytes, filename: str,
         caption: str | None = None,
+    ) -> ChatDelivery: ...
+
+    async def send_revision_document(
+        self, chat_id: int, document: RevisionXlsxDocument
     ) -> ChatDelivery: ...

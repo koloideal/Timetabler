@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from timetabler.application.config import MassBroadcastConfig
 from timetabler.application.exceptions import NotificationError, StorageError
 from timetabler.application.mass_broadcast.audience import Audience
+from timetabler.application.models import BroadcastReport
 from timetabler.application.ports import CreatorNotifier, MassSender
 from timetabler.application.ports.mass_sender import CopyResult
 from timetabler.application.ports.scheduled_broadcast_store import ScheduledBroadcastStore
@@ -264,19 +265,18 @@ class MassBroadcastService:
             "%s #%s: отправлено %s, заблокировали бота %s, ошибок %s, не дошла очередь %s за %.0f с",
             head, job.id, job.sent, job.blocked, job.failed, skipped, seconds,
         )
-        lines = [
-            f"<b>{head}</b> · #{job.id}",
-            f"<b>Аудитория:</b> {job.label}",
-            f"✅ Доставлено: {job.sent} из {job.total}",
-        ]
-        if job.blocked:
-            lines.append(f"🚫 Заблокировали бота / нет доступа: {job.blocked}")
-        if job.failed:
-            lines.append(f"❌ Ошибки: {job.failed}")
-        if skipped:
-            lines.append(f"⏭ Не отправлено (остановлена): {skipped}")
-        lines.append(f"⏱ Время: {seconds:.0f} с")
+        report = BroadcastReport(
+            job_id=job.id,
+            audience_label=job.label,
+            sent=job.sent,
+            total=job.total,
+            blocked=job.blocked,
+            failed=job.failed,
+            skipped=skipped,
+            seconds=seconds,
+            cancelled=job.cancelled,
+        )
         try:
-            await self.notifier.notify_creator("\n".join(lines))
+            await self.notifier.notify_broadcast_report(report)
         except NotificationError:
             self._logger.exception("Cannot send mass broadcast report")

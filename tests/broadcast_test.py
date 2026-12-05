@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from timetabler.application.config import RevisionsConfig
 from timetabler.application.models import Delivery, SentMessage, UserDeliveryState
 from timetabler.application.ports import ChatDelivery
 from timetabler.application.scheduling.catalog import ScheduleCatalog
@@ -19,7 +20,11 @@ from timetabler.domain.recipients import GroupChat
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ResolvedLesson
 from timetabler.domain.users import SubgroupMode, User
-from timetabler.application.config import RevisionsConfig
+from timetabler.presentation.messages.notifications import (
+    channel_send_failed_text,
+    chat_recipient_notice_text,
+    revision_xlsx_caption,
+)
 
 FOR_DATE = date(2026, 11, 5)
 
@@ -137,6 +142,14 @@ class FakeSender:
             {"chat_id": chat_id, "filename": filename, "caption": caption}
         )
         return ChatDelivery(message_id=self._next_id)
+
+    async def send_recipient_notice(self, chat_id, notice):
+        return await self.send_text(chat_id, chat_recipient_notice_text(notice))
+
+    async def send_revision_document(self, chat_id, document):
+        return await self.send_document(
+            chat_id, document.content, document.filename, revision_xlsx_caption(document)
+        )
 
 
 class FakeSession:
@@ -349,6 +362,9 @@ class FakeNotifier:
 
     async def notify_revision_report(self, report):
         self.reports.append(report)
+
+    async def notify_channel_send_failed(self, chat_id):
+        self.messages.append(channel_send_failed_text(chat_id))
 
 
 CREATOR_ID = 7

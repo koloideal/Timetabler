@@ -2,6 +2,7 @@ import asyncio
 from datetime import UTC, date, datetime
 from typing import Any
 
+from timetabler.application.config import AppConfig
 from timetabler.application.models import SheetSource, SheetsSettings
 from timetabler.application.scheduling.detection.service import DetectRevision
 from timetabler.application.scheduling.detection.snapshots import (
@@ -11,7 +12,7 @@ from timetabler.application.scheduling.detection.snapshots import (
 )
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ParsedTimetable, ResolvedLesson, TimetableEntry
-from timetabler.application.config import AppConfig
+from timetabler.presentation.messages.notifications import hidden_revision_text
 
 FOR_DATE = date(2026, 11, 5)  # Thursday
 MARKER = f"РАСПИСАНИЕ ЗАНЯТИЙ НА {FOR_DATE:%d.%m.%Y}"
@@ -156,6 +157,9 @@ class FakeNotifier:
 
     async def notify_error(self, title, details=""):
         self.errors.append((title, details))
+
+    async def notify_hidden_revision(self, for_date, marker):
+        self.messages.append(hidden_revision_text(for_date, marker))
 
 
 class FakeRevisionService:

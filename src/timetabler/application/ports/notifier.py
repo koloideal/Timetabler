@@ -1,6 +1,7 @@
+from datetime import date
 from typing import Protocol
 
-from timetabler.application.models import PublishReport
+from timetabler.application.models import BroadcastReport, PublishReport
 from timetabler.domain.revisions import Revision
 
 
@@ -12,3 +13,9 @@ class CreatorNotifier(Protocol):
     async def notify_error(self, title: str, details: str = "") -> None: ...
 
     async def notify_creator(self, text: str) -> None: ...
+
+    async def notify_hidden_revision(self, for_date: date, marker: str) -> None: ...
+
+    async def notify_channel_send_failed(self, chat_id: int) -> None: ...
+
+    async def notify_broadcast_report(self, report: BroadcastReport) -> None: ...

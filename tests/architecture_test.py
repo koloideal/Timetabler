@@ -85,3 +85,13 @@ def test_dialog_state_modules_do_not_import_each_other():
                 }:
                     forbidden.append(f"{name}:{node.lineno} imports {module}")
     assert forbidden == []
+
+
+def test_application_does_not_contain_telegram_html_copy():
+    offenders = []
+    markers = ("<b>", "</b>", "<code>", "</code>", "<i>", "</i>")
+    for path in (ROOT / "application").rglob("*.py"):
+        text = path.read_text()
+        if any(marker in text for marker in markers):
+            offenders.append(str(path.relative_to(ROOT)))
+    assert offenders == []

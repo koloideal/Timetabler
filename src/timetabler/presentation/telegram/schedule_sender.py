@@ -21,6 +21,7 @@ from aiogram.types import (
 )
 
 from timetabler.application.config import AppConfig
+from timetabler.application.models import RecipientNotice, RevisionXlsxDocument
 from timetabler.application.ports import ChatDelivery, ScheduleSender
 from timetabler.application.scheduling.browse import lessons_for_teacher
 from timetabler.domain.revisions import DiffLine
@@ -34,6 +35,7 @@ from timetabler.presentation.messages import (
 )
 from timetabler.presentation.messages.day_schedule import schedule_notice
 from timetabler.presentation.messages.diff import render_diff_line
+from timetabler.presentation.messages.notifications import chat_recipient_notice_text, revision_xlsx_caption
 
 
 def _err_text(e: Exception) -> str:
@@ -248,6 +250,21 @@ class TelegramScheduleSender(ScheduleSender):
             return True
         except TelegramAPIError:
             return False
+
+    async def send_recipient_notice(
+        self, chat_id: int, notice: RecipientNotice
+    ) -> bool:
+        return await self.send_text(chat_id, chat_recipient_notice_text(notice))
+
+    async def send_revision_document(
+        self, chat_id: int, document: RevisionXlsxDocument
+    ) -> ChatDelivery:
+        return await self.send_document(
+            chat_id,
+            document.content,
+            document.filename,
+            revision_xlsx_caption(document),
+        )
 
     async def send_document(
         self, chat_id: int, content: bytes, filename: str,

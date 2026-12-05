@@ -1,4 +1,5 @@
 import logging
+from datetime import date
 from time import monotonic
 
 from aiogram import Bot
@@ -16,7 +17,7 @@ from aiogram.types import (
 
 from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.exceptions import NotificationError
-from timetabler.application.models import PublishReport
+from timetabler.application.models import BroadcastReport, PublishReport
 from timetabler.application.ports import CreatorNotifier
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
@@ -26,6 +27,11 @@ from timetabler.presentation.messages import (
     revision_approval_blocks,
     revision_approval_markup,
     revision_report_blocks,
+)
+from timetabler.presentation.messages.notifications import (
+    broadcast_report_text,
+    channel_send_failed_text,
+    hidden_revision_text,
 )
 
 
@@ -136,6 +142,16 @@ class TelegramNotifier(CreatorNotifier):
             await self.notify_creator(text)
         except NotificationError:
             self._logger.warning("Cannot send error notice to creator")
+
+
+    async def notify_hidden_revision(self, for_date: date, marker: str) -> None:
+        await self.notify_creator(hidden_revision_text(for_date, marker))
+
+    async def notify_channel_send_failed(self, chat_id: int) -> None:
+        await self.notify_creator(channel_send_failed_text(chat_id))
+
+    async def notify_broadcast_report(self, report: BroadcastReport) -> None:
+        await self.notify_creator(broadcast_report_text(report))
 
     async def notify_new_user(self, user: User) -> None:
         await self.notify_creator(new_user_text(user))

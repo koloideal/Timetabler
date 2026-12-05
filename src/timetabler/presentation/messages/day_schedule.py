@@ -8,6 +8,7 @@ from aiogram.types import InlineKeyboardMarkup, InputRichBlockUnion, RichTextIta
 from timetabler.application.config import AppConfig
 from timetabler.domain.schedule import DaySchedule
 from timetabler.domain.users import SubgroupMode
+from timetabler.presentation.messages.notifications import hidden_schedule_note
 from timetabler.presentation.messages.timetable_text import (
     build_broadcast_blocks,
     build_channel_blocks,
@@ -25,7 +26,7 @@ def group_display_name(day: DaySchedule, group_id: int) -> str:
 
 def schedule_notice(day: DaySchedule, config: AppConfig) -> str | None:
     if day.hidden:
-        return config.revisions.hidden_note
+        return hidden_schedule_note()
     if day.updated_at is None:
         return None
     moment = day.updated_at.astimezone(ZoneInfo(config.revisions.update_timezone))
