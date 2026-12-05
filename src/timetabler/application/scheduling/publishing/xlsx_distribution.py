@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from timetabler.application.config import RevisionsConfig
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.models import RevisionXlsxDocument
-from timetabler.application.ports import CreatorNotifier, ScheduleSender
+from timetabler.application.ports import CreatorNotifier, RevisionDocumentSender
 from timetabler.application.ports.repositories import (
     RevisionRepository,
     UserDeliveryStateRepository,
@@ -21,7 +21,7 @@ from timetabler.domain.users import User
 class XlsxDistributionService:
     def __init__(
         self,
-        sender: ScheduleSender,
+        sender: RevisionDocumentSender,
         uow: UnitOfWork,
         users_dao: UserRepository,
         delivery_states: UserDeliveryStateRepository,

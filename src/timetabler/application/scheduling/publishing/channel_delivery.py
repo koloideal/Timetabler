@@ -1,6 +1,6 @@
 from timetabler.application.config import RevisionsConfig
 from timetabler.application.models import DeliveryKind
-from timetabler.application.ports import CreatorNotifier, ScheduleSender
+from timetabler.application.ports import ChannelScheduleSender, CreatorNotifier
 from timetabler.application.ports.repositories import (
     ChannelRepository,
     SentMessageRepository,
@@ -13,7 +13,7 @@ from timetabler.domain.schedule import DaySchedule
 class ChannelDeliveryService:
     def __init__(
         self,
-        sender: ScheduleSender,
+        sender: ChannelScheduleSender,
         channels_dao: ChannelRepository,
         sent_messages_dao: SentMessageRepository,
         notifier: CreatorNotifier,

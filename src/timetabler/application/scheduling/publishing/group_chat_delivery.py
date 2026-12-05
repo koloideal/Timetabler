@@ -7,7 +7,7 @@ from timetabler.application.models import (
     DeliveryKind,
     GroupChatDeliveryResult,
 )
-from timetabler.application.ports import ScheduleSender
+from timetabler.application.ports import GroupChatScheduleSender
 from timetabler.application.ports.repositories import (
     GroupChatRepository,
     SentMessageRepository,
@@ -20,7 +20,7 @@ from timetabler.domain.schedule import DaySchedule
 class GroupChatDeliveryService:
     def __init__(
         self,
-        sender: ScheduleSender,
+        sender: GroupChatScheduleSender,
         group_chats_dao: GroupChatRepository,
         sent_messages_dao: SentMessageRepository,
         config: RevisionsConfig,

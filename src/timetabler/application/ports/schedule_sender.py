@@ -17,7 +17,15 @@ class ChatDelivery:
     error: str | None = None
 
 
-class ScheduleSender(Protocol):
+class ChannelScheduleSender(Protocol):
+    async def send_channel_schedule(
+        self, chat_id: int, for_date: date, day: DaySchedule
+    ) -> int | None: ...
+
+    async def delete_message(self, chat_id: int, message_id: int) -> None: ...
+
+
+class DirectMessageScheduleSender(Protocol):
     async def send_group_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
         mode: SubgroupMode = SubgroupMode.ALL, silent: bool = False,
@@ -29,14 +37,10 @@ class ScheduleSender(Protocol):
         silent: bool = False,
     ) -> ChatDelivery: ...
 
-    async def send_channel_schedule(
-        self, chat_id: int, for_date: date, day: DaySchedule
-    ) -> int | None: ...
+    async def delete_message(self, chat_id: int, message_id: int) -> None: ...
 
-    async def edit_channel_schedule(
-        self, chat_id: int, message_id: int, for_date: date, day: DaySchedule,
-    ) -> bool: ...
 
+class GroupChatScheduleSender(Protocol):
     async def send_chat_schedule(
         self, chat_id: int, for_date: date, day: DaySchedule, group_id: int,
     ) -> ChatDelivery: ...
@@ -47,17 +51,27 @@ class ScheduleSender(Protocol):
 
     async def unpin_chat_message(self, chat_id: int, message_id: int) -> None: ...
 
-    async def send_text(self, chat_id: int, text: str) -> bool: ...
-
     async def send_recipient_notice(
         self, chat_id: int, notice: RecipientNotice
     ) -> bool: ...
 
-    async def send_document(
-        self, chat_id: int, content: bytes, filename: str,
-        caption: str | None = None,
-    ) -> ChatDelivery: ...
 
+class MessageMaintenanceSender(Protocol):
+    async def delete_message(self, chat_id: int, message_id: int) -> None: ...
+
+
+class RevisionDocumentSender(Protocol):
     async def send_revision_document(
         self, chat_id: int, document: RevisionXlsxDocument
     ) -> ChatDelivery: ...
+
+
+class ScheduleSender(
+    ChannelScheduleSender,
+    DirectMessageScheduleSender,
+    GroupChatScheduleSender,
+    MessageMaintenanceSender,
+    RevisionDocumentSender,
+    Protocol,
+):
+    pass

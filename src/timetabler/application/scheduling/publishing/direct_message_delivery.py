@@ -1,7 +1,7 @@
 import logging
 
 from timetabler.application.models import DeliveryKind, SentMessage
-from timetabler.application.ports import ScheduleSender
+from timetabler.application.ports import DirectMessageScheduleSender
 from timetabler.application.ports.repositories import (
     SentMessageRepository,
     UserDeliveryStateRepository,
@@ -15,7 +15,7 @@ from timetabler.domain.schedule import DaySchedule
 class DirectMessageDeliveryService:
     def __init__(
         self,
-        sender: ScheduleSender,
+        sender: DirectMessageScheduleSender,
         users_dao: UserRepository,
         delivery_states: UserDeliveryStateRepository,
         sent_messages_dao: SentMessageRepository,

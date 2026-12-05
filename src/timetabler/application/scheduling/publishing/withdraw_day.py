@@ -3,7 +3,7 @@ import logging
 from datetime import date
 
 from timetabler.application.config import RevisionsConfig
-from timetabler.application.ports import ScheduleSender
+from timetabler.application.ports import MessageMaintenanceSender
 from timetabler.application.ports.repositories import (
     RevisionRepository,
     SentMessageRepository,
@@ -14,7 +14,7 @@ from timetabler.application.ports.unit_of_work import UnitOfWork
 class WithdrawDay:
     def __init__(
         self,
-        sender: ScheduleSender,
+        sender: MessageMaintenanceSender,
         uow: UnitOfWork,
         revisions_dao: RevisionRepository,
         sent_messages_dao: SentMessageRepository,
