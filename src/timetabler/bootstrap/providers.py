@@ -93,6 +93,7 @@ from timetabler.infrastructure.hashing import OrjsonContentHasher
 from timetabler.infrastructure.parsing.grid_parser import GridScheduleParser
 from timetabler.infrastructure.sheets import GoogleSheetsClient
 from timetabler.presentation.messages.config import MessagesConfig
+from timetabler.presentation.telegram.channel_greeter import TelegramChannelGreeter
 from timetabler.presentation.telegram import (
     TelegramChatInspector,
     TelegramChatMembershipProbe,
@@ -275,6 +276,7 @@ class PresentationProvider(Provider):
     scope = Scope.APP
 
     telegram_notifier = provide(TelegramNotifier, provides=WithParents[TelegramNotifier])
+    channel_greeter = provide(TelegramChannelGreeter, provides=WithParents[TelegramChannelGreeter])
     telegram_schedule_sender = provide(
         TelegramScheduleSender, provides=WithParents[TelegramScheduleSender]
     )

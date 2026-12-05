@@ -341,3 +341,7 @@ def feedback_header_text(notice: FeedbackNotice) -> str:
 
 def feedback_ban_buttons(user_id: int) -> list[list[NoticeButton]]:
     return [[NoticeButton(text="🔴 Забанить", callback_data=f"fb:ban:{user_id}")]]
+
+
+def channel_greeting_text() -> str:
+    return "✅ Бот подключён — сюда будет приходить расписание."

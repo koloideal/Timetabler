@@ -118,14 +118,7 @@ def new_admin_router() -> Router:
         channel_service: FromDishka[ChannelService],
     ) -> None:
         chat_id = int((call.data or "").rsplit(":", 1)[-1])
-        channel = await channel_service.approve(chat_id)
-        if call.bot is not None:
-            try:
-                await call.bot.send_message(
-                chat_id, "✅ Бот подключён — сюда будет приходить расписание."
-                )
-            except TelegramAPIError:
-                pass
+        channel = await channel_service.approve_pending(chat_id)
         if isinstance(call.message, Message):
             await call.message.edit_reply_markup(reply_markup=None)
         title = channel.title if channel else chat_id

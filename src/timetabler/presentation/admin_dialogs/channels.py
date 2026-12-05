@@ -77,13 +77,9 @@ async def on_channel_approve_btn(
     channel_service: FromDishka[ChannelService],
 ) -> None:
     chat_id = manager.dialog_data.get("selected_channel_id")
-    if chat_id is None or call.bot is None:
+    if chat_id is None:
         return
-    await channel_service.approve(chat_id)
-    try:
-        await call.bot.send_message(chat_id, "✅ Бот подключён — сюда будет приходить расписание.")
-    except TelegramAPIError:
-        pass
+    await channel_service.approve_pending(chat_id)
     await call.answer("✅ Канал одобрен")
     await manager.update({})
 
