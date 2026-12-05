@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from timetabler.application.ports.repositories import (
-    GroupChatRepository,
+    GroupChatLookupRepository,
     StudyGroupRepository,
     UserRosterRepository,
 )
@@ -66,7 +66,7 @@ class AudienceService:
     def __init__(
         self,
         users_dao: UserRosterRepository,
-        group_chats_dao: GroupChatRepository,
+        group_chats_dao: GroupChatLookupRepository,
         study_groups_dao: StudyGroupRepository,
     ) -> None:
         self.users_dao = users_dao

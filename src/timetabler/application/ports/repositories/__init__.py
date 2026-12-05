@@ -4,7 +4,9 @@ from .administration import KnownTeacherRepository as KnownTeacherRepository
 from .administration import ScheduledBroadcastRepository as ScheduledBroadcastRepository
 from .administration import SettingsRepository as SettingsRepository
 from .recipients import ChannelRepository as ChannelRepository
-from .recipients import GroupChatRepository as GroupChatRepository
+from .recipients import GroupChatConfigurationRepository as GroupChatConfigurationRepository
+from .recipients import GroupChatLifecycleRepository as GroupChatLifecycleRepository
+from .recipients import GroupChatLookupRepository as GroupChatLookupRepository
 from .recipients import StudyGroupRepository as StudyGroupRepository
 from .recipients import StudyGroupUsageRepository as StudyGroupUsageRepository
 from .scheduling import DeliveryRepository as DeliveryRepository

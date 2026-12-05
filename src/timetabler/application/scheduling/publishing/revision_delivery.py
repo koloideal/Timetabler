@@ -7,7 +7,7 @@ from timetabler.application.exceptions import NotificationError
 from timetabler.application.models import DeliveryKind, DeliveryStatus
 from timetabler.application.ports.repositories import (
     DeliveryRepository,
-    GroupChatRepository,
+    GroupChatLookupRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
@@ -23,7 +23,7 @@ class RevisionDeliveryExecutor:
         self,
         uow: UnitOfWork,
         deliveries_dao: DeliveryRepository,
-        group_chats_dao: GroupChatRepository,
+        group_chats_dao: GroupChatLookupRepository,
         channel_delivery: ChannelDeliveryService,
         group_chat_delivery: GroupChatDeliveryService,
         direct_delivery: DirectMessageDeliveryService,

@@ -19,12 +19,8 @@ class ChannelRepository(Protocol):
     async def remove(self, chat_id: int) -> bool: ...
 
 
-class GroupChatRepository(Protocol):
+class GroupChatLookupRepository(Protocol):
     async def get_by_id(self, chat_id: int) -> GroupChat | None: ...
-
-    async def upsert(
-        self, chat_id: int, title: str | None, added_by_user_id: int | None
-    ) -> GroupChat | None: ...
 
     async def get_all(self) -> list[GroupChat]: ...
 
@@ -32,8 +28,20 @@ class GroupChatRepository(Protocol):
 
     async def get_pending_for_user(self, user_id: int) -> list[GroupChat]: ...
 
+
+class GroupChatLifecycleRepository(Protocol):
+    async def upsert(
+        self, chat_id: int, title: str | None, added_by_user_id: int | None
+    ) -> GroupChat | None: ...
+
     async def set_status(self, chat_id: int, status: GroupChatStatus) -> GroupChat | None: ...
 
+    async def update_chat_id(self, old_chat_id: int, new_chat_id: int) -> GroupChat | None: ...
+
+    async def remove(self, chat_id: int) -> bool: ...
+
+
+class GroupChatConfigurationRepository(Protocol):
     async def set_study_groups(
         self, chat_id: int, study_groups: list[int], configured_by_user_id: int
     ) -> GroupChat | None: ...
@@ -43,11 +51,6 @@ class GroupChatRepository(Protocol):
     async def set_pinned_messages(
         self, chat_id: int, message_ids: list[int]
     ) -> GroupChat | None: ...
-
-    async def update_chat_id(self, old_chat_id: int, new_chat_id: int) -> GroupChat | None: ...
-
-    async def remove(self, chat_id: int) -> bool: ...
-
 
 class StudyGroupRepository(Protocol):
     async def get_by_id(self, group_id: int) -> StudyGroup | None: ...

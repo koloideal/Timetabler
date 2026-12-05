@@ -4,13 +4,22 @@ from sqlalchemy import case, delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from timetabler.application.ports.repositories import GroupChatRepository
+from timetabler.application.ports.repositories import (
+    GroupChatConfigurationRepository,
+    GroupChatLifecycleRepository,
+    GroupChatLookupRepository,
+)
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
 from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import GroupChat as OrmGroupChat
 
 
-class GroupChatsDAO(SqlAlchemyDAO, GroupChatRepository):
+class GroupChatsDAO(
+    SqlAlchemyDAO,
+    GroupChatLookupRepository,
+    GroupChatLifecycleRepository,
+    GroupChatConfigurationRepository,
+):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

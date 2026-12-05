@@ -9,6 +9,9 @@ from timetabler.application.ports import (
     ScheduleSender,
 )
 from timetabler.application.ports.repositories import (
+    GroupChatConfigurationRepository,
+    GroupChatLifecycleRepository,
+    GroupChatLookupRepository,
     RevisionReadRepository,
     RevisionWriteRepository,
     UserDeliveryAudienceRepository,
@@ -53,6 +56,9 @@ def test_composition_root_binds_sender_ports_and_leaf_adapters():
                     UserSubscriptionRepository,
                     UserPreferenceRepository,
                     UserModerationRepository,
+                    GroupChatLookupRepository,
+                    GroupChatLifecycleRepository,
+                    GroupChatConfigurationRepository,
                 ):
                     assert await request.get(port) is not None
         finally:

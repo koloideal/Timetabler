@@ -1,13 +1,13 @@
 from datetime import datetime
 
 from timetabler.application.administration.chat_log import ChatLogService
-from timetabler.application.ports.repositories import GroupChatRepository
+from timetabler.application.ports.repositories import GroupChatLookupRepository
 
 
 class RecordGroupChatMessage:
     def __init__(
         self,
-        group_chats: GroupChatRepository,
+        group_chats: GroupChatLookupRepository,
         chat_log: ChatLogService,
     ) -> None:
         self.group_chats = group_chats

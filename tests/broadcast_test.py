@@ -424,7 +424,11 @@ class PublishingHarness:
             CREATOR_ID,
         )
         self.group_chat_delivery = GroupChatDeliveryService(
-            self.sender, self.group_chats_dao, self.sent_messages_dao, self.config
+            self.sender,
+            self.group_chats_dao,
+            self.group_chats_dao,
+            self.sent_messages_dao,
+            self.config,
         )
         self.channel_delivery = ChannelDeliveryService(
             self.sender, self.channels_dao, self.sent_messages_dao,

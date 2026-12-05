@@ -10,7 +10,7 @@ from timetabler.application.ports import CreatorNotifier
 from timetabler.application.ports.repositories import (
     ChannelRepository,
     DeliveryRepository,
-    GroupChatRepository,
+    GroupChatLookupRepository,
     UserDeliveryAudienceRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
@@ -36,7 +36,7 @@ class PublishRevision:
         self,
         uow: UnitOfWork,
         channels_dao: ChannelRepository,
-        group_chats_dao: GroupChatRepository,
+        group_chats_dao: GroupChatLookupRepository,
         users_dao: UserDeliveryAudienceRepository,
         deliveries_dao: DeliveryRepository,
         schedule_catalog: ScheduleCatalog,

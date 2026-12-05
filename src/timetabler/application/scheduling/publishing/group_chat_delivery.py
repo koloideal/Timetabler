@@ -9,7 +9,8 @@ from timetabler.application.models import (
 )
 from timetabler.application.ports import GroupChatScheduleSender
 from timetabler.application.ports.repositories import (
-    GroupChatRepository,
+    GroupChatConfigurationRepository,
+    GroupChatLifecycleRepository,
     SentMessageRepository,
 )
 from timetabler.domain.recipients import GroupChat, GroupChatStatus
@@ -21,12 +22,14 @@ class GroupChatDeliveryService:
     def __init__(
         self,
         sender: GroupChatScheduleSender,
-        group_chats_dao: GroupChatRepository,
+        lifecycle: GroupChatLifecycleRepository,
+        configuration: GroupChatConfigurationRepository,
         sent_messages_dao: SentMessageRepository,
         config: RevisionsConfig,
     ) -> None:
         self.sender = sender
-        self.group_chats_dao = group_chats_dao
+        self.lifecycle = lifecycle
+        self.configuration = configuration
         self.sent_messages_dao = sent_messages_dao
         self.config = config
 
@@ -79,7 +82,7 @@ class GroupChatDeliveryService:
                 chat.chat_id, for_date, day, group_id
             )
             if delivery.migrate_to is not None:
-                moved = await self.group_chats_dao.update_chat_id(
+                moved = await self.lifecycle.update_chat_id(
                     chat.chat_id, delivery.migrate_to
                 )
                 if moved is None:
@@ -160,10 +163,10 @@ class GroupChatDeliveryService:
         for old_id in chat.pinned_message_ids:
             if old_id not in pinned:
                 await self.sender.unpin_chat_message(chat.chat_id, old_id)
-        await self.group_chats_dao.set_pinned_messages(chat.chat_id, pinned)
+        await self.configuration.set_pinned_messages(chat.chat_id, pinned)
 
     async def disable_pin(self, chat: GroupChat) -> None:
-        await self.group_chats_dao.set_pin_enabled(chat.chat_id, False)
+        await self.configuration.set_pin_enabled(chat.chat_id, False)
         notify_id = chat.configured_by_user_id or chat.added_by_user_id
         if notify_id:
             await self.sender.send_recipient_notice(
@@ -172,7 +175,7 @@ class GroupChatDeliveryService:
             )
 
     async def disable_chat(self, chat: GroupChat) -> None:
-        await self.group_chats_dao.set_status(chat.chat_id, GroupChatStatus.DISABLED)
+        await self.lifecycle.set_status(chat.chat_id, GroupChatStatus.DISABLED)
         notify_id = chat.configured_by_user_id or chat.added_by_user_id
         if notify_id:
             await self.sender.send_recipient_notice(

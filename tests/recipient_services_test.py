@@ -117,7 +117,11 @@ def test_group_chat_cannot_be_enabled_without_study_groups():
 
         chat = _chat(1)
         chat.study_groups = []
-        service = GroupChatService(_ConfigurableGroupChatsDAO(chat))
+        service = GroupChatService(
+            _ConfigurableGroupChatsDAO(chat),
+            _ConfigurableGroupChatsDAO(chat),
+            _ConfigurableGroupChatsDAO(chat),
+        )
         with pytest.raises(GroupChatNotConfigurableError):
             await service.set_enabled(1, True)
 
