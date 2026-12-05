@@ -16,6 +16,7 @@ from timetabler.application.scheduling.publishing.revision_delivery import Revis
 from timetabler.application.scheduling.publishing.teacher_changes import TeacherChangeDetector
 from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
 from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxDistributionService
+from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.recipients import GroupChat
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ResolvedLesson
@@ -265,8 +266,31 @@ class FakeRevisionsDAO:
     async def set_status(self, revision_id, status):
         self.updated.append({"status": status})
 
+    async def mark_pending_approval(self, revision_id):
+        self.updated.append({"status": "pending_approval"})
+        return self._by_id(revision_id)
+
+    async def mark_approved(self, revision_id):
+        self.updated.append({"status": "approved"})
+        revision = self._by_id(revision_id)
+        if revision is not None:
+            revision.status = "approved"
+        return revision
+
+    async def mark_rejected(self, revision_id):
+        self.updated.append({"status": "rejected"})
+        return self._by_id(revision_id)
+
     async def mark_published(self, revision_id, published_at):
         self.updated.append({"status": "published", "published_at": published_at})
+        revision = self._by_id(revision_id)
+        if revision is not None:
+            revision.status = "published"
+            revision.published_at = published_at
+        return revision
+
+    def _by_id(self, revision_id):
+        return next((r for r in self.revisions if r.id == revision_id), None)
 
     async def count_published(self, for_date):
         return sum(
@@ -430,7 +454,6 @@ class PublishingHarness:
         )
         self.publish_interactor = PublishRevision(
             self.session,
-            self.revisions_dao,
             self.channels_dao,
             self.group_chats_dao,
             self.users_dao,
@@ -441,6 +464,7 @@ class PublishingHarness:
             self.xlsx_distribution,
             self.notifier,
             self.config,
+            RevisionTransitions(self.revisions_dao),
         )
         self.withdraw_interactor = WithdrawDay(
             self.sender,
@@ -452,6 +476,8 @@ class PublishingHarness:
         )
 
     async def _publish(self, revision, force_all_groups=False):
+        if revision not in self.revisions_dao.revisions:
+            self.revisions_dao.revisions.append(revision)
         await self.publish_interactor.execute(revision, force_all_groups)
 
     async def _withdraw(self, for_date):

@@ -356,8 +356,14 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionRepository):
     async def mark_settled(self, revision_id: int, settled_at: datetime) -> Revision | None:
         return await self._update_fields(revision_id, settled_at=settled_at)
 
-    async def set_status(self, revision_id: int, status: RevisionStatus) -> Revision | None:
-        return await self._update_fields(revision_id, status=status)
+    async def mark_pending_approval(self, revision_id: int) -> Revision | None:
+        return await self._update_fields(revision_id, status=RevisionStatus.PENDING_APPROVAL)
+
+    async def mark_approved(self, revision_id: int) -> Revision | None:
+        return await self._update_fields(revision_id, status=RevisionStatus.APPROVED)
+
+    async def mark_rejected(self, revision_id: int) -> Revision | None:
+        return await self._update_fields(revision_id, status=RevisionStatus.REJECTED)
 
     async def mark_published(self, revision_id: int, published_at: datetime) -> Revision | None:
         return await self._update_fields(

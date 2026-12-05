@@ -10,6 +10,7 @@ from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.revisions import RevisionService
+from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import RevisionStatus
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 from timetabler.presentation.user_dialogs.feedback import resolve_feedback_target
@@ -49,6 +50,7 @@ def new_admin_router() -> Router:
     async def on_revision_reject(
         call: CallbackQuery,
         revision_service: FromDishka[RevisionService],
+        transitions: FromDishka[RevisionTransitions],
     ) -> None:
         revision_id = int((call.data or "").rsplit(":", 1)[-1])
         revision = await revision_service.get_by_id(revision_id)
@@ -56,7 +58,7 @@ def new_admin_router() -> Router:
             await call.answer("⚠️ Уже обработано", show_alert=True)
             return
 
-        await revision_service.set_status(revision.id, RevisionStatus.REJECTED)
+        await transitions.reject(revision)
 
         if isinstance(call.message, Message):
             await call.message.edit_reply_markup(reply_markup=None)

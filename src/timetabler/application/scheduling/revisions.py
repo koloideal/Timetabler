@@ -107,8 +107,14 @@ class RevisionService:
     async def mark_settled(self, revision_id: int, settled_at: datetime) -> Revision | None:
         return await self.revisions_dao.mark_settled(revision_id, settled_at)
 
-    async def set_status(self, revision_id: int, status: RevisionStatus) -> Revision | None:
-        return await self.revisions_dao.set_status(revision_id, status)
+    async def mark_pending_approval(self, revision_id: int) -> Revision | None:
+        return await self.revisions_dao.mark_pending_approval(revision_id)
+
+    async def mark_approved(self, revision_id: int) -> Revision | None:
+        return await self.revisions_dao.mark_approved(revision_id)
+
+    async def mark_rejected(self, revision_id: int) -> Revision | None:
+        return await self.revisions_dao.mark_rejected(revision_id)
 
     async def mark_published(self, revision_id: int, published_at: datetime) -> Revision | None:
         return await self.revisions_dao.mark_published(revision_id, published_at)

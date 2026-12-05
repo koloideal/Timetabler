@@ -5,7 +5,8 @@ from timetabler.application.administration.settings import SettingsService
 from timetabler.application.config import RevisionsConfig
 from timetabler.application.ports import CreatorNotifier
 from timetabler.application.scheduling.revisions import RevisionService
-from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
+from timetabler.application.scheduling.transitions import RevisionTransitions
+from timetabler.domain.revisions import Revision, RevisionKind
 
 
 class RevisionLifecycleService:
@@ -17,6 +18,7 @@ class RevisionLifecycleService:
         config: RevisionsConfig,
     ) -> None:
         self.revision_service = revision_service
+        self.transitions = RevisionTransitions(revision_service)
         self.settings_service = settings_service
         self.notifier = notifier
         self.config = config
@@ -38,10 +40,8 @@ class RevisionLifecycleService:
         return None
 
     async def settle(self, revision: Revision) -> Revision | None:
-        updated = await self.revision_service.mark_settled(
-            revision.id, datetime.now(UTC)
-        )
-        return await self.gate(updated or revision)
+        updated = await self.transitions.settle(revision, datetime.now(UTC))
+        return await self.gate(updated)
 
     def is_mass_change(self, revision: Revision) -> bool:
         total = len(revision.group_hashes)
@@ -70,16 +70,12 @@ class RevisionLifecycleService:
                 revision.id,
                 age,
             )
-            updated = await self.revision_service.set_status(
-                revision.id, RevisionStatus.PENDING_APPROVAL
-            )
-            await self.notifier.ask_revision_approval(updated or revision)
+            updated = await self.transitions.wait_for_approval(revision)
+            await self.notifier.ask_revision_approval(updated)
             return None
         self._events.info(
             "✅ Ревизия #%s стабильна (%s с после обнаружения) — отправляю в рассылку",
             revision.id,
             age,
         )
-        return await self.revision_service.set_status(
-            revision.id, RevisionStatus.APPROVED
-        )
+        return await self.transitions.auto_approve(revision)

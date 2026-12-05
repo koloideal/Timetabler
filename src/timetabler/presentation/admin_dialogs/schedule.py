@@ -24,6 +24,7 @@ from timetabler.application.scheduling.poller import next_study_day, schedule_to
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.sheets import SheetsService
+from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision, RevisionStatus
 from timetabler.domain.users import SubgroupMode
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
@@ -181,13 +182,14 @@ async def on_revision_reject_day(
     button: Button,
     manager: DialogManager,
     revision_service: FromDishka[RevisionService],
+    transitions: FromDishka[RevisionTransitions],
     app_config: FromDishka[AppConfig],
 ) -> None:
     revision = await _pending_for_date(manager, revision_service, app_config)
     if revision is None:
         await call.answer("⚠️ Нет ревизии на реджект", show_alert=True)
         return
-    await revision_service.set_status(revision.id, RevisionStatus.REJECTED)
+    await transitions.reject(revision)
     await call.answer("❌ Ревизия отклонена", show_alert=True)
 
 

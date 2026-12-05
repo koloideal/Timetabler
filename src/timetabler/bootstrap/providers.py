@@ -62,6 +62,7 @@ from timetabler.application.scheduling.publishing.xlsx_distribution import XlsxD
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
+from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.timing import LessonTimingConfig, LessonTimingResolver
 from timetabler.infrastructure.config.models import Config
 from timetabler.infrastructure.database.config import new_engine, new_session_maker
@@ -173,6 +174,7 @@ class ServicesProvider(Provider):
         StatsService,
         AudienceService,
         RevisionService,
+        RevisionTransitions,
         LessonTimingResolver,
         SheetSnapshotReader,
         TeacherDirectory,

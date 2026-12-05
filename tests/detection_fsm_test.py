@@ -228,7 +228,21 @@ class FakeRevisionService:
         old.settled_at = settled_at
         return old
 
-    async def set_status(self, revision_id, status):
+    async def mark_pending_approval(self, revision_id):
+        return await self._set_status(revision_id, "pending_approval")
+
+    async def mark_approved(self, revision_id):
+        return await self._set_status(revision_id, "approved")
+
+    async def mark_rejected(self, revision_id):
+        return await self._set_status(revision_id, "rejected")
+
+    async def mark_published(self, revision_id, published_at):
+        old = await self._set_status(revision_id, "published")
+        old.published_at = published_at
+        return old
+
+    async def _set_status(self, revision_id, status):
         old = self.revisions[revision_id]
         old.status = status
         return old
