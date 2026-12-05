@@ -70,6 +70,34 @@ class FailedDelivery:
     for_date: date | None
 
 
+class DeliveryErrorFilter(StrEnum):
+    ALL = "all"
+    BLOCKED = "blocked"
+    OTHER = "other"
+
+
+@dataclass(frozen=True)
+class DeliveryErrorView:
+    id: int
+    kind: DeliveryKind
+    chat_id: int
+    error: str | None
+    sent_at: datetime | None
+    for_date: date | None
+    blocked: bool
+    username: str | None = None
+    user_exists: bool = False
+
+
+@dataclass(frozen=True)
+class DeliveryErrorDashboard:
+    rows: list[DeliveryErrorView]
+    filter: DeliveryErrorFilter
+    total_count: int
+    blocked_count: int
+    other_count: int
+
+
 @dataclass
 class ScheduledBroadcast:
     id: int

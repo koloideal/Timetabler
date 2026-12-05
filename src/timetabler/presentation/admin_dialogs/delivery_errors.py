@@ -13,7 +13,7 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.delivery_errors import DeliveryErrorsService
 from timetabler.application.config import AppConfig
-from timetabler.application.recipients.user import UserService
+from timetabler.application.models import DeliveryErrorFilter
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 
 
@@ -21,57 +21,39 @@ def _error_kind_icons() -> dict[str, str]:
     return {"dm": "👤", "chat": "💬", "channel": "📢"}
 
 
-def _is_blocked_error(error: str | None) -> bool:
-    return bool(error) and "forbidden" in (error or "").lower()
-
-
 @inject
 async def get_delivery_errors_data(
     dialog_manager: DialogManager,
     delivery_errors: FromDishka[DeliveryErrorsService],
-    user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     tz = ZoneInfo(app_config.revisions.update_timezone)
-    rows = await delivery_errors.recent_failed(50)
-    flt = dialog_manager.dialog_data.get("errors_filter") or "all"
-    blocked = [r for r in rows if _is_blocked_error(r.error)]
-    other = [r for r in rows if not _is_blocked_error(r.error)]
-    shown = rows if flt == "all" else blocked if flt == "blocked" else other
-    users = {
-        r.chat_id: await user_service.get_by_id(r.chat_id)
-        for r in shown
-        if r.kind == "dm"
-    }
+    flt = DeliveryErrorFilter(dialog_manager.dialog_data.get("errors_filter") or "all")
+    dashboard = await delivery_errors.dashboard(50, flt)
     items = []
-    for r in shown:
+    for row in dashboard.rows:
         when = (
-            r.sent_at.astimezone(tz).strftime("%d.%m %H:%M")
-            if r.sent_at
+            row.sent_at.astimezone(tz).strftime("%d.%m %H:%M")
+            if row.sent_at
             else "—"
         )
-        icon = _error_kind_icons().get(r.kind, "❓")
-        day = f"{r.for_date.strftime('%d.%m')} · " if r.for_date else ""
-        user = users.get(r.chat_id)
-        who = (
-            f"@{user.username}"
-            if user is not None and user.username
-            else str(r.chat_id)
-        )
+        icon = _error_kind_icons().get(row.kind, "❓")
+        day = f"{row.for_date.strftime('%d.%m')} · " if row.for_date else ""
+        who = f"@{row.username}" if row.username else str(row.chat_id)
         items.append(
-            (f"{icon} {day}{when} · {who}", str(r.id)),
+            (f"{icon} {day}{when} · {who}", str(row.id)),
         )
     return {
         "errors": items,
         "has_errors": bool(items),
         "filter": flt,
-        "all_btn": f"{'🟢' if flt == 'all' else '⚪'} Все ({len(rows)})",
+        "all_btn": f"{'🟢' if flt == 'all' else '⚪'} Все ({dashboard.total_count})",
         "blocked_btn": (
-            f"{'🟢' if flt == 'blocked' else '⚪'} 🚫 Заблокировали бота ({len(blocked)})"
+            f"{'🟢' if flt == 'blocked' else '⚪'} 🚫 Заблокировали бота ({dashboard.blocked_count})"
         ),
         "other_btn": (
-            f"{'🟢' if flt == 'other' else '⚪'} ❌ Ошибки ({len(other)})"
+            f"{'🟢' if flt == 'other' else '⚪'} ❌ Ошибки ({dashboard.other_count})"
         ),
     }
 
@@ -102,7 +84,6 @@ async def on_error_selected(
 async def get_error_detail_data(
     dialog_manager: DialogManager,
     delivery_errors: FromDishka[DeliveryErrorsService],
-    user_service: FromDishka[UserService],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -114,10 +95,9 @@ async def get_error_detail_data(
         return {}
     tz = ZoneInfo(app_config.revisions.update_timezone)
     icon = _error_kind_icons().get(row.kind, "❓")
-    user = await user_service.get_by_id(row.chat_id) if row.kind == "dm" else None
     user_label = (
-        f"@{user.username} ({user.user_id})" if user and user.username
-        else str(user.user_id) if user else "—"
+        f"@{row.username} ({row.chat_id})" if row.username
+        else str(row.chat_id) if row.user_exists else "—"
     )
     return {
         "when": (
@@ -130,7 +110,7 @@ async def get_error_detail_data(
         "chat_id": row.chat_id,
         "error": row.error or "unknown error",
         "user_label": user_label,
-        "has_user": user is not None,
+        "has_user": row.user_exists,
     }
 
 
