@@ -12,7 +12,7 @@ from timetabler.application.scheduling.publishing.publish_revision import Publis
 from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
-from timetabler.presentation.user_dialogs.menu import resolve_feedback_target
+from timetabler.presentation.user_dialogs.feedback import resolve_feedback_target
 
 
 class FeedbackReplyFilter(BaseFilter):

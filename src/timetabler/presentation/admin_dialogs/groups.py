@@ -25,6 +25,7 @@ from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 from timetabler.presentation.admin_dialogs.users import _user_icons
 
 
+@inject
 async def get_groups_list_data(
     dialog_manager: DialogManager,
     study_group_service: FromDishka[StudyGroupService],

@@ -18,6 +18,7 @@ from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 from timetabler.presentation.messages.chat_log import render_chat_html
 
 
+@inject
 async def get_chats_list_data(
     dialog_manager: DialogManager,
     group_chat_service: FromDishka[GroupChatService],

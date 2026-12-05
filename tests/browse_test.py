@@ -114,7 +114,7 @@ def test_pe_pseudo_teacher_covers_all_pe_lessons():
 def test_resolve_feedback_target_from_header_text():
     from types import SimpleNamespace
 
-    from timetabler.presentation.user_dialogs.menu import resolve_feedback_target
+    from timetabler.presentation.user_dialogs.feedback import resolve_feedback_target
 
     header = SimpleNamespace(
         message_id=1,

@@ -1,0 +1,232 @@
+import html
+from datetime import date
+from typing import Any
+
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardMarkup,
+    InputRichBlockUnion,
+    Message,
+)
+from aiogram_dialog import DialogManager
+from aiogram_dialog.api.entities import ChatEvent
+from aiogram_dialog.widgets.input import MessageInput
+from aiogram_dialog.widgets.kbd import (
+    Button,
+    Select,
+)
+from dishka import FromDishka
+from dishka.integrations.aiogram_dialog import inject
+
+from timetabler.application.config import AppConfig
+from timetabler.application.scheduling.browse import (
+    day_audiences,
+    day_teachers,
+    fuzzy_match,
+    lessons_for_audience,
+    lessons_for_teacher,
+)
+from timetabler.application.scheduling.catalog import ScheduleCatalog
+from timetabler.application.scheduling.poller import next_study_day, schedule_today
+from timetabler.domain.users import SubgroupMode
+from timetabler.presentation.messages import (
+    format_browse_schedule,
+    group_messages,
+)
+from timetabler.presentation.messages.day_schedule import with_schedule_notice
+from timetabler.presentation.telegram import TelegramNotifier
+from timetabler.presentation.user_dialogs.schedule_views import _send_view_messages
+from timetabler.presentation.user_dialogs.shared import (
+    _no_schedule_alert,
+)
+from timetabler.presentation.user_dialogs.states import UserMenuSG
+
+
+async def _browse_kind_click(
+    manager: DialogManager, kind: str
+) -> None:
+    manager.dialog_data["browse_kind"] = kind
+    manager.dialog_data.pop("browse_query", None)
+    manager.dialog_data.pop("browse_date", None)
+    await manager.switch_to(UserMenuSG.browse_pick)
+
+
+async def on_browse_teacher(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    await _browse_kind_click(manager, "teacher")
+
+
+async def on_browse_audience(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    await _browse_kind_click(manager, "audience")
+
+
+async def on_browse_group(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    await _browse_kind_click(manager, "group")
+
+
+@inject
+async def on_browse_day_today(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    app_config: FromDishka[AppConfig],
+) -> None:
+    manager.dialog_data["browse_date"] = schedule_today(
+        app_config.revisions.update_timezone
+    ).isoformat()
+    manager.dialog_data.pop("browse_query", None)
+    await call.answer()
+
+
+@inject
+async def on_browse_day_next(
+    call: CallbackQuery,
+    button: Button,
+    manager: DialogManager,
+    schedule_catalog: FromDishka[ScheduleCatalog],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    next_date = next_study_day(
+        schedule_today(app_config.revisions.update_timezone)
+    )
+    day = await schedule_catalog.day_schedule(next_date, call.from_user.id)
+    if not day.by_group:
+        await call.answer(
+            f"На {next_date.strftime('%d.%m')} расписания пока нет",
+            show_alert=True,
+        )
+        return
+    manager.dialog_data["browse_date"] = next_date.isoformat()
+    manager.dialog_data.pop("browse_query", None)
+    await call.answer()
+
+
+def _browse_context(manager: DialogManager, today: date) -> tuple[str, date]:
+    kind = str(manager.dialog_data.get("browse_kind", "teacher"))
+    raw = manager.dialog_data.get("browse_date")
+    return kind, date.fromisoformat(str(raw)) if raw else today
+
+
+@inject
+async def get_browse_pick_data(
+    dialog_manager: DialogManager,
+    schedule_catalog: FromDishka[ScheduleCatalog],
+    app_config: FromDishka[AppConfig],
+    **kwargs: Any,
+) -> dict[str, Any]:
+    today = schedule_today(app_config.revisions.update_timezone)
+    kind, for_date = _browse_context(dialog_manager, today)
+    viewer = dialog_manager.middleware_data.get("event_from_user")
+    day = await schedule_catalog.day_schedule(for_date, viewer.id if viewer else None)
+    if kind == "teacher":
+        entities = day_teachers(day)
+    elif kind == "audience":
+        entities = day_audiences(day)
+    else:
+        entities = [str(g) for g in sorted(day.by_group)]
+    query = str(dialog_manager.dialog_data.get("browse_query") or "")
+    total = len(entities)
+    if query and entities:
+        entities = fuzzy_match(query, entities)
+    weekday = app_config.weekdays_short[for_date.weekday()]
+    next_date = next_study_day(today)
+    browse_kinds = {
+        "teacher": "👤 Преподаватель",
+        "audience": "🚪 Аудитория",
+        "group": "🎓 Группа",
+    }
+    return {
+        "title": (
+            f"{browse_kinds.get(kind, kind)} · "
+            f"{for_date.strftime('%d.%m.%Y')} ({weekday})"
+        ),
+        "entities": [(e, e) for e in entities],
+        "has_entities": bool(entities),
+        "has_query": bool(query),
+        "query_safe": html.escape(query),
+        "no_matches": bool(query) and not entities and total > 0,
+        "is_teacher": kind == "teacher",
+        "is_group": kind == "group",
+        "today_btn": (
+            f"{'🟢' if for_date == today else '⚪'} Сегодня"
+        ),
+        "next_btn": (
+            f"{'🟢' if for_date == next_date else '⚪'} "
+            f"{app_config.weekdays_short[next_date.weekday()]}, "
+            f"{next_date.strftime('%d.%m')}"
+        ),
+    }
+
+
+async def on_browse_query_input(
+    message: ChatEvent,
+    widget: MessageInput,
+    manager: DialogManager,
+) -> None:
+    text = (message.text or "").strip() if isinstance(message, Message) else ""
+    manager.dialog_data["browse_query"] = text or None
+
+
+async def on_browse_query_reset(
+    call: CallbackQuery, button: Button, manager: DialogManager
+) -> None:
+    manager.dialog_data.pop("browse_query", None)
+    await call.answer()
+
+
+@inject
+async def on_browse_entity(
+    call: CallbackQuery,
+    widget: Select[str],
+    manager: DialogManager,
+    item_id: str,
+    schedule_catalog: FromDishka[ScheduleCatalog],
+    notifier: FromDishka[TelegramNotifier],
+    app_config: FromDishka[AppConfig],
+) -> None:
+    kind, for_date = _browse_context(
+        manager, schedule_today(app_config.revisions.update_timezone)
+    )
+    day = await schedule_catalog.day_schedule(for_date, call.from_user.id)
+    if kind == "group":
+        messages = group_messages(
+            day, for_date, [int(item_id)], app_config, mode=SubgroupMode.ALL, is_compact=True
+        )
+        if not messages:
+            await call.answer(_no_schedule_alert(), show_alert=True)
+            return
+        views: list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]] = [
+            (
+                with_schedule_notice(blocks, day, app_config),
+                markup,
+            )
+            for blocks, markup in messages
+        ]
+        await _send_view_messages(
+            call, manager, notifier, views,
+            f"browse:{for_date.isoformat()}:{kind}:{item_id}",
+        )
+        await call.answer()
+        return
+    lessons = (
+        lessons_for_teacher(day, item_id)
+        if kind == "teacher"
+        else lessons_for_audience(day, item_id)
+    )
+    if not lessons:
+        await call.answer("❌ Нет занятий", show_alert=True)
+        return
+    blocks = format_browse_schedule(
+        kind, item_id, for_date, lessons, day, app_config
+    )
+    blocks = with_schedule_notice(blocks, day, app_config)
+    await _send_view_messages(
+        call, manager, notifier, [(blocks, None)],
+        f"browse:{for_date.isoformat()}:{kind}:{item_id}",
+    )
+    await call.answer()

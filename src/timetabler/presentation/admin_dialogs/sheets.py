@@ -19,6 +19,7 @@ from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 
 
+@inject
 async def get_sheets_list_data(
     dialog_manager: DialogManager,
     sheets_service: FromDishka[SheetsService],

@@ -19,6 +19,7 @@ from timetabler.presentation.admin_dialogs.schedule import _picked_schedule_date
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 
 
+@inject
 async def get_sheets_settings_data(
     dialog_manager: DialogManager,
     settings_service: FromDishka[SettingsService],

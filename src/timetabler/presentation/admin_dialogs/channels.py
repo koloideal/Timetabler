@@ -19,6 +19,7 @@ from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 from timetabler.presentation.telegram import TelegramScheduleSender
 
 
+@inject
 async def get_channels_list_data(
     dialog_manager: DialogManager,
     channel_service: FromDishka[ChannelService],

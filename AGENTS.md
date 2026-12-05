@@ -29,7 +29,7 @@ just migrate-diffs # одноразовая data-migration структурны�
 - `infrastructure/` — `sheets/` (Google API через `asyncio.to_thread`), `parsing/grid_parser.py`, `database/` (async SQLAlchemy + DAO), `config/`; infrastructure не импортирует presentation/bootstrap
 - `bootstrap/` — единственный composition root запуска: Dishka providers/container/application lifecycle/startup/shutdown, `SheetsPollingRunner` открывает request scope на каждый poll tick (`provide`/`provide_all`, `WithParents` для binding concrete adapters/DAO ко всем реализованным ports; APP-scope бот/клиенты/конфиг, REQUEST-scope сессия/DAO/сервисы); его может импортировать только `__main__.py`
 - presentation не импортирует infrastructure: Telegram/DB/Sheets details подставляются только через application services/ports из composition root
-- `presentation/` — `registry.py` (composition Dispatcher), `user_dialogs/` (aiogram-dialog окна; state groups в leaf `states.py`), `admin_dialogs/` (разбита по feature-модулям; shared leaf `states.py`/`shared.py`), handlers, `messages/` (rich-блоки и чистые render functions, включая `admin_stats.py`), `telegram/` adapters, `middlewares/`
+- `presentation/` — `registry.py` (composition Dispatcher), `user_dialogs/` (aiogram-dialog окна, разбиты по feature-модулям; state groups в leaf `states.py`), `admin_dialogs/` (разбита по feature-модулям; shared leaf `states.py`/`shared.py`), handlers, `messages/` (rich-блоки и чистые render functions, включая `admin_stats.py`), `telegram/` adapters, `middlewares/`
 
 ## Логирование
 

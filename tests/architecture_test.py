@@ -95,3 +95,25 @@ def test_application_does_not_contain_telegram_html_copy():
         if any(marker in text for marker in markers):
             offenders.append(str(path.relative_to(ROOT)))
     assert offenders == []
+
+
+def test_dishka_injected_dialog_handlers_keep_inject_decorator():
+    offenders = []
+    for folder in (
+        ROOT / "presentation" / "admin_dialogs",
+        ROOT / "presentation" / "user_dialogs",
+    ):
+        for path in folder.glob("*.py"):
+            tree = ast.parse(path.read_text())
+            for node in tree.body:
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                annotations = [
+                    ast.unparse(arg.annotation or "")
+                    for arg in [*node.args.args, *node.args.kwonlyargs]
+                ]
+                needs_inject = any("FromDishka" in ann for ann in annotations)
+                has_inject = any(ast.unparse(d) == "inject" for d in node.decorator_list)
+                if needs_inject and not has_inject:
+                    offenders.append(f"{path.relative_to(ROOT)}:{node.name}")
+    assert offenders == []
