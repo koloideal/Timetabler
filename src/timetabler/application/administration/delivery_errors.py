@@ -5,7 +5,7 @@ from timetabler.application.models import (
     DeliveryKind,
     FailedDelivery,
 )
-from timetabler.application.ports.repositories import DeliveryRepository, UserRepository
+from timetabler.application.ports.repositories import DeliveryRepository, UserLookupRepository
 
 
 def is_blocked_error(error: str | None) -> bool:
@@ -13,7 +13,7 @@ def is_blocked_error(error: str | None) -> bool:
 
 
 class DeliveryErrorsService:
-    def __init__(self, deliveries: DeliveryRepository, users: UserRepository) -> None:
+    def __init__(self, deliveries: DeliveryRepository, users: UserLookupRepository) -> None:
         self.deliveries = deliveries
         self.users = users
 

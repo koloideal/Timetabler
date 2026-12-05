@@ -14,5 +14,11 @@ from .scheduling import SentMessageRepository as SentMessageRepository
 from .scheduling import SheetSourceRepository as SheetSourceRepository
 from .users import UserAccountRepository as UserAccountRepository
 from .users import UserActivityRepository as UserActivityRepository
+from .users import UserDeliveryAudienceRepository as UserDeliveryAudienceRepository
 from .users import UserDeliveryStateRepository as UserDeliveryStateRepository
-from .users import UserRepository as UserRepository
+from .users import UserIdentityRepository as UserIdentityRepository
+from .users import UserLookupRepository as UserLookupRepository
+from .users import UserModerationRepository as UserModerationRepository
+from .users import UserPreferenceRepository as UserPreferenceRepository
+from .users import UserRosterRepository as UserRosterRepository
+from .users import UserSubscriptionRepository as UserSubscriptionRepository

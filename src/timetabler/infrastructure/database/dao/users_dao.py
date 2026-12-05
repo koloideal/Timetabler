@@ -13,15 +13,33 @@ from timetabler.application.models import (
 from timetabler.application.ports.repositories import (
     UserAccountRepository,
     UserActivityRepository,
+    UserDeliveryAudienceRepository,
     UserDeliveryStateRepository,
-    UserRepository,
+    UserIdentityRepository,
+    UserLookupRepository,
+    UserModerationRepository,
+    UserPreferenceRepository,
+    UserRosterRepository,
+    UserSubscriptionRepository,
 )
 from timetabler.domain.users import SubgroupMode, User, UserRole
 from timetabler.infrastructure.database.dao.base import SqlAlchemyDAO
 from timetabler.infrastructure.database.models import User as OrmUser
 
 
-class UsersDAO(SqlAlchemyDAO, UserRepository, UserDeliveryStateRepository, UserActivityRepository, UserAccountRepository):
+class UsersDAO(
+    SqlAlchemyDAO,
+    UserLookupRepository,
+    UserRosterRepository,
+    UserDeliveryAudienceRepository,
+    UserIdentityRepository,
+    UserSubscriptionRepository,
+    UserPreferenceRepository,
+    UserModerationRepository,
+    UserDeliveryStateRepository,
+    UserActivityRepository,
+    UserAccountRepository,
+):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 

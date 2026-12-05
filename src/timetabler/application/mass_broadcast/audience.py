@@ -5,7 +5,7 @@ from enum import StrEnum
 from timetabler.application.ports.repositories import (
     GroupChatRepository,
     StudyGroupRepository,
-    UserRepository,
+    UserRosterRepository,
 )
 from timetabler.domain.groups import StudyGroup, course_of, specialty_code
 
@@ -65,7 +65,7 @@ def _target_groups(spec: AudienceSpec, groups: list[StudyGroup]) -> set[int] | N
 class AudienceService:
     def __init__(
         self,
-        users_dao: UserRepository,
+        users_dao: UserRosterRepository,
         group_chats_dao: GroupChatRepository,
         study_groups_dao: StudyGroupRepository,
     ) -> None:

@@ -5,7 +5,7 @@ from timetabler.application.ports import DirectMessageScheduleSender
 from timetabler.application.ports.repositories import (
     SentMessageRepository,
     UserDeliveryStateRepository,
-    UserRepository,
+    UserLookupRepository,
 )
 from timetabler.application.scheduling.browse import lessons_for_teacher
 from timetabler.domain.revisions import Revision, RevisionKind
@@ -16,7 +16,7 @@ class DirectMessageDeliveryService:
     def __init__(
         self,
         sender: DirectMessageScheduleSender,
-        users_dao: UserRepository,
+        users_dao: UserLookupRepository,
         delivery_states: UserDeliveryStateRepository,
         sent_messages_dao: SentMessageRepository,
     ) -> None:

@@ -11,6 +11,13 @@ from timetabler.application.ports import (
 from timetabler.application.ports.repositories import (
     RevisionReadRepository,
     RevisionWriteRepository,
+    UserDeliveryAudienceRepository,
+    UserIdentityRepository,
+    UserLookupRepository,
+    UserModerationRepository,
+    UserPreferenceRepository,
+    UserRosterRepository,
+    UserSubscriptionRepository,
 )
 from timetabler.bootstrap.container import build_container
 from timetabler.infrastructure.config.models import BotConfig, Config, GoogleConfig, PostgresConfig
@@ -36,8 +43,18 @@ def test_composition_root_binds_sender_ports_and_leaf_adapters():
             ):
                 assert await container.get(port) is not None
             async with container() as request:
-                assert await request.get(RevisionReadRepository) is not None
-                assert await request.get(RevisionWriteRepository) is not None
+                for port in (
+                    RevisionReadRepository,
+                    RevisionWriteRepository,
+                    UserLookupRepository,
+                    UserRosterRepository,
+                    UserDeliveryAudienceRepository,
+                    UserIdentityRepository,
+                    UserSubscriptionRepository,
+                    UserPreferenceRepository,
+                    UserModerationRepository,
+                ):
+                    assert await request.get(port) is not None
         finally:
             await container.close()
             await bot.session.close()

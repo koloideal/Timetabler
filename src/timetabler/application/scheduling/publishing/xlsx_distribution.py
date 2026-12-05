@@ -9,8 +9,8 @@ from timetabler.application.models import RevisionXlsxDocument
 from timetabler.application.ports import CreatorNotifier, RevisionDocumentSender
 from timetabler.application.ports.repositories import (
     RevisionReadRepository,
+    UserDeliveryAudienceRepository,
     UserDeliveryStateRepository,
-    UserRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.sheets import SheetsService
@@ -23,7 +23,7 @@ class XlsxDistributionService:
         self,
         sender: RevisionDocumentSender,
         uow: UnitOfWork,
-        users_dao: UserRepository,
+        users_dao: UserDeliveryAudienceRepository,
         delivery_states: UserDeliveryStateRepository,
         revisions_dao: RevisionReadRepository,
         notifier: CreatorNotifier,

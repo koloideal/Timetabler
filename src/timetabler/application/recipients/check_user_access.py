@@ -3,14 +3,14 @@ from datetime import datetime
 from timetabler.application.ports.repositories import (
     UserActivityRepository,
     UserDeliveryStateRepository,
-    UserRepository,
+    UserLookupRepository,
 )
 
 
 class CheckUserAccess:
     def __init__(
         self,
-        users: UserRepository,
+        users: UserLookupRepository,
         delivery_states: UserDeliveryStateRepository,
         activity: UserActivityRepository,
     ) -> None:
