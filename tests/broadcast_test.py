@@ -1,12 +1,14 @@
 import asyncio
 from dataclasses import replace
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from timetabler.application.config import RevisionsConfig
-from timetabler.application.models import Delivery, SentMessage, UserDeliveryState
+from timetabler.application.models import Delivery, DeliveryKind, DeliveryStatus, SentMessage, UserDeliveryState
 from timetabler.application.ports import ChatDelivery
+from timetabler.application.ports.repositories import RevisionReadRepository, StudyGroupRepository
+from timetabler.domain.timing import LessonTimingResolver
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
 from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
@@ -321,7 +323,7 @@ class FakeSentMessagesDAO:
         return [m for m in self.rows
                 if m.chat_id == chat_id and group in m.groups]
 
-    async def add(self, revision_id: int, for_date: date, chat_id: int, message_id: int, kind: str,
+    async def add(self, revision_id: int, for_date: date, chat_id: int, message_id: int, kind: DeliveryKind,
                   groups: list[str]):
         row = SentMessage(
             id=self._next_id,
@@ -331,7 +333,7 @@ class FakeSentMessagesDAO:
             message_id=message_id,
             kind=kind,
             groups=list(groups),
-            sent_at=None,
+            sent_at=datetime.now(UTC),
         )
         self._next_id += 1
         self.rows.append(row)
@@ -359,16 +361,16 @@ class FakeDeliveriesDAO:
                 revision_id=revision_id,
                 kind=kind,
                 chat_id=chat_id,
-                status="pending",
-                sent_at=None,
+                status=DeliveryStatus.PENDING,
+                sent_at=datetime.now(UTC),
             ))
             self._next_id += 1
 
     async def get_pending(self, revision_id):
         return [d for d in self.rows
-                if d.revision_id == revision_id and d.status == "pending"]
+                if d.revision_id == revision_id and d.status == DeliveryStatus.PENDING]
 
-    async def set_status(self, delivery_id, status, error=None) -> None:
+    async def set_status(self, delivery_id, status: DeliveryStatus, error=None) -> None:
         for d in self.rows:
             if d.id == delivery_id:
                 d.status = status
@@ -378,7 +380,7 @@ class FakeDeliveriesDAO:
         count = 0
         for d in self.rows:
             if d.revision_id == revision_id and d.kind in kinds:
-                d.status = "pending"
+                d.status = DeliveryStatus.PENDING
                 d.error = None
                 count += 1
         return count
@@ -419,9 +421,9 @@ class PublishingHarness:
         self.notifier = FakeNotifier()
         self.config = RevisionsConfig(send_delay_seconds=0)
         self.schedule_catalog = ScheduleCatalog(
-            self.revisions_dao,
-            self.study_groups_dao,
-            None,
+            cast(RevisionReadRepository, self.revisions_dao),
+            cast(StudyGroupRepository, self.study_groups_dao),
+            cast(LessonTimingResolver, None),
             ZoneInfo(self.config.update_timezone),
             CREATOR_ID,
         )
