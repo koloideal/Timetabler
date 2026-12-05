@@ -6,10 +6,10 @@ from aiogram_dialog import DialogManager, StartMode
 from dishka import FromDishka
 
 from timetabler.application.administration.feedback import FeedbackService
+from timetabler.application.ports.repositories import RevisionReadRepository
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
-from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import RevisionStatus
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
@@ -31,7 +31,7 @@ def new_admin_router() -> Router:
     @router.callback_query(F.data.startswith("rev:approve:"))
     async def on_revision_approve(
         call: CallbackQuery,
-        revision_service: FromDishka[RevisionService],
+        revision_service: FromDishka[RevisionReadRepository],
         publish_revision: FromDishka[PublishRevision],
     ) -> None:
         revision_id = int((call.data or "").rsplit(":", 1)[-1])
@@ -49,7 +49,7 @@ def new_admin_router() -> Router:
     @router.callback_query(F.data.startswith("rev:reject:"))
     async def on_revision_reject(
         call: CallbackQuery,
-        revision_service: FromDishka[RevisionService],
+        revision_service: FromDishka[RevisionReadRepository],
         transitions: FromDishka[RevisionTransitions],
     ) -> None:
         revision_id = int((call.data or "").rsplit(":", 1)[-1])

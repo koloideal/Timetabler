@@ -7,6 +7,7 @@ from timetabler.application.administration.settings import SettingsService
 from timetabler.application.config import DetectionConfig
 from timetabler.application.exceptions import NotificationError
 from timetabler.application.ports import CreatorNotifier, ScheduleParser
+from timetabler.application.ports.repositories import RevisionReadRepository
 from timetabler.application.scheduling.detection.candidates import build_revision_candidate
 from timetabler.application.scheduling.detection.lifecycle import RevisionLifecycleService
 from timetabler.application.scheduling.detection.snapshots import SheetSnapshotReader, parse_header_date
@@ -15,9 +16,10 @@ from timetabler.application.scheduling.detection.validation import (
     only_curator_hours,
     snapshot_is_sane,
 )
-from timetabler.application.scheduling.revisions import RevisionService
+from timetabler.application.scheduling.revisions import RevisionWriteService
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
+from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision, RevisionKind
 from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
 from timetabler.domain.timing import LessonTimingResolver
@@ -36,7 +38,9 @@ class DetectRevision:
         parser: ScheduleParser,
         settings_service: SettingsService,
         sheets_service: SheetsService,
-        revision_service: RevisionService,
+        revision_reads: RevisionReadRepository,
+        revision_writes: RevisionWriteService,
+        transitions: RevisionTransitions,
         teacher_directory: TeacherDirectory,
         notifier: CreatorNotifier,
         config: DetectionConfig,
@@ -46,7 +50,8 @@ class DetectRevision:
         self.parser = parser
         self.settings_service = settings_service
         self.sheets_service = sheets_service
-        self.revision_service = revision_service
+        self.revision_reads = revision_reads
+        self.revision_writes = revision_writes
         self.teacher_directory = teacher_directory
         self.notifier = notifier
         self.config = config
@@ -57,7 +62,7 @@ class DetectRevision:
         self.sheet_snapshots = sheet_snapshots
         self.error_reporter = ErrorReporter(notifier, state.reported_errors)
         self.lifecycle = RevisionLifecycleService(
-            revision_service, settings_service, notifier, config.revisions
+            revision_writes, transitions, settings_service, notifier, config.revisions
         )
 
     async def execute(self, for_date: date) -> Revision | None:
@@ -73,19 +78,19 @@ class DetectRevision:
         values = sheet.values
         content_hash = sheet.content_hash
 
-        settling = await self.revision_service.get_settling(for_date)
+        settling = await self.revision_reads.get_settling(for_date)
         if content_hash == source.last_hash:
             if settling is not None:
                 return await self.lifecycle.on_stable_poll(settling)
             return None
 
-        published = await self.revision_service.get_published(for_date)
+        published = await self.revision_reads.get_published(for_date)
         if (
             settling is not None
             and published is not None
             and content_hash == published.content_hash
         ):
-            await self.revision_service.delete(settling.id)
+            await self.revision_writes.delete(settling.id)
             await self.sheets_service.set_last_hash(weekday, content_hash)
             self._events.info(
                 "↩️ Ревизия #%s откатилась к опубликованной — удалена", settling.id
@@ -145,7 +150,7 @@ class DetectRevision:
                 "Похоже, лист ещё заполняется — проверь таблицу.",
             )
         parent_entries = (
-            await self.revision_service.get_entries(published.id) if published else []
+            await self.revision_reads.get_entries(published.id) if published else []
         )
         if not snapshot_is_sane(snapshot, parent_entries):
             if len(self.state.insane_hashes) > 500:
@@ -191,7 +196,7 @@ class DetectRevision:
                 for_date.strftime("%d.%m.%Y"),
             )
             return None
-        revision = await self.revision_service.create(
+        revision = await self.revision_writes.create(
             for_date=for_date,
             header=marker or None,
             content_hash=content_hash,
@@ -225,13 +230,13 @@ class DetectRevision:
     ) -> Revision | None:
         candidate = build_revision_candidate(snapshot, published, parent_entries)
         if candidate is None:
-            await self.revision_service.delete(settling.id)
+            await self.revision_writes.delete(settling.id)
             self._events.info(
                 "⏭ Ревизия #%s после доп. правок не меняет расписание — удалена",
                 settling.id,
             )
             return None
-        updated = await self.revision_service.refresh_candidate(
+        updated = await self.revision_writes.refresh_candidate(
             settling,
             header=marker or None,
             content_hash=content_hash,
@@ -249,7 +254,7 @@ class DetectRevision:
         return None
 
     async def _withdraw(self, for_date: date, content_hash: str, marker: str) -> None:
-        hidden = await self.revision_service.hide_day(for_date)
+        hidden = await self.revision_writes.hide_day(for_date)
         if not hidden:
             return
         await self.sheets_service.set_last_hash(for_date.weekday(), content_hash)

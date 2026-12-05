@@ -11,6 +11,7 @@ from timetabler.application.scheduling.detection.snapshots import (
     normalize_cell,
 )
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
+from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision
 from timetabler.domain.schedule import ParsedTimetable, ResolvedLesson, TimetableEntry
 from timetabler.presentation.messages.notifications import hidden_revision_text
@@ -276,6 +277,8 @@ def make_service(values, parsed, *, published=None, published_entries=None,
         FakeSettingsService(require_confirmation),
         FakeSheetsService(last_hash),
         rev_service,
+        rev_service,
+        RevisionTransitions(rev_service),
         TeacherDirectory(FakeKnownTeachers(), AppConfig().grid),
         notifier,
         DetectionConfig(),

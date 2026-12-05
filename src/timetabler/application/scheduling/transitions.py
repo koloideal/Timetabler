@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from timetabler.application.scheduling.revisions import RevisionService
+from timetabler.application.ports.repositories import RevisionWriteRepository
 from timetabler.domain.revisions import Revision, RevisionStatus
 
 
@@ -9,7 +9,7 @@ class InvalidRevisionTransitionError(RuntimeError):
 
 
 class RevisionTransitions:
-    def __init__(self, revisions: RevisionService) -> None:
+    def __init__(self, revisions: RevisionWriteRepository) -> None:
         self.revisions = revisions
 
     async def settle(self, revision: Revision, settled_at: datetime) -> Revision:

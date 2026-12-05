@@ -15,13 +15,13 @@ from timetabler.application.ports.repositories import (
     ChatMessageRepository,
     DeliveryRepository,
     FeedbackLinkRepository,
+    RevisionReadRepository,
     SentMessageRepository,
 )
 from timetabler.application.ports.unit_of_work import UnitOfWork
 from timetabler.application.scheduling.detection.service import DetectRevision
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
-from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.domain.revisions import RevisionStatus
 
 
@@ -62,7 +62,7 @@ class SheetsPoller:
         detection: DetectRevision,
         publish_revision: PublishRevision,
         withdraw_day: WithdrawDay,
-        revision_service: RevisionService,
+        revisions: RevisionReadRepository,
         uow: UnitOfWork,
         sent_messages: SentMessageRepository,
         deliveries: DeliveryRepository,
@@ -76,7 +76,7 @@ class SheetsPoller:
         self.detection = detection
         self.publish_revision = publish_revision
         self.withdraw_day = withdraw_day
-        self.revision_service = revision_service
+        self.revisions = revisions
         self.uow = uow
         self.sent_messages = sent_messages
         self.deliveries = deliveries
@@ -93,12 +93,12 @@ class SheetsPoller:
         detection = self.detection
         publish_revision = self.publish_revision
         withdraw_day = self.withdraw_day
-        revision_service = self.revision_service
+        revisions = self.revisions
 
         settings = await settings_service.get_sheets_settings()
         poll_interval = settings.poll_interval_seconds
 
-        approved = await revision_service.get_by_status(RevisionStatus.APPROVED)
+        approved = await revisions.get_by_status(RevisionStatus.APPROVED)
 
         today = schedule_today(app_config.revisions.update_timezone)
         days = ([today] if today.weekday() < 6 else []) + [next_study_day(today)]
@@ -107,10 +107,10 @@ class SheetsPoller:
             far = lookahead_day(today)
             if far not in days:
                 days.append(far)
-        for rev in await revision_service.get_by_status(RevisionStatus.SETTLING):
+        for rev in await revisions.get_by_status(RevisionStatus.SETTLING):
             if rev.for_date >= today and rev.for_date not in days:
                 days.append(rev.for_date)
-        for hidden_date in await revision_service.get_hidden_dates(today):
+        for hidden_date in await revisions.get_hidden_dates(today):
             if hidden_date not in days:
                 days.append(hidden_date)
         for for_date in days:
@@ -134,7 +134,7 @@ class SheetsPoller:
                     approved.append(revision)
 
         settling_dates = {
-            r.for_date for r in await revision_service.get_by_status(RevisionStatus.SETTLING)
+            r.for_date for r in await revisions.get_by_status(RevisionStatus.SETTLING)
         }
         settling_active = bool(settling_dates & set(days))
         if settling_active:
@@ -142,7 +142,7 @@ class SheetsPoller:
                 poll_interval, app_config.revisions.settle_poll_seconds
             )
 
-        hidden_dates = await revision_service.get_hidden_dates(today)
+        hidden_dates = await revisions.get_hidden_dates(today)
 
         poller_cfg = app_config.poller
         try:

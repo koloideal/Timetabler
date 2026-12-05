@@ -15,6 +15,7 @@ from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig
 from timetabler.application.exceptions import SheetAccessError
+from timetabler.application.ports.repositories import RevisionReadRepository
 from timetabler.application.recipients.study_group import (
     StudyGroupService,
 )
@@ -22,7 +23,6 @@ from timetabler.application.recipients.user import UserService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
-from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision, RevisionStatus
@@ -102,7 +102,7 @@ async def get_schedule_view_data(
     dialog_manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
     study_group_service: FromDishka[StudyGroupService],
-    revision_service: FromDishka[RevisionService],
+    revision_service: FromDishka[RevisionReadRepository],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -145,7 +145,7 @@ async def get_schedule_view_data(
 
 async def _pending_for_date(
     manager: DialogManager,
-    revision_service: RevisionService,
+    revision_service: RevisionReadRepository,
     app_config: AppConfig,
 ) -> Revision | None:
     target = _picked_schedule_date(manager, app_config)
@@ -164,7 +164,7 @@ async def on_revision_approve_day(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    revision_service: FromDishka[RevisionService],
+    revision_service: FromDishka[RevisionReadRepository],
     publish_revision: FromDishka[PublishRevision],
     app_config: FromDishka[AppConfig],
 ) -> None:
@@ -181,7 +181,7 @@ async def on_revision_reject_day(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    revision_service: FromDishka[RevisionService],
+    revision_service: FromDishka[RevisionReadRepository],
     transitions: FromDishka[RevisionTransitions],
     app_config: FromDishka[AppConfig],
 ) -> None:

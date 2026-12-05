@@ -12,13 +12,13 @@ from timetabler.application.ports.repositories import (
     ChatMessageRepository,
     DeliveryRepository,
     FeedbackLinkRepository,
+    RevisionReadRepository,
     SentMessageRepository,
 )
 from timetabler.application.scheduling.detection.service import DetectRevision
 from timetabler.application.scheduling.poller import PollingState, SheetsPoller
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
-from timetabler.application.scheduling.revisions import RevisionService
 from timetabler.bootstrap.scheduler import SheetsPollingRunner
 from timetabler.domain.revisions import Revision
 
@@ -142,7 +142,7 @@ class _Container:
             DetectRevision: self.detection,
             PublishRevision: _Publish(),
             WithdrawDay: self.broadcast,
-            RevisionService: _Revisions(settling, session, hidden),
+            RevisionReadRepository: _Revisions(settling, session, hidden),
             UnitOfWork: session,
             AppConfig: AppConfig(),
             SentMessageRepository: _JanitorDao(),
@@ -168,7 +168,7 @@ def _poller(container):
         detection=services[DetectRevision],
         publish_revision=services[PublishRevision],
         withdraw_day=services[WithdrawDay],
-        revision_service=services[RevisionService],
+        revisions=services[RevisionReadRepository],
         uow=services[UnitOfWork],
         sent_messages=services[SentMessageRepository],
         deliveries=services[DeliveryRepository],

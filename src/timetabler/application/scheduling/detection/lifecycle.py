@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.config import RevisionsConfig
 from timetabler.application.ports import CreatorNotifier
-from timetabler.application.scheduling.revisions import RevisionService
+from timetabler.application.scheduling.revisions import RevisionWriteService
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision, RevisionKind
 
@@ -12,13 +12,14 @@ from timetabler.domain.revisions import Revision, RevisionKind
 class RevisionLifecycleService:
     def __init__(
         self,
-        revision_service: RevisionService,
+        revision_writes: RevisionWriteService,
+        transitions: RevisionTransitions,
         settings_service: SettingsService,
         notifier: CreatorNotifier,
         config: RevisionsConfig,
     ) -> None:
-        self.revision_service = revision_service
-        self.transitions = RevisionTransitions(revision_service)
+        self.revision_writes = revision_writes
+        self.transitions = transitions
         self.settings_service = settings_service
         self.notifier = notifier
         self.config = config
@@ -29,7 +30,7 @@ class RevisionLifecycleService:
         return elapsed >= timedelta(seconds=self.config.max_settle_seconds)
 
     async def on_stable_poll(self, settling: Revision) -> Revision | None:
-        revision = await self.revision_service.bump_stable(settling.id)
+        revision = await self.revision_writes.bump_stable(settling.id)
         if revision is None:
             return None
         if (
