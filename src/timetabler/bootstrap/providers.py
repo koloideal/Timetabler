@@ -17,6 +17,7 @@ from timetabler.application.config import (
     CreatorConfig,
     DetectionConfig,
     GridParserConfig,
+    LogsConfig,
     MassBroadcastConfig,
     PollerConfig,
     RevisionsConfig,
@@ -326,6 +327,10 @@ class AppConfigProvider(Provider):
     @provide
     def get_mass_broadcast_config(self, app_config: AppConfig) -> MassBroadcastConfig:
         return app_config.mass_broadcast
+
+    @provide
+    def get_logs_config(self) -> LogsConfig:
+        return LogsConfig()
 
     @provide
     def get_lesson_timing_config(self, app_config: AppConfig) -> LessonTimingConfig:

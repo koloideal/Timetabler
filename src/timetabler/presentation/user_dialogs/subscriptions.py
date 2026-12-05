@@ -75,22 +75,14 @@ async def get_subscriptions_data(
 @inject
 async def get_pick_main_data(
     dialog_manager: DialogManager,
-    users: FromDishka[UserLookupRepository],
     study_group_service: FromDishka[StudyGroupService],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    event_from_user = dialog_manager.middleware_data.get("event_from_user")
-    user = await users.get_by_id(event_from_user.id) if event_from_user else None
     groups = await study_group_service.list_groups()
     onboarding = _onboarding(dialog_manager)
     return {
         "groups": [(g.group_id, str(g.group_id)) for g in groups],
         "has_groups": bool(groups),
-        "has_main": (
-            dialog_manager.dialog_data.get("pending_main") is not None
-            if onboarding
-            else user is not None and user.main_group is not None
-        ),
         "onboarding": onboarding,
         "teacher_onboarding": (
             onboarding
@@ -131,29 +123,6 @@ async def on_main_group_picked(
 
 
 @inject
-async def on_main_group_cleared(
-    call: CallbackQuery,
-    button: Button,
-    manager: DialogManager,
-    users: FromDishka[UserLookupRepository],
-    subscriptions: FromDishka[UserSubscriptionService],
-    direct_delivery: FromDishka[DirectMessageDeliveryService],
-) -> None:
-    if _onboarding(manager):
-        manager.dialog_data.pop("pending_main", None)
-        await call.answer("⭐ Своя группа убрана")
-        return
-    before = await users.get_by_id(call.from_user.id)
-    if before is not None and before.main_group is not None:
-        await direct_delivery.drop_group_messages(
-            call.from_user.id, before.main_group
-        )
-    await subscriptions.set_main_group(call.from_user.id, None)
-    await call.answer("⭐ Своя группа убрана")
-    await manager.switch_to(UserMenuSG.subscriptions)
-
-
-@inject
 async def get_user_groups_data(
     dialog_manager: DialogManager,
     users: FromDishka[UserLookupRepository],
@@ -184,9 +153,6 @@ async def get_user_groups_data(
     return {
         "groups": [(str(g.group_id), str(g.group_id)) for g in items],
         "has_groups": bool(groups),
-        "main_btn": (
-            f"⭐ Моя группа: {main}" if main else "⭐ Выбрать свою группу"
-        ),
         "onboarding": onboarding,
     }
 
@@ -343,12 +309,6 @@ def build_subscription_windows() -> list[Window]:
                 when=F["has_groups"],
             ),
             Button(
-                Const("✖️ Убрать мою группу"),
-                id="main_group_clear",
-                on_click=on_main_group_cleared,
-                when=F["has_main"] & ~F["onboarding"],
-            ),
-            Button(
                 Const("➡️ Пропустить"),
                 id="main_next",
                 on_click=on_pick_main_done,
@@ -391,7 +351,6 @@ def build_subscription_windows() -> list[Window]:
                 hide_on_single_page=True,
                 when=F["has_groups"],
             ),
-            SwitchTo(Format("{main_btn}"), id="u_pick_main", state=UserMenuSG.pick_main),
             Button(
                 Const("▶️ Продолжить"),
                 id="u_groups_continue",

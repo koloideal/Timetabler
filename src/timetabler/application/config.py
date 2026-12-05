@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from timetabler.domain.timing import LessonTimingConfig
 
@@ -110,6 +111,11 @@ class RevisionsConfig:
     max_settle_seconds: int = 1200
     update_timezone: str = "Europe/Minsk"
     send_delay_seconds: float = 0.05
+
+
+@dataclass(frozen=True)
+class LogsConfig:
+    file_path: Path = Path("logs/logs.log")
 
 
 @dataclass(frozen=True)

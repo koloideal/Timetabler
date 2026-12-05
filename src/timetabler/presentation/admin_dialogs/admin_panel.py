@@ -20,6 +20,7 @@ from timetabler.presentation.admin_dialogs.delivery_errors import (
 from timetabler.presentation.admin_dialogs.groups import (
     build_group_windows,
 )
+from timetabler.presentation.admin_dialogs.logs import build_log_windows
 from timetabler.presentation.admin_dialogs.schedule import (
     build_schedule_windows,
 )
@@ -59,7 +60,10 @@ def build_admin_panel_dialog() -> Dialog:
                 SwitchTo(Const("📣 Рассылка"), id="sec_broadcast", state=AdminPanelSG.bc_menu),
                 SwitchTo(Const("⚠️ Ошибки"), id="sec_errors", state=AdminPanelSG.delivery_errors),
             ),
-            SwitchTo(Const("⚙️ Настройки"), id="sec_settings", state=AdminPanelSG.sheets_settings),
+            Row(
+                SwitchTo(Const("⚙️ Настройки"), id="sec_settings", state=AdminPanelSG.sheets_settings),
+                SwitchTo(Const("📜 Логи"), id="sec_logs", state=AdminPanelSG.logs),
+            ),
             Button(Const("🔄 Обновить"), id="dash_refresh", on_click=on_dash_refresh),
             state=AdminPanelSG.main,
             getter=get_admin_main_data,
@@ -73,4 +77,5 @@ def build_admin_panel_dialog() -> Dialog:
         *build_settings_windows(),
         *build_schedule_windows(),
         *build_broadcast_windows(AdminPanelSG),
+        *build_log_windows(),
     )

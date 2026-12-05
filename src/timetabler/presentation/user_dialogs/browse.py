@@ -35,6 +35,7 @@ from timetabler.application.scheduling.browse import (
 )
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
+from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.domain.users import SubgroupMode
 from timetabler.presentation.messages import (
     format_browse_schedule,
@@ -124,6 +125,7 @@ def _browse_context(manager: DialogManager, today: date) -> tuple[str, date]:
 async def get_browse_pick_data(
     dialog_manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
+    teacher_directory: FromDishka[TeacherDirectory],
     app_config: FromDishka[AppConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -132,7 +134,7 @@ async def get_browse_pick_data(
     viewer = dialog_manager.middleware_data.get("event_from_user")
     day = await schedule_catalog.day_schedule(for_date, viewer.id if viewer else None)
     if kind == "teacher":
-        entities = day_teachers(day)
+        entities = await teacher_directory.merged_index(day_teachers(day))
     elif kind == "audience":
         entities = day_audiences(day)
     else:
@@ -228,7 +230,12 @@ async def on_browse_entity(
         else lessons_for_audience(day, item_id)
     )
     if not lessons:
-        await call.answer("❌ Нет занятий", show_alert=True)
+        await call.answer(
+            f"📭 У {item_id} нет занятий в этот день"
+            if kind == "teacher"
+            else "📭 Аудитория свободна в этот день",
+            show_alert=True,
+        )
         return
     blocks = format_browse_schedule(
         kind, item_id, for_date, lessons, day, app_config

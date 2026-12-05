@@ -35,3 +35,5 @@ class AdminPanelSG(StatesGroup):
     bc_confirm = State()
     bc_schedule = State()
     bc_status = State()
+    logs = State()
+    log_detail = State()
