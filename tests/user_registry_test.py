@@ -1,7 +1,10 @@
 import asyncio
 from datetime import UTC, datetime
+from typing import cast
 
+from timetabler.application.ports.notifier import CreatorNotifier
 from timetabler.application.recipients.user_registry import UserRegistry
+from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
 from timetabler.domain.users import User, UserRole
 
 
@@ -53,11 +56,33 @@ class FakeUsers:
             user.role = role
         return user
 
-    async def set_self_teacher(self, user_id: int, teacher: str) -> User | None:
+    async def set_self_teacher(self, user_id: int, teacher: str | None) -> User | None:
         user = self.users.get(user_id)
         if user is not None:
             user.self_teacher = teacher
         return user
+
+    async def set_banned(self, user_id: int, is_banned: bool) -> User | None:
+        user = self.users.get(user_id)
+        if user is not None:
+            user.is_banned = is_banned
+        return user
+
+    async def delete(self, user_id: int) -> bool:
+        return self.users.pop(user_id, None) is not None
+
+    async def set_subgroup_mode(self, user_id: int, group_id: int, mode) -> User | None:
+        return self.users.get(user_id)
+
+    async def update_teachers(self, user_id: int, teachers: list[str]) -> User | None:
+        user = self.users.get(user_id)
+        if user is not None:
+            user.teachers = list(teachers)
+        return user
+
+
+class _FakeUsersExtra:
+    pass
 
 
 class FakeDeliveryStates:
@@ -83,9 +108,10 @@ class FakeNotifier:
 
 def _registry(users: FakeUsers, notifier: FakeNotifier) -> UserRegistry:
     return UserRegistry(
-        users, users, users, FakeSubscriptionService(), users,
-        FakeDeliveryStates(), notifier,
-    )  # type: ignore[arg-type]
+        users, users, users,
+        cast(UserSubscriptionService, FakeSubscriptionService()), users,
+        FakeDeliveryStates(), cast(CreatorNotifier, notifier),
+    )
 
 
 def test_complete_onboarding_notifies_creator_about_new_user() -> None:
@@ -121,8 +147,9 @@ def test_complete_onboarding_self_teacher_is_set() -> None:
 
         service = SelfTeacherService()
         registry = UserRegistry(
-            users, users, users, service, users, FakeDeliveryStates(), notifier,
-        )  # type: ignore[arg-type]
+            users, users, users, cast(UserSubscriptionService, service),
+            users, FakeDeliveryStates(), cast(CreatorNotifier, notifier),
+        )
         await registry.complete_onboarding(
             1, "teacher", main_group=None, groups=[], self_teacher="Иванов"
         )
