@@ -81,3 +81,31 @@ def test_structural_diff_survives_db_serialization():
     _, diff = _diff(old, new)
 
     assert _deserialize_diff(_serialize_diff(diff)) == diff
+
+
+def test_deserialize_diff_reads_legacy_bare_format():
+    from timetabler.infrastructure.database.dao.revisions_dao import _deserialize_diff
+
+    bare = {
+        "1125": [
+            {
+                "type": "group",
+                "old_count": None,
+                "new_count": 3,
+            }
+        ]
+    }
+    result = _deserialize_diff(bare)
+    assert 1125 in result
+    assert len(result[1125]) == 1
+
+
+def test_serialize_diff_writes_versioned_envelope():
+    from timetabler.infrastructure.database.dao.revisions_dao import _serialize_diff
+
+    old = [_lesson(subject="Математика")]
+    new = [_lesson(subject="Физика")]
+    _, diff = _diff(old, new)
+    serialized = _serialize_diff(diff)
+    assert serialized["v"] == 1
+    assert "groups" in serialized

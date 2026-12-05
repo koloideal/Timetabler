@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -38,7 +39,7 @@ class TimetableRevision(Base):
     base_audiences: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     kind: Mapped[str] = mapped_column(String, nullable=False)
     changed_groups: Mapped[list[int]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
-    diff: Mapped[dict[str, list[dict[str, str | None]]]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    diff: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     parent_revision_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("timetable_revisions.id", ondelete="SET NULL"), nullable=True
     )

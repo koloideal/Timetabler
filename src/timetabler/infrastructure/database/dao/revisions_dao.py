@@ -62,7 +62,7 @@ def _parse_facts(raw: Any) -> LessonDiffFacts | None:
     )
 
 
-def _serialize_diff(diff: dict[int, list[DiffLine]]) -> dict[str, list[dict[str, Any]]]:
+def _serialize_diff(diff: dict[int, list[DiffLine]]) -> dict[str, Any]:
     def serialize_line(line: DiffLine) -> dict[str, Any]:
         if isinstance(line, LessonDiffLine):
             return {
@@ -82,7 +82,13 @@ def _serialize_diff(diff: dict[int, list[DiffLine]]) -> dict[str, list[dict[str,
             return {"type": "base_audience", "old": line.old, "new": line.new}
         raise TypeError(f"unknown diff line: {type(line)!r}")
 
-    return {str(g): [serialize_line(line) for line in lines] for g, lines in diff.items()}
+    return {
+        "v": 1,
+        "groups": {
+            str(g): [serialize_line(line) for line in lines]
+            for g, lines in diff.items()
+        },
+    }
 
 
 def _deserialize_line(item: dict[str, Any]) -> DiffLine:
@@ -114,8 +120,11 @@ def _deserialize_line(item: dict[str, Any]) -> DiffLine:
 def _deserialize_diff(raw: Any) -> dict[int, list[DiffLine]]:
     if not isinstance(raw, dict):
         return {}
+    payload = raw.get("groups")
+    if not isinstance(payload, dict):
+        payload = raw
     result: dict[int, list[DiffLine]] = {}
-    for group_id, lines in raw.items():
+    for group_id, lines in payload.items():
         if not isinstance(lines, list):
             continue
         parsed = [
