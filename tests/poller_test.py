@@ -4,17 +4,23 @@ from zoneinfo import ZoneInfo
 
 import timetabler.application.scheduling.poller as poller_module
 from timetabler.application.administration.settings import SettingsService
+from timetabler.application.config import AppConfig
 from timetabler.application.exceptions import TimetableParseError
 from timetabler.application.models import SheetsSettings
 from timetabler.application.ports import CreatorNotifier, UnitOfWork
-from timetabler.application.ports.repositories import DeliveryRepository, SentMessageRepository
+from timetabler.application.ports.repositories import (
+    ChatMessageRepository,
+    DeliveryRepository,
+    FeedbackLinkRepository,
+    SentMessageRepository,
+)
 from timetabler.application.scheduling.detection.service import DetectRevision
-from timetabler.application.scheduling.poller import SheetsPoller
+from timetabler.application.scheduling.poller import PollingState, SheetsPoller
 from timetabler.application.scheduling.publishing.publish_revision import PublishRevision
 from timetabler.application.scheduling.publishing.withdraw_day import WithdrawDay
 from timetabler.application.scheduling.revisions import RevisionService
+from timetabler.bootstrap.scheduler import SheetsPollingRunner
 from timetabler.domain.revisions import Revision
-from timetabler.application.config import AppConfig
 
 
 def _today() -> date:
@@ -129,6 +135,7 @@ class _Container:
         self.notifier = _Notifier()
         self.broadcast = _Withdraw()
         session = _Session()
+        self.state = PollingState()
         self.services = {
             CreatorNotifier: self.notifier,
             SettingsService: _Settings(),
@@ -140,6 +147,8 @@ class _Container:
             AppConfig: AppConfig(),
             SentMessageRepository: _JanitorDao(),
             DeliveryRepository: _JanitorDao(),
+            ChatMessageRepository: _JanitorDao(),
+            FeedbackLinkRepository: _JanitorDao(),
         }
 
     async def get(self, cls):
@@ -148,6 +157,26 @@ class _Container:
     def __call__(self):
         self.services[UnitOfWork].closed = False
         return _Scope(self.services)
+
+
+def _poller(container):
+    services = container.services
+    services[UnitOfWork].closed = False
+    return SheetsPoller(
+        app_config=services[AppConfig],
+        settings_service=services[SettingsService],
+        detection=services[DetectRevision],
+        publish_revision=services[PublishRevision],
+        withdraw_day=services[WithdrawDay],
+        revision_service=services[RevisionService],
+        uow=services[UnitOfWork],
+        sent_messages=services[SentMessageRepository],
+        deliveries=services[DeliveryRepository],
+        chat_messages=services[ChatMessageRepository],
+        feedback_links=services[FeedbackLinkRepository],
+        notifier=services[CreatorNotifier],
+        state=container.state,
+    )
 
 
 class _NoonDatetime:
@@ -165,20 +194,20 @@ class _NoonDatetime:
 def test_poll_interval_is_normal_without_settling(monkeypatch):
     monkeypatch.setattr(poller_module, "datetime", _NoonDatetime)
     container = _Container([])
-    delay = asyncio.run(SheetsPoller(container).poll_once())
+    delay = asyncio.run(_poller(container).poll_once())
     assert delay == 180
 
 
 def test_poll_speeds_up_while_revision_is_settling():
     container = _Container([_settling(_today())])
-    delay = asyncio.run(SheetsPoller(container).poll_once())
+    delay = asyncio.run(_poller(container).poll_once())
     assert delay == AppConfig().revisions.settle_poll_seconds
 
 
 def test_settling_day_outside_window_is_still_polled():
     far = _today() + timedelta(days=5)
     container = _Container([_settling(far)])
-    delay = asyncio.run(SheetsPoller(container).poll_once())
+    delay = asyncio.run(_poller(container).poll_once())
     assert far in container.detection.polled
     assert delay == AppConfig().revisions.settle_poll_seconds
 
@@ -186,9 +215,8 @@ def test_settling_day_outside_window_is_still_polled():
 def test_parse_error_is_sent_to_creator_once_until_it_changes():
     async def run():
         container = _Container([], error=TimetableParseError("Строка 5: непонятное время"))
-        poller = SheetsPoller(container)
-        await poller.poll_once()
-        await poller.poll_once()
+        await _poller(container).poll_once()
+        await _poller(container).poll_once()
         return container.notifier.errors
 
     errors = asyncio.run(run())
@@ -201,15 +229,15 @@ def test_parse_error_is_sent_to_creator_once_until_it_changes():
 def test_hidden_days_are_withdrawn_each_cycle():
     today = _today()
     container = _Container([], hidden=[today - timedelta(days=1), today])
-    asyncio.run(SheetsPoller(container).poll_once())
+    asyncio.run(_poller(container).poll_once())
     assert container.broadcast.withdrawn == [today]
 
 
 def test_hidden_far_day_is_polled_every_cycle():
     far = _today() + timedelta(days=5)
     container = _Container([], hidden=[far])
-    poller = SheetsPoller(container)
-    poller._last_lookahead = float("inf")
+    poller = _poller(container)
+    poller.state.last_lookahead = float("inf")
     asyncio.run(poller.poll_once())
     assert far in container.detection.polled
 
@@ -226,7 +254,7 @@ def test_is_night_wraps_over_midnight():
 
 def test_heartbeat_written_on_successful_poll():
     container = _Container([])
-    asyncio.run(SheetsPoller(container).poll_once())
+    asyncio.run(_poller(container).poll_once())
     settings = container.services[SettingsService]
     assert settings.values.get(AppConfig().poller.heartbeat_key)
 
@@ -235,24 +263,23 @@ def test_janitor_runs_once_per_day():
     container = _Container([])
     sm_dao = container.services[SentMessageRepository]
     sm_dao.deleted = 5
-    poller = SheetsPoller(container)
-    asyncio.run(poller.poll_once())
-    first = poller._last_janitor
+    asyncio.run(_poller(container).poll_once())
+    first = container.state.last_janitor
     assert first is not None
-    asyncio.run(poller.poll_once())
-    assert poller._last_janitor == first
+    asyncio.run(_poller(container).poll_once())
+    assert container.state.last_janitor == first
 
 
 def test_alert_if_stale_notifies_after_threshold():
     async def run():
         container = _Container([])
-        poller = SheetsPoller(container)
+        poller = SheetsPollingRunner(container)
         poller._started -= AppConfig().poller.heartbeat_alert_seconds + 1
         old = datetime.now(UTC) - timedelta(seconds=4000)
         container.services[SettingsService].values[
             AppConfig().poller.heartbeat_key
         ] = old.isoformat()
-        await poller._alert_if_stale(AppConfig().poller)
+        await poller._alert_if_stale(AppConfig())
         return container.notifier.errors
 
     errors = asyncio.run(run())
@@ -263,12 +290,12 @@ def test_alert_if_stale_notifies_after_threshold():
 def test_alert_if_stale_silent_when_fresh():
     async def run():
         container = _Container([])
-        poller = SheetsPoller(container)
+        poller = SheetsPollingRunner(container)
         poller._started -= AppConfig().poller.heartbeat_alert_seconds + 1
         container.services[SettingsService].values[
             AppConfig().poller.heartbeat_key
         ] = datetime.now(UTC).isoformat()
-        await poller._alert_if_stale(AppConfig().poller)
+        await poller._alert_if_stale(AppConfig())
         return container.notifier.errors
 
     assert asyncio.run(run()) == []

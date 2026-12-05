@@ -3,8 +3,8 @@ from logging import getLogger
 
 from dishka.integrations.aiogram import setup_dishka
 
-from timetabler.application.scheduling.poller import SheetsPoller
 from timetabler.bootstrap.container import build_container
+from timetabler.bootstrap.scheduler import SheetsPollingRunner
 from timetabler.bootstrap.startup import run_startup
 from timetabler.infrastructure.config import load_config
 from timetabler.infrastructure.logging.logger import setup_logging
@@ -22,7 +22,7 @@ async def run_application() -> None:
     dp = build_dispatcher()
     setup_dishka(router=dp, container=container, auto_inject=True)
     await run_startup(container, bot, logger)
-    poller = SheetsPoller(container)
+    poller = SheetsPollingRunner(container)
     poll_task = asyncio.create_task(poller.run())
     events.info('🚀 Timetabler запускается')
     try:

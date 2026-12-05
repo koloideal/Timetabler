@@ -46,6 +46,7 @@ from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.detection.service import DetectRevision
 from timetabler.application.scheduling.detection.snapshots import SheetSnapshotReader
+from timetabler.application.scheduling.poller import PollingState, SheetsPoller
 from timetabler.application.scheduling.publishing.channel_delivery import ChannelDeliveryService
 from timetabler.application.scheduling.publishing.deliver_group_chat import DeliverGroupChat
 from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
@@ -174,6 +175,7 @@ class ServicesProvider(Provider):
         SheetSnapshotReader,
         TeacherDirectory,
         DetectRevision,
+        SheetsPoller,
         ChannelDeliveryService,
         GroupChatDeliveryService,
         DirectMessageDeliveryService,
@@ -185,6 +187,7 @@ class ServicesProvider(Provider):
         DeliverGroupChat,
     )
     mass_broadcast_service = provide(MassBroadcastService, scope=Scope.APP)
+    polling_state = provide(PollingState, scope=Scope.APP)
 
     @provide
     def get_study_group_service(

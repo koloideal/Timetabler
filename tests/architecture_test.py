@@ -53,6 +53,7 @@ def test_layer_boundaries_are_not_imported_inward():
                     or module.startswith("timetabler.infrastructure")
                     or module.startswith("aiogram")
                     or module.startswith("sqlalchemy")
+                    or module.startswith("dishka")
                 ):
                     offenders.append(f"{rel}:{node.lineno} application imports {module}")
                 if rel.parts[0] == "infrastructure" and module.startswith((
