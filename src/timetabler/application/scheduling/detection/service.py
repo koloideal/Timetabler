@@ -1,16 +1,22 @@
 import logging
 from collections.abc import Hashable
+from dataclasses import dataclass
 from datetime import date
 
 from timetabler.application.administration.error_reporting import ErrorReporter
 from timetabler.application.administration.settings import SettingsService
 from timetabler.application.config import DetectionConfig
 from timetabler.application.exceptions import NotificationError
+from timetabler.application.models import SheetSource, SheetsSettings
 from timetabler.application.ports import CreatorNotifier, ScheduleParser
 from timetabler.application.ports.repositories import RevisionReadRepository
 from timetabler.application.scheduling.detection.candidates import build_revision_candidate
 from timetabler.application.scheduling.detection.lifecycle import RevisionLifecycleService
-from timetabler.application.scheduling.detection.snapshots import SheetSnapshotReader, parse_header_date
+from timetabler.application.scheduling.detection.snapshots import (
+    SheetSnapshot,
+    SheetSnapshotReader,
+    parse_header_date,
+)
 from timetabler.application.scheduling.detection.validation import (
     conflict_groups,
     only_curator_hours,
@@ -29,6 +35,19 @@ class DetectionState:
     def __init__(self) -> None:
         self.insane_hashes: set[str] = set()
         self.reported_errors: set[tuple[Hashable, ...]] = set()
+
+
+@dataclass(frozen=True)
+class DetectionInput:
+    source: SheetSource
+    settings: SheetsSettings
+    sheet: SheetSnapshot
+
+
+@dataclass(frozen=True)
+class ValidatedSnapshot:
+    snapshot: ResolvedTimetable
+    parent_entries: list[ResolvedLesson]
 
 
 class DetectRevision:
@@ -66,70 +85,159 @@ class DetectRevision:
         )
 
     async def execute(self, for_date: date) -> Revision | None:
+        input_data = await self._read_input(for_date)
+        if input_data is None:
+            return None
+        weekday = for_date.weekday()
+        content_hash = input_data.sheet.content_hash
+
+        settling = await self.revision_reads.get_settling(for_date)
+        published = await self.revision_reads.get_published(for_date)
+
+        handled, outcome = await self._handle_unchanged(
+            input_data, settling, content_hash
+        )
+        if handled:
+            return outcome
+        if await self._drop_rollback(weekday, settling, published, content_hash):
+            return None
+        handled, outcome = await self._handle_known_insane(settling, content_hash)
+        if handled:
+            return outcome
+        handled, outcome = await self._handle_header(
+            for_date, weekday, input_data, settling, content_hash
+        )
+        if handled:
+            return outcome
+
+        validated = await self._validated_snapshot(
+            for_date, input_data.sheet, published, content_hash
+        )
+        if validated is None:
+            return None
+
+        if settling is not None:
+            approved = await self._refresh(
+                settling,
+                validated.snapshot,
+                input_data.sheet.marker,
+                content_hash,
+                published,
+                validated.parent_entries,
+            )
+        else:
+            approved = await self._create(
+                for_date,
+                validated.snapshot,
+                input_data.sheet.marker,
+                content_hash,
+                published,
+                validated.parent_entries,
+            )
+
+        await self.sheets_service.set_last_hash(weekday, content_hash)
+        if input_data.sheet.marker:
+            await self.sheets_service.mark_header(weekday, input_data.sheet.marker)
+        return approved
+
+    async def _read_input(self, for_date: date) -> DetectionInput | None:
         weekday = for_date.weekday()
         source = await self.sheets_service.get_source(weekday)
         if not source or not source.spreadsheet_id:
             return None
-
         settings = await self.settings_service.get_sheets_settings()
         sheet = await self.sheet_snapshots.read(
             source.spreadsheet_id, settings.schedule_range, settings.date_cell
         )
-        values = sheet.values
-        content_hash = sheet.content_hash
+        return DetectionInput(source=source, settings=settings, sheet=sheet)
 
-        settling = await self.revision_reads.get_settling(for_date)
-        if content_hash == source.last_hash:
-            if settling is not None:
-                return await self.lifecycle.on_stable_poll(settling)
-            return None
+    async def _handle_unchanged(
+        self,
+        input_data: DetectionInput,
+        settling: Revision | None,
+        content_hash: str,
+    ) -> tuple[bool, Revision | None]:
+        if content_hash != input_data.source.last_hash:
+            return False, None
+        if settling is not None:
+            return True, await self.lifecycle.on_stable_poll(settling)
+        return True, None
 
-        published = await self.revision_reads.get_published(for_date)
+    async def _drop_rollback(
+        self,
+        weekday: int,
+        settling: Revision | None,
+        published: Revision | None,
+        content_hash: str,
+    ) -> bool:
         if (
-            settling is not None
-            and published is not None
-            and content_hash == published.content_hash
+            settling is None
+            or published is None
+            or content_hash != published.content_hash
         ):
-            await self.revision_writes.delete(settling.id)
-            await self.sheets_service.set_last_hash(weekday, content_hash)
-            self._events.info(
-                "↩️ Ревизия #%s откатилась к опубликованной — удалена", settling.id
-            )
-            return None
+            return False
+        await self.revision_writes.delete(settling.id)
+        await self.sheets_service.set_last_hash(weekday, content_hash)
+        self._events.info(
+            "↩️ Ревизия #%s откатилась к опубликованной — удалена", settling.id
+        )
+        return True
 
-        if content_hash in self.state.insane_hashes:
-            if settling is not None and self.lifecycle.settle_elapsed(settling):
-                return await self.lifecycle.settle(settling)
-            return None
+    async def _handle_known_insane(
+        self,
+        settling: Revision | None,
+        content_hash: str,
+    ) -> tuple[bool, Revision | None]:
+        if content_hash not in self.state.insane_hashes:
+            return False, None
+        if settling is not None and self.lifecycle.settle_elapsed(settling):
+            return True, await self.lifecycle.settle(settling)
+        return True, None
 
-        marker = sheet.marker
+    async def _handle_header(
+        self,
+        for_date: date,
+        weekday: int,
+        input_data: DetectionInput,
+        settling: Revision | None,
+        content_hash: str,
+    ) -> tuple[bool, Revision | None]:
+        marker = input_data.sheet.marker
         marker_date = parse_header_date(marker, self.config.date_formats)
-        if marker_date != for_date:
-            if marker_date is None:
-                self._logger.warning(
-                    "Cannot parse date in header %r for %s, skipping",
-                    marker, for_date,
-                )
-                await self.error_reporter.report_once(
-                    ("header", for_date, marker),
-                    f"Не распознана дата в шапке · {for_date:%d.%m.%Y}",
-                    f"Ячейка {settings.date_cell}: «{marker}»",
-                )
-            else:
-                self._logger.info(
-                    "Sheet header %r is for %s, not %s — skipping",
-                    marker, marker_date, for_date,
-                )
-            if marker:
-                await self.sheets_service.mark_header(weekday, marker)
-            if marker_date is None or marker_date < for_date:
-                await self._withdraw(for_date, content_hash, marker)
-                return None
-            if settling is not None and self.lifecycle.settle_elapsed(settling):
-                return await self.lifecycle.settle(settling)
-            return None
+        if marker_date == for_date:
+            return False, None
+        if marker_date is None:
+            self._logger.warning(
+                "Cannot parse date in header %r for %s, skipping",
+                marker, for_date,
+            )
+            await self.error_reporter.report_once(
+                ("header", for_date, marker),
+                f"Не распознана дата в шапке · {for_date:%d.%m.%Y}",
+                f"Ячейка {input_data.settings.date_cell}: «{marker}»",
+            )
+        else:
+            self._logger.info(
+                "Sheet header %r is for %s, not %s — skipping",
+                marker, marker_date, for_date,
+            )
+        if marker:
+            await self.sheets_service.mark_header(weekday, marker)
+        if marker_date is None or marker_date < for_date:
+            await self._withdraw(for_date, content_hash, marker)
+            return True, None
+        if settling is not None and self.lifecycle.settle_elapsed(settling):
+            return True, await self.lifecycle.settle(settling)
+        return True, None
 
-        parsed = self.parser.parse(values, default_date=for_date)
+    async def _validated_snapshot(
+        self,
+        for_date: date,
+        sheet: SheetSnapshot,
+        published: Revision | None,
+        content_hash: str,
+    ) -> ValidatedSnapshot | None:
+        parsed = self.parser.parse(sheet.values, default_date=for_date)
         snapshot = ResolvedTimetable(
             source_entries=parsed.entries,
             lessons=self.timing.resolve(parsed, for_date),
@@ -152,33 +260,24 @@ class DetectRevision:
         parent_entries = (
             await self.revision_reads.get_entries(published.id) if published else []
         )
-        if not snapshot_is_sane(snapshot, parent_entries):
-            if len(self.state.insane_hashes) > 500:
-                self.state.insane_hashes.clear()
-            self.state.insane_hashes.add(content_hash)
-            self._logger.warning(
-                "Detected insane document for %s (empty or groups dropped), skipping",
-                for_date,
-            )
-            old_groups = len({e.group_id for e in parent_entries})
-            new_groups = len({e.group_id for e in snapshot.source_entries})
-            await self.error_reporter.report_once(
-                ("insane", for_date, content_hash),
-                f"Подозрительный документ · {for_date:%d.%m.%Y} — пропущен",
-                f"Групп в документе: {new_groups}, в опубликованном: {old_groups}"
-                if snapshot.source_entries else "В документе не найдено ни одной пары",
-            )
-            return None
-
-        if settling is not None:
-            approved = await self._refresh(settling, snapshot, marker, content_hash, published, parent_entries)
-        else:
-            approved = await self._create(for_date, snapshot, marker, content_hash, published, parent_entries)
-
-        await self.sheets_service.set_last_hash(weekday, content_hash)
-        if marker:
-            await self.sheets_service.mark_header(weekday, marker)
-        return approved
+        if snapshot_is_sane(snapshot, parent_entries):
+            return ValidatedSnapshot(snapshot=snapshot, parent_entries=parent_entries)
+        if len(self.state.insane_hashes) > 500:
+            self.state.insane_hashes.clear()
+        self.state.insane_hashes.add(content_hash)
+        self._logger.warning(
+            "Detected insane document for %s (empty or groups dropped), skipping",
+            for_date,
+        )
+        old_groups = len({e.group_id for e in parent_entries})
+        new_groups = len({e.group_id for e in snapshot.source_entries})
+        await self.error_reporter.report_once(
+            ("insane", for_date, content_hash),
+            f"Подозрительный документ · {for_date:%d.%m.%Y} — пропущен",
+            f"Групп в документе: {new_groups}, в опубликованном: {old_groups}"
+            if snapshot.source_entries else "В документе не найдено ни одной пары",
+        )
+        return None
 
     async def _create(
         self,
