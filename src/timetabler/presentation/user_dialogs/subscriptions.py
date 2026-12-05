@@ -1,15 +1,21 @@
 from typing import Any, cast
 
+from aiogram import F
 from aiogram.types import (
     CallbackQuery,
 )
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.kbd import (
     Button,
     ManagedMultiselect,
+    Multiselect,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -238,3 +244,104 @@ async def on_groups_done(
             return
         await _finish_onboarding(call, manager, registry, notifier)
     await manager.switch_to(UserMenuSG.main)
+
+def build_subscription_windows() -> list[Window]:
+    return [
+        Window(
+            Const(
+                "<b>⭐ Курируемая группа</b>\n\n"
+                "Если вы куратор — выберите курируемую группу, её занятия "
+                "попадут в подсказки. Можно пропустить:",
+                when=F["has_groups"] & F["teacher_onboarding"],
+            ),
+            Const(
+                "<b>⭐ Моя группа</b>\n\n"
+                "Выберите свою учебную группу — по ней считаются подсказки "
+                "(какая пара идёт и что дальше):",
+                when=F["has_groups"] & ~F["teacher_onboarding"],
+            ),
+            Const(
+                "<b>⭐ Моя группа</b>\n\n"
+                "Расписание ещё не загружено — групп нет. Попробуйте позже.",
+                when=~F["has_groups"],
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[1]}"),
+                    id="main_group_sel",
+                    item_id_getter=lambda x: str(x[0]),
+                    items="groups",
+                    on_click=SimpleEventProcessor(on_main_group_picked),
+                ),
+                id="main_group_scroll",
+                width=3,
+                height=8,
+                hide_on_single_page=True,
+                when=F["has_groups"],
+            ),
+            Button(
+                Const("✖️ Убрать мою группу"),
+                id="main_group_clear",
+                on_click=on_main_group_cleared,
+                when=F["has_main"] & ~F["onboarding"],
+            ),
+            Button(
+                Const("➡️ Пропустить"),
+                id="main_next",
+                on_click=on_pick_main_done,
+                when=F["onboarding"] & F["teacher_onboarding"],
+            ),
+            Button(
+                Const("◀️ Назад"),
+                id="main_back",
+                on_click=on_pick_main_done,
+                when=~F["onboarding"],
+            ),
+            state=UserMenuSG.pick_main,
+            getter=get_pick_main_data,
+        ),
+        Window(
+            Const(
+                "<b>👀 Наблюдаемые группы</b>\n\n"
+                "Отметьте дополнительные группы — по ним тоже будет "
+                "приходить расписание:",
+                when=F["has_groups"],
+            ),
+            Const(
+                "<b>👀 Наблюдаемые группы</b>\n\n"
+                "Расписание ещё не загружено — групп нет. Попробуйте позже.",
+                when=~F["has_groups"],
+            ),
+            ScrollingGroup(
+                Multiselect(
+                    Format("✅ {item[0]}"),
+                    Format("⬜ {item[0]}"),
+                    id="groups_ms",
+                    item_id_getter=lambda x: x[1],
+                    items="groups",
+                    type_factory=str,
+                    on_state_changed=on_group_toggled,
+                ),
+                id="groups_scroll",
+                width=3,
+                height=7,
+                hide_on_single_page=True,
+                when=F["has_groups"],
+            ),
+            SwitchTo(Format("{main_btn}"), id="u_pick_main", state=UserMenuSG.pick_main),
+            Button(
+                Const("▶️ Продолжить"),
+                id="u_groups_continue",
+                on_click=on_groups_done,
+                when=F["onboarding"],
+            ),
+            Button(
+                Const("◀️ Назад"),
+                id="u_groups_back",
+                on_click=on_groups_done,
+                when=~F["onboarding"],
+            ),
+            state=UserMenuSG.groups,
+            getter=get_user_groups_data,
+        ),
+    ]

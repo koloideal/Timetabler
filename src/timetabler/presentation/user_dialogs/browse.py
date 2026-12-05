@@ -2,19 +2,25 @@ import html
 from datetime import date
 from typing import Any
 
+from aiogram import F
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardMarkup,
     InputRichBlockUnion,
     Message,
 )
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
+    Row,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -230,3 +236,109 @@ async def on_browse_entity(
         f"browse:{for_date.isoformat()}:{kind}:{item_id}",
     )
     await call.answer()
+
+def build_browse_windows() -> list[Window]:
+    return [
+        Window(
+            Const(
+                "<b>🔍 Поиск по расписанию</b>\n\n"
+                "Покажу занятия за выбранный день — по группе, "
+                "преподавателю или аудитории:"
+            ),
+            Button(
+                Const("🎓 Группа"),
+                id="br_group",
+                on_click=on_browse_group,
+            ),
+            Button(
+                Const("👤 Преподаватель"),
+                id="br_teacher",
+                on_click=on_browse_teacher,
+            ),
+            Button(
+                Const("🚪 Аудитория"),
+                id="br_audience",
+                on_click=on_browse_audience,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="br_back", state=UserMenuSG.main),
+            state=UserMenuSG.browse,
+        ),
+        Window(
+            Format("<b>🔍 {title}</b>\n\n<i>Можно просто напечатать фамилию или номер — отфильтрую кнопки.</i>", when=F["has_entities"]),
+            Format(
+                "<b>🔍 {title}</b>\n\nПо запросу «{query_safe}» никого не нашлось.",
+                when=F["no_matches"],
+            ),
+            Const(
+                "<b>🔍 Поиск по расписанию</b>\n\n"
+                "За этот день расписания пока нет.",
+                when=~F["no_matches"] & ~F["has_entities"],
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[1]}"),
+                    id="br_entity_t",
+                    item_id_getter=lambda x: x[0],
+                    items="entities",
+                    on_click=SimpleEventProcessor(on_browse_entity),
+                ),
+                id="br_scroll_t",
+                width=2,
+                height=8,
+                hide_on_single_page=True,
+                when=F["has_entities"] & F["is_teacher"],
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[1]}"),
+                    id="br_entity_a",
+                    item_id_getter=lambda x: x[0],
+                    items="entities",
+                    on_click=SimpleEventProcessor(on_browse_entity),
+                ),
+                id="br_scroll_a",
+                width=3,
+                height=8,
+                hide_on_single_page=True,
+                when=F["has_entities"] & ~F["is_teacher"] & ~F["is_group"],
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[1]}"),
+                    id="br_entity_g",
+                    item_id_getter=lambda x: x[0],
+                    items="entities",
+                    on_click=SimpleEventProcessor(on_browse_entity),
+                ),
+                id="br_scroll_g",
+                width=3,
+                height=8,
+                hide_on_single_page=True,
+                when=F["has_entities"] & F["is_group"],
+            ),
+            Row(
+                Button(
+                    Format("{today_btn}"),
+                    id="br_day_today",
+                    on_click=on_browse_day_today,
+                ),
+                Button(
+                    Format("{next_btn}"),
+                    id="br_day_next",
+                    on_click=on_browse_day_next,
+                ),
+            ),
+            Button(
+                Const("✖ Сбросить фильтр"),
+                id="br_query_reset",
+                on_click=on_browse_query_reset,
+                when=F["has_query"],
+            ),
+            SwitchTo(
+                Const("◀️ Назад"), id="br_pick_back", state=UserMenuSG.browse
+            ),
+            MessageInput(on_browse_query_input),
+            state=UserMenuSG.browse_pick,
+            getter=get_browse_pick_data,
+        ),
+    ]

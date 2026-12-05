@@ -1,17 +1,22 @@
 import html
 from typing import Any
 
+from aiogram import F
 from aiogram.types import (
     CallbackQuery,
     Message,
 )
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
+    ScrollingGroup,
     Select,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
+from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -239,3 +244,145 @@ async def on_self_teacher_clear(
 ) -> None:
     await subscriptions.set_self_teacher(call.from_user.id, None)
     await call.answer("👤 Фамилия убрана")
+
+def build_teacher_windows() -> list[Window]:
+    return [
+        Window(
+            Const(
+                "<b>👋 Добро пожаловать!</b>\n\n"
+                "Я присылаю расписание НГАЭК и обновления при изменениях.\n\n"
+                "<b>Кто вы?</b>"
+            ),
+            Button(
+                Const("🎓 Учащийся"),
+                id="role_student",
+                on_click=on_role_student,
+            ),
+            Button(
+                Const("👤 Преподаватель"),
+                id="role_teacher",
+                on_click=on_role_teacher,
+            ),
+            state=UserMenuSG.role_pick,
+        ),
+        Window(
+            Format(
+                "<b>👤 Ваша фамилия</b>\n\n"
+                "Выберите себя кнопкой или <b>напечатайте фамилию</b> — отфильтрую список.\n"
+                "<i>Фамилии берутся из расписания, опечатка в одну букву не страшна.</i>",
+                when=F["has_index"],
+            ),
+            Const(
+                "<b>👤 Ваша фамилия</b>\n\n"
+                "Расписание ещё не загружено — попробуйте позже.",
+                when=~F["has_index"],
+            ),
+            Button(
+                Format("{pe_label}"),
+                id="pe_self_btn",
+                on_click=on_self_pe_pick,
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[1]}"),
+                    id="self_teacher_sel",
+                    item_id_getter=lambda x: x[0],
+                    items="candidates",
+                    on_click=SimpleEventProcessor(on_self_teacher_pick),
+                ),
+                id="self_teacher_scroll",
+                width=2,
+                height=7,
+                hide_on_single_page=True,
+                when=F["has_candidates"],
+            ),
+            SwitchTo(
+                Const("◀️ Назад"),
+                id="self_back_role",
+                state=UserMenuSG.role_pick,
+                when=F["onboarding"],
+            ),
+            SwitchTo(
+                Const("◀️ Назад"),
+                id="self_back",
+                state=UserMenuSG.teachers,
+                when=~F["onboarding"],
+            ),
+            MessageInput(on_self_query_input),
+            state=UserMenuSG.teacher_self,
+            getter=get_teacher_self_data,
+        ),
+        Window(
+            Format(
+                "<b>👤 Мои преподаватели</b>\n\n"
+                "Вы подписаны на преподавателей — при изменении их занятий "
+                "вам приходит их расписание.\n\n"
+                "Нажмите на преподавателя, чтобы отписаться.",
+                when=F["has_teachers"],
+            ),
+            Const(
+                "<b>👤 Мои преподаватели</b>\n\n"
+                "Подписки на преподавателей — при изменении их занятий "
+                "вам придёт их расписание. Пока подписок нет.",
+                when=~F["has_teachers"],
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[1]}"),
+                    id="teachers_sel",
+                    item_id_getter=lambda x: x[0],
+                    items="teachers",
+                    on_click=SimpleEventProcessor(on_teacher_remove),
+                ),
+                id="teachers_scroll",
+                width=1,
+                height=6,
+                hide_on_single_page=True,
+                when=F["has_teachers"],
+            ),
+            SwitchTo(Const("➕ Добавить"), id="teacher_add_btn", state=UserMenuSG.teacher_add),
+            SwitchTo(
+                Format("{self_teacher_label}"),
+                id="self_teacher_btn",
+                state=UserMenuSG.teacher_self,
+            ),
+            SwitchTo(Const("◀️ Назад"), id="teachers_back", state=UserMenuSG.main),
+            state=UserMenuSG.teachers,
+            getter=get_teachers_data,
+        ),
+        Window(
+            Format(
+                "<b>➕ Подписка на преподавателя</b>\n\n"
+                "💬 <b>Напечатайте фамилию</b> — покажу совпадения кнопками.\n"
+                "<i>Опечатка в одну букву не страшна.</i>",
+                when=F["has_index"],
+            ),
+            Const(
+                "<b>➕ Подписка на преподавателя</b>\n\n"
+                "Расписание ещё не загружено — преподавателей нет. Попробуйте позже.",
+                when=~F["has_index"],
+            ),
+            Format(
+                "\n\nПо запросу «{query_safe}» никого не нашлось.",
+                when=F["no_matches"],
+            ),
+            ScrollingGroup(
+                Select[str](
+                    Format("{item[1]}"),
+                    id="teacher_candidates",
+                    item_id_getter=lambda x: x[0],
+                    items="candidates",
+                    on_click=SimpleEventProcessor(on_teacher_pick),
+                ),
+                id="teacher_cand_scroll",
+                width=1,
+                height=7,
+                hide_on_single_page=True,
+                when=F["has_candidates"],
+            ),
+            SwitchTo(Const("◀️ Назад"), id="teacher_add_back", state=UserMenuSG.teachers),
+            MessageInput(on_teacher_query_input),
+            state=UserMenuSG.teacher_add,
+            getter=get_teacher_add_data,
+        ),
+    ]

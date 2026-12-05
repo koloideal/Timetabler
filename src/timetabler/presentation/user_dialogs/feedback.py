@@ -6,9 +6,11 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     Message,
 )
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
 from aiogram_dialog.widgets.input import MessageInput
+from aiogram_dialog.widgets.kbd import SwitchTo
+from aiogram_dialog.widgets.text import Const
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -77,3 +79,18 @@ def resolve_feedback_target(replied: Message) -> int | None:
     if "Обратная связь" in text and (m := re.search(r"\(id (\d+)\)", text)):
         return int(m.group(1))
     return None
+
+def build_feedback_windows() -> list[Window]:
+    return [
+        Window(
+            Const(
+                "<b>✉️ Обратная связь</b>\n\n"
+                "💬 <b>Напишите сообщение автору бота</b> — предложение, "
+                "ошибка в расписании, вопрос. Текст, фото, файл — что угодно.\n\n"
+                "<i>Сообщение уйдёт автору напрямую.</i>"
+            ),
+            MessageInput(on_feedback_input),
+            SwitchTo(Const("◀️ Назад"), id="feedback_back", state=UserMenuSG.main),
+            state=UserMenuSG.feedback,
+        ),
+    ]

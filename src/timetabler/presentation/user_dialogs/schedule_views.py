@@ -9,10 +9,13 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     InputRichBlockUnion,
 )
-from aiogram_dialog import DialogManager
+from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.widgets.kbd import (
     Button,
+    Row,
+    SwitchTo,
 )
+from aiogram_dialog.widgets.text import Const, Format
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
@@ -36,12 +39,14 @@ from timetabler.presentation.messages import (
 )
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
 from timetabler.presentation.telegram import TelegramNotifier
+from timetabler.presentation.user_dialogs.chats import on_my_chats
 from timetabler.presentation.user_dialogs.shared import (
     _day_btn_label,
     _no_schedule_alert,
     _teacher_lessons,
     _user_lessons,
 )
+from timetabler.presentation.user_dialogs.states import UserMenuSG
 
 
 async def _section_status(
@@ -299,3 +304,32 @@ async def on_show_tomorrow(
         next_study_day(schedule_today(app_config.revisions.update_timezone)),
         user_service, schedule_catalog, notifier, app_config,
     )
+
+def build_schedule_view_windows() -> list[Window]:
+    return [
+        Window(
+            Format(
+                "<b>📅 Timetabler</b>\n\n\n"
+                "{self_label} {main_group_label}"
+                "{curator_block}{watched_block}"
+                "{now_block}"
+            ),
+            Const("\n\n<i>powered by <b>kolo</b></i>"),
+            Row(
+                Button(Const("📅 Сегодня"), id="u_sched_today", on_click=on_show_today),
+                Button(Format("{tomorrow_btn}"), id="u_sched_tomorrow", on_click=on_show_tomorrow),
+            ),
+            SwitchTo(Const("🔍 Поиск по расписанию"), id="u_browse", state=UserMenuSG.browse),
+            Row(
+                SwitchTo(Const("🎓 Подписки"), id="u_groups", state=UserMenuSG.groups),
+                SwitchTo(Const("👤 Преподаватели"), id="u_teachers", state=UserMenuSG.teachers),
+            ),
+            Row(
+                Button(Const("💬 Чаты"), id="u_chats", on_click=on_my_chats),
+                SwitchTo(Const("✉️ Обратная связь"), id="u_feedback", state=UserMenuSG.feedback),
+            ),
+            Button(Format("{notifications_btn}"), id="u_notify", on_click=on_toggle_notifications),
+            state=UserMenuSG.main,
+            getter=get_user_menu_data,
+        ),
+    ]
