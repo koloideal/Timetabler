@@ -87,6 +87,15 @@ def test_dialog_state_modules_do_not_import_each_other():
     assert forbidden == []
 
 
+def test_middlewares_do_not_use_update_scope_container():
+    offenders = []
+    for path in (ROOT / "presentation" / "middlewares").glob("*.py"):
+        text = path.read_text()
+        if 'data["dishka_container"]' in text or "data['dishka_container']" in text:
+            offenders.append(str(path.relative_to(ROOT)))
+    assert offenders == []
+
+
 def test_application_does_not_contain_telegram_html_copy():
     offenders = []
     markers = ("<b>", "</b>", "<code>", "</code>", "<i>", "</i>")

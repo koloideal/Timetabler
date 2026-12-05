@@ -27,7 +27,8 @@ class _MessageFields(TypedDict):
 
 
 class ChatLogMiddleware(BaseMiddleware):
-    def __init__(self) -> None:
+    def __init__(self, container: AsyncContainer) -> None:
+        self._container = container
         self._logger = logging.getLogger(__name__)
 
     async def __call__(
@@ -52,8 +53,7 @@ class ChatLogMiddleware(BaseMiddleware):
         if bot is not None and message.from_user and message.from_user.id == bot.id:
             return
 
-        container: AsyncContainer = data["dishka_container"]
-        async with container() as scope:
+        async with self._container() as scope:
             use_case = await scope.get(RecordGroupChatMessage)
             await use_case.execute(**message_fields(message))
 

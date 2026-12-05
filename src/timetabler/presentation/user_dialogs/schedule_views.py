@@ -306,11 +306,11 @@ def build_schedule_view_windows() -> list[Window]:
                 Button(Format("{tomorrow_btn}"), id="u_sched_tomorrow", on_click=on_show_tomorrow),
             ),
             SwitchTo(Const("🔍 Поиск по расписанию"), id="u_browse", state=UserMenuSG.browse),
-            SwitchTo(Const("⭐ Подписки"), id="u_groups", state=UserMenuSG.subscriptions),
             Row(
+                SwitchTo(Const("⭐ Подписки"), id="u_groups", state=UserMenuSG.subscriptions),
                 Button(Const("💬 Чаты"), id="u_chats", on_click=on_my_chats),
-                SwitchTo(Const("✉️ Обратная связь"), id="u_feedback", state=UserMenuSG.feedback),
             ),
+            SwitchTo(Const("✉️ Обратная связь"), id="u_feedback", state=UserMenuSG.feedback),
             Button(Format("{notifications_btn}"), id="u_notify", on_click=on_toggle_notifications),
             state=UserMenuSG.main,
             getter=get_user_menu_data,

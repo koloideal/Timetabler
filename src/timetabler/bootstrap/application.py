@@ -3,6 +3,7 @@ from logging import getLogger
 
 from dishka.integrations.aiogram import setup_dishka
 
+from timetabler.application.config import CreatorConfig
 from timetabler.bootstrap.container import build_container
 from timetabler.bootstrap.scheduler import SheetsPollingRunner
 from timetabler.bootstrap.startup import run_startup
@@ -19,7 +20,8 @@ async def run_application() -> None:
     config = load_config('secret_data/config.toml')
     bot = build_bot(config)
     container = build_container(config, bot)
-    dp = build_dispatcher()
+    creator_config = await container.get(CreatorConfig)
+    dp = build_dispatcher(container, creator_config)
     setup_dishka(router=dp, container=container, auto_inject=True)
     await run_startup(container, bot, logger)
     poller = SheetsPollingRunner(container)

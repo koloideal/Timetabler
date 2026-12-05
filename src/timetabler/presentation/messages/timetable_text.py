@@ -382,10 +382,10 @@ def now_status_text(
         else "🛌 <b>Сегодня пар нет</b>"
     )
     if next_first is None:
-        return f"{head}\n📅 <i>На {next_label} расписания пока нет</i>"
+        return f"{head}\n\n📅 <i>На {next_label} расписания пока нет</i>"
     start, subjects, audiences = next_first
     return (
-        f"{head}\n"
+        f"{head}\n\n"
         f"📅 <b>{next_label.capitalize()}:</b> первая в "
         f"<i>{format_time(start)}</i> — {_subjects_line(subjects, audiences)}"
     )

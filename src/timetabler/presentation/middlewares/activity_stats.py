@@ -11,7 +11,8 @@ from timetabler.application.recipients.track_user_activity import TrackUserActiv
 
 
 class ActivityStatsMiddleware(BaseMiddleware):
-    def __init__(self) -> None:
+    def __init__(self, container: AsyncContainer) -> None:
+        self._container = container
         self._logger = logging.getLogger(__name__)
 
     async def __call__(
@@ -22,12 +23,12 @@ class ActivityStatsMiddleware(BaseMiddleware):
     ) -> Any:
         result = await handler(event, data)
         try:
-            await self._count(event, data)
+            await self._count(event)
         except (StorageError, OSError):
             self._logger.exception("Activity stats write failed")
         return result
 
-    async def _count(self, event: TelegramObject, data: dict[str, Any]) -> None:
+    async def _count(self, event: TelegramObject) -> None:
         button_clicks = start_count = 0
         user_id: int | None = None
         if isinstance(event, CallbackQuery):
@@ -44,8 +45,7 @@ class ActivityStatsMiddleware(BaseMiddleware):
         if user_id is None:
             return
 
-        container: AsyncContainer = data["dishka_container"]
-        async with container() as scope:
+        async with self._container() as scope:
             use_case = await scope.get(TrackUserActivity)
             await use_case.execute(
                 user_id,

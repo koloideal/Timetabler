@@ -13,7 +13,8 @@ from timetabler.application.recipients.check_user_access import CheckUserAccess
 class CheckBanMiddleware(BaseMiddleware):
     _TTL_SECONDS = 60
 
-    def __init__(self) -> None:
+    def __init__(self, container: AsyncContainer) -> None:
+        self._container = container
         self._cache: dict[int, tuple[bool, float]] = {}
 
     async def __call__(
@@ -41,8 +42,7 @@ class CheckBanMiddleware(BaseMiddleware):
         if cached is not None and cached[1] > monotonic():
             banned = cached[0]
         else:
-            container: AsyncContainer = data["dishka_container"]
-            async with container() as scope:
+            async with self._container() as scope:
                 use_case = await scope.get(CheckUserAccess)
                 banned = await use_case.execute(user_id, datetime.now(UTC))
             self._cache[user_id] = (banned, monotonic() + self._TTL_SECONDS)
