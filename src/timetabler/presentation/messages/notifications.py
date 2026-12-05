@@ -37,7 +37,7 @@ def revision_approval_markup(revision_id: int) -> InlineKeyboardMarkup:
         ]
     )
 
-from timetabler.application.models import NoticeButton
+from timetabler.application.models import FeedbackNotice, NoticeButton
 
 
 def channel_approval_buttons(chat_id: int) -> list[list[NoticeButton]]:
@@ -318,3 +318,26 @@ def group_help_text() -> str:
 
 def hidden_schedule_note() -> str:
     return "🙈 Скрыто от пользователей — в шапке таблицы невалидная дата"
+
+
+def feedback_header_text(notice: FeedbackNotice) -> str:
+    username = f"@{notice.username}" if notice.username else "—"
+    groups = ", ".join(map(str, notice.groups)) if notice.groups else "—"
+    teachers = ", ".join(notice.teachers) if notice.teachers else "—"
+    role_label = (
+        "преподаватель" if notice.role == UserRole.TEACHER
+        else "учащийся" if notice.role == UserRole.STUDENT
+        else "—"
+    )
+    return (
+        "✉️ <b>Обратная связь</b>\n\n"
+        f"<b>От:</b> {username} (id <code>{notice.user_id}</code>)\n"
+        f"<b>Роль:</b> {role_label}\n"
+        f"<b>Группы:</b> {groups}\n"
+        f"<b>Преподаватели:</b> {teachers}\n\n"
+        "<i>Ответьте reply на это сообщение — пользователь получит ваш ответ.</i>"
+    )
+
+
+def feedback_ban_buttons(user_id: int) -> list[list[NoticeButton]]:
+    return [[NoticeButton(text="🔴 Забанить", callback_data=f"fb:ban:{user_id}")]]

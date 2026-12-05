@@ -1,6 +1,5 @@
 import re
 
-from aiogram.exceptions import TelegramAPIError
 from aiogram.types import Message
 from aiogram_dialog import DialogManager, Window
 from aiogram_dialog.api.entities import ChatEvent
@@ -11,11 +10,6 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.administration.feedback import FeedbackService
-from timetabler.application.config import CreatorConfig
-from timetabler.application.models import NoticeButton
-from timetabler.application.ports import CreatorNotifier
-from timetabler.application.ports.repositories import UserLookupRepository
-from timetabler.domain.users import UserRole
 from timetabler.presentation.user_dialogs.states import UserMenuSG
 
 
@@ -24,9 +18,6 @@ async def on_feedback_input(
     message: ChatEvent,
     widget: MessageInput,
     manager: DialogManager,
-    user_service: FromDishka[UserLookupRepository],
-    notifier: FromDishka[CreatorNotifier],
-    config: FromDishka[CreatorConfig],
     feedback_service: FromDishka[FeedbackService],
 ) -> None:
     if not isinstance(message, Message):
@@ -34,31 +25,10 @@ async def on_feedback_input(
     sender = message.from_user
     if sender is None:
         return
-    user = await user_service.get_by_id(sender.id)
-    username = f"@{sender.username}" if sender.username else "—"
-    groups = ", ".join(map(str, user.groups)) if user and user.groups else "—"
-    teachers = ", ".join(user.teachers) if user and user.teachers else "—"
-    role_label = (
-        "преподаватель" if user is not None and user.role == UserRole.TEACHER
-        else "учащийся" if user is not None and user.role == UserRole.STUDENT
-        else "—"
+    ok = await feedback_service.submit(
+        sender.id, sender.username, message.chat.id, message.message_id
     )
-    header = (
-        "✉️ <b>Обратная связь</b>\n\n"
-        f"<b>От:</b> {username} (id <code>{sender.id}</code>)\n"
-        f"<b>Роль:</b> {role_label}\n"
-        f"<b>Группы:</b> {groups}\n"
-        f"<b>Преподаватели:</b> {teachers}\n\n"
-        "<i>Ответьте reply на это сообщение — пользователь получит ваш ответ.</i>"
-    )
-    buttons = [[NoticeButton(text="🔴 Забанить", callback_data=f"fb:ban:{sender.id}")]]
-    try:
-        copied = await message.copy_to(config.creator_id)
-        await feedback_service.record_copy(copied.message_id, sender.id, message.message_id)
-        await notifier.notify_creator(
-            header, buttons=buttons, reply_to_message_id=copied.message_id
-        )
-    except TelegramAPIError:
+    if not ok:
         await message.answer("❌ Не удалось отправить — попробуйте позже.")
         return
     await message.answer("✅ Сообщение отправлено автору. Спасибо!")

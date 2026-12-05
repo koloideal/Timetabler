@@ -11,15 +11,25 @@ from aiogram.exceptions import (
 )
 
 from timetabler.application.config import MassBroadcastConfig
-from timetabler.application.ports import MassSender
+from timetabler.application.ports import MassSender, MessageCopier
 from timetabler.application.ports.mass_sender import CopyResult
 
 
-class TelegramMassSender(MassSender):
+class TelegramMassSender(MassSender, MessageCopier):
     def __init__(self, bot: Bot, config: MassBroadcastConfig) -> None:
         self.bot = bot
         self.config = config
         self._logger = logging.getLogger(__name__)
+
+    async def copy_message(
+        self, from_chat_id: int, message_id: int, to_chat_id: int
+    ) -> int | None:
+        try:
+            result = await self.bot.copy_message(to_chat_id, from_chat_id, message_id)
+            return result.message_id
+        except TelegramAPIError as e:
+            self._logger.warning("Copy message %s to %s failed: %s", message_id, to_chat_id, e.message)
+            return None
 
     async def copy_to(
         self, chat_id: int, from_chat_id: int, message_ids: list[int]

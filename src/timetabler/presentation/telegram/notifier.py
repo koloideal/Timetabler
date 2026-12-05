@@ -19,12 +19,14 @@ from aiogram.types import (
 
 from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.exceptions import NotificationError
-from timetabler.application.models import BroadcastReport, NoticeButton, PublishReport
+from timetabler.application.models import BroadcastReport, FeedbackNotice, NoticeButton, PublishReport
 from timetabler.application.ports import CreatorNotifier
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
 from timetabler.presentation.messages import (
     error_text,
+    feedback_ban_buttons,
+    feedback_header_text,
     new_user_text,
     revision_approval_blocks,
     revision_approval_markup,
@@ -170,3 +172,12 @@ class TelegramNotifier(CreatorNotifier):
 
     async def notify_new_user(self, user: User) -> None:
         await self.notify_creator(new_user_text(user))
+
+    async def notify_feedback(
+        self, notice: FeedbackNotice, reply_to_message_id: int
+    ) -> None:
+        await self.notify_creator(
+            feedback_header_text(notice),
+            buttons=feedback_ban_buttons(notice.user_id),
+            reply_to_message_id=reply_to_message_id,
+        )

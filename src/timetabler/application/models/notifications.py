@@ -1,6 +1,17 @@
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from timetabler.domain.users import UserRole
+
+
+@dataclass(frozen=True)
+class FeedbackNotice:
+    user_id: int
+    username: str | None
+    role: UserRole | None
+    groups: tuple[int, ...]
+    teachers: tuple[str, ...]
+
 
 @dataclass(frozen=True)
 class NoticeButton:
