@@ -1,46 +1,15 @@
 import asyncio
 import logging
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from timetabler.application.config import MassBroadcastConfig
-from timetabler.application.exceptions import NotificationError, StorageError
+from timetabler.application.exceptions import NotificationError
 from timetabler.application.mass_broadcast.audience import Audience
-from timetabler.application.models import BroadcastReport
+from timetabler.application.mass_broadcast.recovery import ScheduledBroadcastRecovery
+from timetabler.application.mass_broadcast.runner import BroadcastRunner
+from timetabler.application.mass_broadcast.state import BroadcastJob, BroadcastJobRegistry
 from timetabler.application.ports import CreatorNotifier, MassSender
-from timetabler.application.ports.mass_sender import CopyResult
 from timetabler.application.ports.scheduled_broadcast_store import ScheduledBroadcastStore
-
-
-@dataclass
-class BroadcastJob:
-    id: int
-    label: str
-    from_chat_id: int
-    message_ids: list[int]
-    users: list[int]
-    chats: list[int]
-    started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
-    finished_at: datetime | None = None
-    sent: int = 0
-    blocked: int = 0
-    failed: int = 0
-    cancelled: bool = False
-    task: asyncio.Task[None] | None = None
-    scheduled_for: datetime | None = None
-    sending: bool = False
-
-    @property
-    def total(self) -> int:
-        return len(self.users) + len(self.chats)
-
-    @property
-    def done(self) -> int:
-        return self.sent + self.blocked + self.failed
-
-    @property
-    def running(self) -> bool:
-        return self.finished_at is None
 
 
 class MassBroadcastService:
@@ -51,40 +20,31 @@ class MassBroadcastService:
         config: MassBroadcastConfig,
         store: ScheduledBroadcastStore,
     ) -> None:
-        self.sender = sender
+        self.registry = BroadcastJobRegistry()
+        self.recovery = ScheduledBroadcastRecovery(store)
+        self.runner = BroadcastRunner(sender, notifier, config)
         self.notifier = notifier
-        self.config = config
-        self._store = store
-        self._jobs: dict[int, BroadcastJob] = {}
-        self._persisted: dict[int, int] = {}
-        self._counter = 0
         self._logger = logging.getLogger(__name__)
         self._events = logging.getLogger("events")
 
     def active(self) -> BroadcastJob | None:
-        return next(
-            (j for j in self._jobs.values() if j.running and j.sending), None
-        )
+        return self.registry.active()
 
     def scheduled(self) -> BroadcastJob | None:
-        return next(
-            (j for j in self._jobs.values() if j.running and not j.sending), None
-        )
+        return self.registry.scheduled()
 
     def latest(self) -> BroadcastJob | None:
-        return self._jobs[max(self._jobs)] if self._jobs else None
+        return self.registry.latest()
 
     def get(self, job_id: int) -> BroadcastJob | None:
-        return self._jobs.get(job_id)
+        return self.registry.get(job_id)
 
     def start(
         self, audience: Audience, from_chat_id: int, message_ids: list[int], label: str
     ) -> BroadcastJob:
         if self.active() is not None:
             raise RuntimeError("Another broadcast is already running")
-        self._counter += 1
-        job = BroadcastJob(
-            id=self._counter,
+        job = self.registry.create(
             label=label,
             from_chat_id=from_chat_id,
             message_ids=message_ids,
@@ -92,8 +52,7 @@ class MassBroadcastService:
             chats=list(dict.fromkeys(audience.chat_ids)),
             sending=True,
         )
-        self._jobs[job.id] = job
-        job.task = asyncio.create_task(self._run(job))
+        job.task = asyncio.create_task(self.runner.run(job))
         return job
 
     def schedule(
@@ -106,9 +65,7 @@ class MassBroadcastService:
     ) -> BroadcastJob:
         if self.active() is not None or self.scheduled() is not None:
             raise RuntimeError("Another broadcast is already running")
-        self._counter += 1
-        job = BroadcastJob(
-            id=self._counter,
+        job = self.registry.create(
             label=label,
             from_chat_id=from_chat_id,
             message_ids=message_ids,
@@ -116,50 +73,17 @@ class MassBroadcastService:
             chats=list(dict.fromkeys(audience.chat_ids)),
             scheduled_for=run_at,
         )
-        self._jobs[job.id] = job
         job.task = asyncio.create_task(self._run_scheduled(job))
         return job
 
-    async def _persist_row(self, job: BroadcastJob) -> None:
-        if job.scheduled_for is None:
-            return
-        try:
-            row_id = await self._store.create(
-                label=job.label,
-                src_chat_id=job.from_chat_id,
-                src_message_ids=job.message_ids,
-                run_at=job.scheduled_for,
-                user_ids=job.users,
-                chat_ids=job.chats,
-            )
-            self._persisted[job.id] = row_id
-        except StorageError:
-            self._logger.exception("Cannot persist scheduled broadcast #%s", job.id)
-
-    async def _drop_row(self, job_id: int) -> None:
-        row_id = self._persisted.pop(job_id, None)
-        if row_id is None:
-            return
-        try:
-            await self._store.delete(row_id)
-        except StorageError:
-            self._logger.exception("Cannot delete scheduled broadcast row %s", row_id)
-
     async def restore(self) -> None:
-        try:
-            rows = await self._store.list_all()
-        except StorageError:
-            self._logger.exception("Cannot restore scheduled broadcasts")
-            return
-        for row in rows:
+        for row in await self.recovery.rows():
             if self.active() is not None or self.scheduled() is not None:
                 self._events.warning(
                     "⚠️ Пропускаю восстановленную рассылку — уже есть другая"
                 )
                 break
-            self._counter += 1
-            job = BroadcastJob(
-                id=self._counter,
+            job = self.registry.create(
                 label=row.label,
                 from_chat_id=row.src_chat_id,
                 message_ids=list(row.src_message_ids),
@@ -167,8 +91,7 @@ class MassBroadcastService:
                 chats=list(row.chat_ids),
                 scheduled_for=row.run_at,
             )
-            self._jobs[job.id] = job
-            self._persisted[job.id] = row.id
+            self.recovery.rows_by_job[job.id] = row.id
             job.task = asyncio.create_task(self._run_scheduled(job))
             self._events.info(
                 "🕐 Восстановлена рассылка #%s (была запланирована на %s)",
@@ -178,11 +101,10 @@ class MassBroadcastService:
     async def _run_scheduled(self, job: BroadcastJob) -> None:
         if job.scheduled_for is None:
             return
-        if job.id not in self._persisted:
-            await self._persist_row(job)
+        await self.recovery.persist(job)
         if job.cancelled:
             job.finished_at = datetime.now(UTC)
-            await self._drop_row(job.id)
+            await self.recovery.drop(job.id)
             return
         delay = (job.scheduled_for - datetime.now(UTC)).total_seconds()
         self._events.info(
@@ -194,13 +116,13 @@ class MassBroadcastService:
             await asyncio.sleep(delay)
         if job.cancelled:
             job.finished_at = datetime.now(UTC)
-            await self._drop_row(job.id)
+            await self.recovery.drop(job.id)
             return
         busy = self.active()
         if busy is not None and busy is not job:
             job.cancelled = True
             job.finished_at = datetime.now(UTC)
-            await self._drop_row(job.id)
+            await self.recovery.drop(job.id)
             try:
                 await self.notifier.notify_creator(
                     f"⛔ Запланированная рассылка #{job.id} отменена — "
@@ -209,11 +131,11 @@ class MassBroadcastService:
             except NotificationError:
                 self._logger.exception("Cannot notify about cancelled scheduled broadcast")
             return
-        await self._drop_row(job.id)
-        await self._run(job)
+        await self.recovery.drop(job.id)
+        await self.runner.run(job)
 
     def cancel(self, job_id: int) -> bool:
-        job = self._jobs.get(job_id)
+        job = self.registry.get(job_id)
         if job is None or not job.running:
             return False
         job.cancelled = True
@@ -221,62 +143,9 @@ class MassBroadcastService:
             job.finished_at = datetime.now(UTC)
             if job.task is not None:
                 job.task.cancel()
-        if job_id in self._persisted:
+        if self.recovery.has_row(job_id):
             try:
-                asyncio.get_running_loop().create_task(self._drop_row(job_id))
+                asyncio.get_running_loop().create_task(self.recovery.drop(job_id))
             except RuntimeError:
-                self._persisted.pop(job_id, None)
+                self.recovery.forget(job_id)
         return True
-
-    async def _run(self, job: BroadcastJob) -> None:
-        job.sending = True
-        self._events.info(
-            "📣 Рассылка #%s запущена: %s — юзеров %s, чатов %s",
-            job.id, job.label, len(job.users), len(job.chats),
-        )
-        try:
-            for chat_id in [*job.users, *job.chats]:
-                if job.cancelled:
-                    break
-                result = await self.sender.copy_to(
-                    chat_id, job.from_chat_id, job.message_ids
-                )
-                if result == CopyResult.OK:
-                    job.sent += 1
-                elif result == CopyResult.BLOCKED:
-                    job.blocked += 1
-                else:
-                    job.failed += 1
-                await asyncio.sleep(self.config.send_interval_seconds)
-        except NotificationError:
-            self._logger.exception("Mass broadcast #%s failed on Telegram API", job.id)
-        except Exception:
-            self._logger.exception("Mass broadcast #%s crashed", job.id)
-        finally:
-            job.finished_at = datetime.now(UTC)
-        await self._report(job)
-
-    async def _report(self, job: BroadcastJob) -> None:
-        finished = job.finished_at or datetime.now(UTC)
-        seconds = (finished - job.started_at).total_seconds()
-        skipped = job.total - job.done
-        head = "⛔ Рассылка остановлена" if job.cancelled else "📣 Рассылка завершена"
-        self._events.info(
-            "%s #%s: отправлено %s, заблокировали бота %s, ошибок %s, не дошла очередь %s за %.0f с",
-            head, job.id, job.sent, job.blocked, job.failed, skipped, seconds,
-        )
-        report = BroadcastReport(
-            job_id=job.id,
-            audience_label=job.label,
-            sent=job.sent,
-            total=job.total,
-            blocked=job.blocked,
-            failed=job.failed,
-            skipped=skipped,
-            seconds=seconds,
-            cancelled=job.cancelled,
-        )
-        try:
-            await self.notifier.notify_broadcast_report(report)
-        except NotificationError:
-            self._logger.exception("Cannot send mass broadcast report")

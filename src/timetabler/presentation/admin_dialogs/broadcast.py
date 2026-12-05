@@ -21,7 +21,8 @@ from timetabler.application.mass_broadcast.audience import (
     AudienceService,
     AudienceSpec,
 )
-from timetabler.application.mass_broadcast.service import BroadcastJob, MassBroadcastService
+from timetabler.application.mass_broadcast.service import MassBroadcastService
+from timetabler.application.mass_broadcast.state import BroadcastJob
 from timetabler.presentation.messages import fmt_age, section
 
 
