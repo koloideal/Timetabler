@@ -1,8 +1,10 @@
+from collections.abc import Sequence
 from datetime import date
 from typing import Protocol
 
-from timetabler.application.models import BroadcastReport, PublishReport
+from timetabler.application.models import BroadcastReport, NoticeButton, PublishReport
 from timetabler.domain.revisions import Revision
+from timetabler.domain.users import User
 
 
 class CreatorNotifier(Protocol):
@@ -12,7 +14,15 @@ class CreatorNotifier(Protocol):
 
     async def notify_error(self, title: str, details: str = "") -> None: ...
 
-    async def notify_creator(self, text: str) -> None: ...
+    async def notify_creator(
+        self,
+        text: str,
+        *,
+        buttons: Sequence[Sequence[NoticeButton]] = (),
+        reply_to_message_id: int | None = None,
+    ) -> None: ...
+
+    async def notify_new_user(self, user: User) -> None: ...
 
     async def notify_hidden_revision(self, for_date: date, marker: str) -> None: ...
 

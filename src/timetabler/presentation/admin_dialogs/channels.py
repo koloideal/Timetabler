@@ -14,12 +14,12 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from timetabler.application.config import AppConfig
+from timetabler.application.ports import ChannelScheduleSender
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.poller import next_study_day, schedule_today
 from timetabler.domain.recipients import ChannelStatus
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
-from timetabler.presentation.telegram import TelegramScheduleSender
 
 
 @inject
@@ -124,7 +124,7 @@ async def on_channel_schedule(
     button: Button,
     manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    schedule_sender: FromDishka[TelegramScheduleSender],
+    schedule_sender: FromDishka[ChannelScheduleSender],
     app_config: FromDishka[AppConfig],
 ) -> None:
     chat_id = manager.dialog_data.get("selected_channel_id")

@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Sequence
 from datetime import date
 from time import monotonic
 
@@ -8,6 +9,7 @@ from aiogram.types import (
     BotCommand,
     BotCommandScopeChat,
     BotCommandScopeDefault,
+    InlineKeyboardButton,
     InlineKeyboardMarkup,
     InputRichBlockUnion,
     InputRichMessage,
@@ -17,7 +19,7 @@ from aiogram.types import (
 
 from timetabler.application.config import AppConfig, CreatorConfig
 from timetabler.application.exceptions import NotificationError
-from timetabler.application.models import BroadcastReport, PublishReport
+from timetabler.application.models import BroadcastReport, NoticeButton, PublishReport
 from timetabler.application.ports import CreatorNotifier
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
@@ -67,14 +69,27 @@ class TelegramNotifier(CreatorNotifier):
     async def notify_creator(
         self,
         text: str,
-        reply_markup: InlineKeyboardMarkup | None = None,
+        *,
+        buttons: Sequence[Sequence[NoticeButton]] = (),
         reply_to_message_id: int | None = None,
     ) -> None:
         try:
             await self.bot.send_message(
                 self.config.creator_id,
                 text,
-                reply_markup=reply_markup,
+                reply_markup=(
+                    InlineKeyboardMarkup(
+                        inline_keyboard=[
+                            [
+                                InlineKeyboardButton(text=b.text, callback_data=b.callback_data)
+                                for b in row
+                            ]
+                            for row in buttons
+                        ]
+                    )
+                    if buttons
+                    else None
+                ),
                 reply_parameters=(
                     ReplyParameters(message_id=reply_to_message_id)
                     if reply_to_message_id

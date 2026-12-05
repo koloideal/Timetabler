@@ -38,7 +38,7 @@ from timetabler.presentation.messages import (
     with_home_button,
 )
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
-from timetabler.presentation.telegram import TelegramNotifier
+from timetabler.presentation.telegram.rich import send_rich_blocks
 from timetabler.presentation.user_dialogs.chats import on_my_chats
 from timetabler.presentation.user_dialogs.shared import (
     _day_btn_label,
@@ -176,7 +176,6 @@ async def on_toggle_notifications(
 async def _send_view_messages(
     call: CallbackQuery,
     manager: DialogManager,
-    notifier: TelegramNotifier,
     views: list[tuple[list[InputRichBlockUnion], InlineKeyboardMarkup | None]],
     key: str,
 ) -> None:
@@ -190,10 +189,12 @@ async def _send_view_messages(
                 await call.bot.delete_message(call.from_user.id, mid)
             except TelegramAPIError:
                 pass
+    if call.bot is None:
+        return
     sent: list[int] = []
     for blocks, markup in views:
-        msg = await notifier.send_rich_message(
-            call.from_user.id, blocks, with_home_button(markup)
+        msg = await send_rich_blocks(
+            call.bot, call.from_user.id, blocks, with_home_button(markup)
         )
         sent.append(msg.message_id)
     views_map[key] = sent
@@ -205,7 +206,6 @@ async def _show_schedule(
     for_date: date,
     user_service: UserLookupRepository,
     schedule_catalog: ScheduleCatalog,
-    notifier: TelegramNotifier,
     app_config: AppConfig,
 ) -> None:
     user = await user_service.get_by_id(call.from_user.id)
@@ -255,7 +255,7 @@ async def _show_schedule(
         blocks = with_schedule_notice(blocks, day, app_config)
         views.append((blocks, markup))
     await _send_view_messages(
-        call, manager, notifier, views, f"sched:{for_date.isoformat()}"
+        call, manager, views, f"sched:{for_date.isoformat()}"
     )
     await call.answer()
 
@@ -267,12 +267,11 @@ async def on_show_today(
     manager: DialogManager,
     user_service: FromDishka[UserLookupRepository],
     schedule_catalog: FromDishka[ScheduleCatalog],
-    notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
 ) -> None:
     await _show_schedule(
         call, manager, schedule_today(app_config.revisions.update_timezone),
-        user_service, schedule_catalog, notifier, app_config,
+        user_service, schedule_catalog, app_config,
     )
 
 
@@ -283,13 +282,12 @@ async def on_show_tomorrow(
     manager: DialogManager,
     user_service: FromDishka[UserLookupRepository],
     schedule_catalog: FromDishka[ScheduleCatalog],
-    notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
 ) -> None:
     await _show_schedule(
         call, manager,
         next_study_day(schedule_today(app_config.revisions.update_timezone)),
-        user_service, schedule_catalog, notifier, app_config,
+        user_service, schedule_catalog, app_config,
     )
 
 def build_schedule_view_windows() -> list[Window]:

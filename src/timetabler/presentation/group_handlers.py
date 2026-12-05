@@ -7,12 +7,12 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.types import ChatMemberUpdated
 from dishka import FromDishka
 
+from timetabler.application.ports import CreatorNotifier
 from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.channel import ChannelService
 from timetabler.application.recipients.group_chat import GroupChatService
 from timetabler.domain.recipients import GroupChatStatus
-from timetabler.presentation.messages import channel_approval_markup, group_setup_markup
-from timetabler.presentation.telegram import TelegramNotifier
+from timetabler.presentation.messages import channel_approval_buttons, group_setup_markup
 
 
 def new_group_router() -> Router:
@@ -26,7 +26,7 @@ def new_group_router() -> Router:
         group_chat_service: FromDishka[GroupChatService],
         channel_service: FromDishka[ChannelService],
         user_service: FromDishka[UserLookupRepository],
-        notifier: FromDishka[TelegramNotifier],
+        notifier: FromDishka[CreatorNotifier],
     ) -> None:
         status = event.new_chat_member.status
 
@@ -44,7 +44,7 @@ def new_group_router() -> Router:
                     f"<b>Название:</b> {title}\n"
                     f"<b>ID:</b> <code>{event.chat.id}</code>{byline}\n\n"
                     "Одобрить?",
-                    reply_markup=channel_approval_markup(event.chat.id),
+                    buttons=channel_approval_buttons(event.chat.id),
                 )
             elif status in (ChatMemberStatus.LEFT, ChatMemberStatus.KICKED):
                 await channel_service.remove(event.chat.id)

@@ -13,6 +13,7 @@ from .chat_log import ChatMessage as ChatMessage
 from .notifications import BroadcastReport as BroadcastReport
 from .notifications import ChatDeliveryDisabledNotice as ChatDeliveryDisabledNotice
 from .notifications import ChatPinDisabledNotice as ChatPinDisabledNotice
+from .notifications import NoticeButton as NoticeButton
 from .notifications import RecipientNotice as RecipientNotice
 from .notifications import RevisionXlsxDocument as RevisionXlsxDocument
 from .recipients import ChatInspection as ChatInspection

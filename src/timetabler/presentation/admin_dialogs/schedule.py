@@ -37,7 +37,7 @@ from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 from timetabler.presentation.messages import preview as schedule_preview
 from timetabler.presentation.messages import subgroup_markup
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
-from timetabler.presentation.telegram import TelegramNotifier
+from timetabler.presentation.telegram.rich import send_rich_blocks
 
 
 def _picked_schedule_date(manager: DialogManager, app_config: AppConfig) -> date:
@@ -204,7 +204,6 @@ async def _send_schedule_preview(
     manager: DialogManager,
     group_id: int | None,
     schedule_catalog: ScheduleCatalog,
-    notifier: TelegramNotifier,
     app_config: AppConfig,
     user_service: UserLookupRepository,
 ) -> None:
@@ -225,7 +224,8 @@ async def _send_schedule_preview(
     )
     blocks = preview.blocks
     blocks = with_schedule_notice(blocks, day, app_config)
-    await notifier.send_rich_to_creator(blocks, markup)
+    if call.bot is not None:
+        await send_rich_blocks(call.bot, call.from_user.id, blocks, markup)
     await call.answer()
 
 
@@ -236,13 +236,12 @@ async def on_schedule_group_selected(
     manager: DialogManager,
     item_id: str,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
     user_service: FromDishka[UserLookupRepository],
 ) -> None:
     await _send_schedule_preview(
         call, manager, int(item_id),
-        schedule_catalog, notifier, app_config, user_service,
+        schedule_catalog, app_config, user_service,
     )
 
 
@@ -252,13 +251,12 @@ async def on_schedule_all_groups(
     button: Button,
     manager: DialogManager,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
     user_service: FromDishka[UserLookupRepository],
 ) -> None:
     await _send_schedule_preview(
         call, manager, None,
-        schedule_catalog, notifier, app_config, user_service,
+        schedule_catalog, app_config, user_service,
     )
 
 

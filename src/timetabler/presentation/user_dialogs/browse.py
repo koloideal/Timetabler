@@ -43,7 +43,6 @@ from timetabler.presentation.messages import (
     teacher_follow_markup,
 )
 from timetabler.presentation.messages.day_schedule import with_schedule_notice
-from timetabler.presentation.telegram import TelegramNotifier
 from timetabler.presentation.user_dialogs.schedule_views import _send_view_messages
 from timetabler.presentation.user_dialogs.shared import (
     _no_schedule_alert,
@@ -196,7 +195,6 @@ async def on_browse_entity(
     manager: DialogManager,
     item_id: str,
     schedule_catalog: FromDishka[ScheduleCatalog],
-    notifier: FromDishka[TelegramNotifier],
     app_config: FromDishka[AppConfig],
     users: FromDishka[UserLookupRepository],
 ) -> None:
@@ -219,7 +217,7 @@ async def on_browse_entity(
             for blocks, markup in messages
         ]
         await _send_view_messages(
-            call, manager, notifier, views,
+            call, manager, views,
             f"browse:{for_date.isoformat()}:{kind}:{item_id}",
         )
         await call.answer()
@@ -248,7 +246,7 @@ async def on_browse_entity(
             item_id, bool(user and item_id in user.teachers)
         )
     await _send_view_messages(
-        call, manager, notifier, [(blocks, markup)],
+        call, manager, [(blocks, markup)],
         f"browse:{for_date.isoformat()}:{kind}:{item_id}",
     )
     await call.answer()

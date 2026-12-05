@@ -3,6 +3,12 @@ from datetime import date, datetime
 
 
 @dataclass(frozen=True)
+class NoticeButton:
+    text: str
+    callback_data: str
+
+
+@dataclass(frozen=True)
 class ChatDeliveryDisabledNotice:
     title: str
 

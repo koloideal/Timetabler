@@ -5,7 +5,7 @@ from .day_schedule import group_messages as group_messages
 from .day_schedule import preview as preview
 from .formatting import fmt_age as fmt_age
 from .formatting import section as section
-from .notifications import channel_approval_markup as channel_approval_markup
+from .notifications import channel_approval_buttons as channel_approval_buttons
 from .notifications import error_text as error_text
 from .notifications import group_setup_markup as group_setup_markup
 from .notifications import new_user_text as new_user_text

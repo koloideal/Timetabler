@@ -37,14 +37,14 @@ def revision_approval_markup(revision_id: int) -> InlineKeyboardMarkup:
         ]
     )
 
+from timetabler.application.models import NoticeButton
 
-def channel_approval_markup(chat_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="✅ Одобрить", callback_data=f"chan:approve:{chat_id}")],
-            [InlineKeyboardButton(text="❌ Отклонить", callback_data=f"chan:decline:{chat_id}")],
-        ]
-    )
+
+def channel_approval_buttons(chat_id: int) -> list[list[NoticeButton]]:
+    return [
+        [NoticeButton(text="✅ Одобрить", callback_data=f"chan:approve:{chat_id}")],
+        [NoticeButton(text="❌ Отклонить", callback_data=f"chan:decline:{chat_id}")],
+    ]
 
 
 def group_setup_markup(chat_id: int) -> InlineKeyboardMarkup:

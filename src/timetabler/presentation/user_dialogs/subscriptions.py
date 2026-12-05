@@ -20,13 +20,13 @@ from aiogram_dialog.widgets.widget_event import SimpleEventProcessor
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
+from timetabler.application.ports import CreatorNotifier
 from timetabler.application.ports.repositories import UserLookupRepository
 from timetabler.application.recipients.study_group import StudyGroupService
 from timetabler.application.recipients.user_registry import UserRegistry
 from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
 from timetabler.application.scheduling.publishing.direct_message_delivery import DirectMessageDeliveryService
 from timetabler.domain.users import UserRole
-from timetabler.presentation.telegram import TelegramNotifier
 from timetabler.presentation.user_dialogs.shared import (
     _onboarding,
 )
@@ -101,7 +101,7 @@ async def on_main_group_picked(
     subscriptions: FromDishka[UserSubscriptionService],
     registry: FromDishka[UserRegistry],
     direct_delivery: FromDishka[DirectMessageDeliveryService],
-    notifier: FromDishka[TelegramNotifier],
+    notifier: FromDishka[CreatorNotifier],
 ) -> None:
     if _onboarding(manager):
         manager.dialog_data["pending_main"] = int(item_id)
@@ -188,7 +188,7 @@ async def _finish_onboarding(
     call: CallbackQuery,
     manager: DialogManager,
     registry: UserRegistry,
-    notifier: TelegramNotifier,
+    notifier: CreatorNotifier,
 ) -> None:
     user = await registry.complete_onboarding(
         call.from_user.id,
@@ -210,7 +210,7 @@ async def on_pick_main_done(
     manager: DialogManager,
     study_group_service: FromDishka[StudyGroupService],
     registry: FromDishka[UserRegistry],
-    notifier: FromDishka[TelegramNotifier],
+    notifier: FromDishka[CreatorNotifier],
 ) -> None:
     if not _onboarding(manager):
         await manager.switch_to(UserMenuSG.subscriptions)
@@ -235,7 +235,7 @@ async def on_groups_done(
     manager: DialogManager,
     registry: FromDishka[UserRegistry],
     study_group_service: FromDishka[StudyGroupService],
-    notifier: FromDishka[TelegramNotifier],
+    notifier: FromDishka[CreatorNotifier],
 ) -> None:
     if _onboarding(manager):
         if (
