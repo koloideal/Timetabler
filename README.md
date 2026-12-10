@@ -1,79 +1,138 @@
-# Timetabler: расписание, которое приходит само
+![timetabler](docs/assets/timetabler-banner.png)
 
-**Timetabler** превращает таблицы с расписанием в живую подписку.
-Telegram-бот следит за Google Sheets, где живёт расписание колледжа,
-распознаёт каждую правку, будь то переезд одной пары или смена всего дня,
-и за считанные секунды доносит обновления до студентов, преподавателей,
-групповых чатов и каналов. Расписание приходит нативными таблицами
-Telegram, и вместе с ним приходит подсветка того, что именно поменялось.
+**Timetabler** is a self-hosted Telegram bot that turns Google Sheets timetables into live schedule subscriptions. It watches the spreadsheet, understands real timetable structure, detects every revision, and delivers precise updates to students, teachers, group chats, and channels.
+
+![Python](https://img.shields.io/badge/python-3.13-blue)
+![aiogram](https://img.shields.io/badge/aiogram-3.x-2aabee)
+![PostgreSQL](https://img.shields.io/badge/postgresql-asyncpg-336791)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+🌍 **Other languages:** [RU](README.ru.md)
 
 ---
 
-## Сильные стороны
+## ✨ Features
 
-**Конвейер ревизий.** Каждое изменение в таблице становится ревизией:
-бот ждёт, пока правка стабилизируется, и только потом публикует её.
-Подписчики получают одно взвешенное обновление вместо каскада
-промежуточных состояний. Масштабные правки, затрагивающие половину
-расписания, уходят на ручное подтверждение с диффом «было → стало».
+- **Revision-aware publishing** — spreadsheet changes do not go straight to subscribers. A revision first settles while the sheet is being edited, then becomes a publication. Large or suspicious changes can require manual approval with a structural diff.
+- **A parser for real timetables** — subgroups, half-lessons, chained lessons, curator hours, explicit times, shared audiences, trailing notes, and malformed sheet artifacts are handled as domain concepts, not regex accidents.
+- **Personal delivery** — students subscribe to their main group and any observed groups; teachers can bind themselves by surname and receive their own teaching schedule.
+- **Groups, chats, and channels** — the same revision pipeline feeds private messages, configured group chats, and moderated channels without duplicating business logic.
+- **No duplicate messages** — old schedule messages are replaced after delivery, so the visible schedule is always the latest one and re-sending a day is safe.
+- **Human-readable diffs** — users see what changed in their group: moved, removed, and added lessons, rather than receiving an unexplained new table.
+- **Search inside the day** — one-off lookup by group, teacher, or room with fuzzy matching for teacher names.
+- **Telegram-native administration** — users, bans, sheet bindings, group aliases, calendar previews, XLSX export, re-parsing, re-sending, delivery errors, and mass broadcasts are managed inside the bot itself.
 
-**Парсер, который понимает настоящее расписание.** Полупары с делением
-слота пополам, подгруппы, цепочки занятий, кураторские часы, заимствованные
-аудитории: всё это разбирается корректно, а регрессии ловятся тестами
-на снимках реальных таблиц.
+## 🧠 How it works
 
-**Доставка без дублей.** Старое сообщение заменяется новым: чат всегда
-показывает актуальную версию, а повторный прогон рассылки не создаёт
-дублей, поэтому досылка любого дня безопасна по определению.
+```text
+Google Sheets → snapshot → timetable parser → revision pipeline → audience planner → Telegram delivery
+```
 
-**Подсветка изменений.** Обновление показывает, что изменилось именно
-в группе юзера: какая пара переехала, что убрали, что добавили.
+Timetabler polls the bound spreadsheet for the relevant study day. The raw grid is normalized, hashed, parsed, and resolved into lessons with concrete timing. If the content changed, the bot creates or refreshes a revision.
 
-## Внутри бота
+A revision is not just a database row: it has an explicit lifecycle. New schedules can settle quickly, while edits wait for stable polls or a settling timeout. Rollbacks to the already published content are discarded. Structural diffs are computed against the parent revision and stored in a machine-readable form; presentation formatting happens only at the Telegram boundary.
 
-Первый запуск начинается с выбора роли, и дальше бот подстраивается
-под человека. Учащийся выбирает свою группу и при желании наблюдает
-другие. Режим подгруппы запоминается для каждой группы отдельно.
-Преподаватель находит себя по фамилии, и бот ведёт его собственное
-расписание: в главном меню живёт виджет «какая пара идёт и что дальше»,
-а куратор видит в нём раздельно свои занятия и занятия курируемой группы.
+After approval, the publication pipeline plans the audience, creates delivery rows, sends messages through channel/chat/direct delivery services, finalizes the revision, reports operational statistics to the creator, and distributes the XLSX copy to recipients who enabled it.
 
-Поиск по расписанию дня работает по группе, преподавателю и аудитории,
-причём нечёткий ввод прощает опечатки. Рассылку можно перевести в тихий
-режим: обновления приходят без звука. Обратная связь уходит автору
-в один тап, и ответ возвращается тем же путём.
+## 📱 Inside the bot
 
-Групповые чаты получают расписание выбранных групп с опциональным
-закрепом сообщения, каналы проходят модерацию и несут полное расписание
-дня. Всё управление собрано в панели прямо внутри бота: пользователи
-и баны, привязка таблиц по дням недели, алиасы групп, календарь с превью
-и экспортом в XLSX, досылка и перепарсинг любого дня, массовые рассылки
-с фильтрами по курсам и специальностям, в том числе отложенные.
-Ни один сценарий не требует похода в базу руками.
+The first launch asks whether the user is a student or a teacher. Students choose their main group and can observe additional groups. Teachers find themselves by surname, after which the bot builds their personal schedule view and can also follow a group they supervise.
 
-## Запуск
+The main menu is intentionally compact:
 
-Требуется Python 3.13+, PostgreSQL, токен бота и service-account ключ
-Google с доступом к таблицам.
+- **Today / next study day** — personal schedule messages;
+- **Search** — one-off lookup by group, teacher, or room;
+- **Subscriptions** — main group, observed groups, teacher subscriptions, and teacher identity;
+- **Chats** — schedule setup for group chats where the user is an administrator;
+- **Feedback** — direct contact with the bot author.
 
-```bash
+Teacher search is deliberately separate from teacher subscription. Looking up a teacher once happens in search; subscribing to future updates happens either in the subscriptions hub or through a contextual button attached to the teacher search result.
+
+## 🛠 Administration
+
+The creator gets a control panel inside Telegram rather than a separate web interface:
+
+- user list, activity, roles, bans, and delivery state;
+- spreadsheet bindings by weekday;
+- study group numbers and aliases;
+- schedule calendar with previews and XLSX export;
+- manual approval or rejection of large revisions;
+- re-parse and re-send operations for any date;
+- connected chats, channels, and delivery errors;
+- immediate or scheduled mass broadcasts filtered by courses, specialties, groups, or subscription count.
+
+## 🚀 Quickstart
+
+Requirements:
+
+- Python 3.13+
+- PostgreSQL
+- a Telegram bot token
+- a Google service-account JSON key with access to the timetable spreadsheets
+- [`uv`](https://docs.astral.sh/uv/)
+
+Install and configure:
+
+```console
 uv sync
-cp secret_data/config.example.toml secret_data/config.toml   # заполнить
-.venv/bin/alembic upgrade head
+cp secret_data/config.example.toml secret_data/config.toml
+```
+
+Fill in `secret_data/config.toml`:
+
+```toml
+[bot]
+token = "..."
+creator_id = 123456789
+
+[postgres]
+host = "localhost"
+port = 5432
+user = "postgres"
+password = "postgres"
+name = "timetabler"
+
+[google]
+credentials_path = "secret_data/credentials.json"
+```
+
+Share the timetable spreadsheets with the service-account email, then run migrations and start the bot:
+
+```console
+uv run alembic upgrade head
 uv run python -m timetabler
 ```
 
-Проверка кода перед коммитом: `just verify` для линтера и типов,
-`pytest tests/` для тестов.
+For development:
 
-## Стек
+```console
+just verify                 # ruff + strict mypy
+.venv/bin/python -m pytest tests/ -q
+just watch                  # restart the bot on Python changes
+```
 
-aiogram 3 с aiogram-dialog · dishka · SQLAlchemy async поверх asyncpg ·
-Alembic · Google Sheets API · uv и just
+## 🏗 Architecture
 
-Слои проекта: `domain → application → infrastructure → presentation`.
-Архитектурные инварианты и операционные заметки собраны в [AGENTS.md](AGENTS.md).
+The codebase follows a strict layered direction:
 
-## License
+```text
+domain → application → infrastructure → presentation
+```
 
-MIT · [LICENSE](LICENSE)
+- `domain` contains timetable, revision, timing, user, group, and recipient concepts.
+- `application` contains use cases, operational models, ports, scheduling workflows, delivery planning, and administration logic.
+- `infrastructure` contains Google Sheets, parsing, configuration, and PostgreSQL adapters.
+- `presentation` contains Telegram handlers, aiogram-dialog windows, rich message rendering, and Telegram adapters.
+- `bootstrap` is the only composition root.
+
+Repositories are exposed as narrow use-case-oriented ports. Revision state transitions, publication preparation, delivery execution, and finalization are explicit application services rather than hidden DAO side effects.
+
+Operational invariants, deployment notes, parser rules, database transaction boundaries, and architectural constraints are documented in [AGENTS.md](AGENTS.md).
+
+## Stack
+
+aiogram 3 · aiogram-dialog · dishka · SQLAlchemy async · asyncpg · Alembic · Google Sheets API · uv · just
+
+---
+
+MIT 2025-2026 | made by [kolo](https://t.me/kolo_id) 🦀

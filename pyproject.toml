@@ -1,7 +1,7 @@
 [project]
 name = "timetabler"
 version = "0.1.0"
-description = "Timetabler — schedule broadcasting bot for NGAEK"
+description = "Self-hosted Telegram bot that turns Google Sheets timetables into live revision-aware schedule subscriptions"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -47,7 +47,7 @@ build-backend = "uv_build"
 [tool.mypy]
 strict = true
 ignore_missing_imports = true
-files = ["src/timetabler", "tests"]
+files = ["src/timetabler"]
 
 [[tool.mypy.overrides]]
 module = "tests.*"
