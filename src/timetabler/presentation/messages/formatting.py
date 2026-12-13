@@ -7,6 +7,22 @@ def fmt_age(seconds: float) -> str:
     return f"{minutes // 60} ч {minutes % 60} мин"
 
 
+
+def humanize_seconds(seconds: int) -> str:
+    if seconds < 60:
+        return f"{seconds} сек"
+    minutes, secs = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    parts = []
+    if hours:
+        parts.append(f"{hours} ч")
+    if minutes:
+        parts.append(f"{minutes} мин")
+    if secs:
+        parts.append(f"{secs} сек")
+    return " ".join(parts)
+
+
 def section(title: str, rows: list[str]) -> str:
     if not rows:
         return ""

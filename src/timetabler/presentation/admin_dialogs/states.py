@@ -23,6 +23,7 @@ class AdminPanelSG(StatesGroup):
     sheet_detail = State()
     sheet_set_input = State()
     sheets_settings = State()
+    setting_card = State()
     setting_input = State()
     schedule_view = State()
     schedule_day = State()
