@@ -24,6 +24,7 @@ from timetabler.application.ports.repositories import (
     UserSubscriptionRepository,
 )
 from timetabler.application.administration.feedback import FeedbackService
+from timetabler.application.administration.logs import LogsService
 from timetabler.application.recipients.user_moderation import UserModerationService
 from timetabler.application.recipients.user_preferences import UserPreferenceService
 from timetabler.application.recipients.user_registry import UserRegistry
@@ -55,6 +56,7 @@ def test_composition_root_binds_sender_ports_and_leaf_adapters() -> None:
                 assert await container.get(port) is not None
             async with container() as request:
                 assert await request.get(PublishRevision) is not None
+                assert await request.get(LogsService) is not None
                 assert await request.get(FeedbackService) is not None
                 for service in (
                     UserRegistry,

@@ -87,7 +87,7 @@ class StudyGroupsDAO(SqlAlchemyDAO, StudyGroupRepository, StudyGroupUsageReposit
             group_chats=group_chats,
         )
 
-    async def _count(self, query: Select[tuple[int]]) -> int:
+    async def _count(self, query: Select[int]) -> int:
         return int((await self.execute(query)).scalar_one())
 
     def _map_to_domain(self, orm_group: OrmStudyGroup) -> StudyGroup:

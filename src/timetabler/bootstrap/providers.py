@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from collections.abc import AsyncIterable
 from zoneinfo import ZoneInfo
 
@@ -7,6 +8,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from timetabler.application.administration.chat_log import ChatLogService
+from timetabler.application.administration.logs import LogsService
 from timetabler.application.administration.delivery_errors import DeliveryErrorsService
 from timetabler.application.administration.feedback import FeedbackService
 from timetabler.application.administration.record_chat_message import RecordGroupChatMessage
@@ -341,6 +343,10 @@ class AppConfigProvider(Provider):
     @provide
     def get_messages_config(self, revisions_config: RevisionsConfig) -> MessagesConfig:
         return MessagesConfig(update_timezone=revisions_config.update_timezone)
+
+    @provide
+    def get_logs_service(self) -> LogsService:
+        return LogsService(Path("logs/logs.log"))
 
     @provide
     def get_lesson_timing_config(self, app_config: AppConfig) -> LessonTimingConfig:
