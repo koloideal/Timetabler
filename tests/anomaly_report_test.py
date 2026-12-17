@@ -6,7 +6,7 @@ from aiogram.types import InputRichBlockDetails, InputRichBlockParagraph, InputR
 from timetabler.application.models import RevisionAnomalyReport
 from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
 from timetabler.domain.schedule_anomalies import ScheduleAnomalyKind, detect_schedule_anomalies
-from timetabler.presentation.messages.anomaly_report import anomaly_report_blocks
+from timetabler.presentation.messages.anomaly_report import anomaly_report_blocks, anomaly_scan_blocks
 from timetabler.presentation.messages.config import MessagesConfig
 from tests.schedule_anomalies_test import lesson
 
@@ -103,3 +103,25 @@ def test_report_groups_anomaly_kinds_with_short_plural_summaries() -> None:
     assert "Преподаватели в двух местах" in text
     assert "Аудитории заняты дважды" in text
     assert any(a.kind == ScheduleAnomalyKind.GROUP_TIME_OVERLAP for a in report.anomalies)
+
+
+def test_scan_report_has_retrospective_status_without_review_deadline() -> None:
+    report = _report([
+        lesson(subject="Математика", teacher="Иванов И.И.", audience="101"),
+        lesson(subject="Физика", teacher="Петров П.П.", audience="102", position=2),
+    ])
+
+    blocks = anomaly_scan_blocks(
+        report.revision,
+        report.anomalies,
+        42,
+        MessagesConfig(update_timezone="Europe/Minsk"),
+    )
+    text = _texts(blocks)
+
+    InputRichMessage(blocks=blocks)
+    assert "Проверка расписания · 05.11" in text
+    assert "финальная ревизия · занятий: 42" in text
+    assert "нужна проверка: 1" in text
+    assert "на исправления до" not in text
+    assert "Пересечения у групп" in text

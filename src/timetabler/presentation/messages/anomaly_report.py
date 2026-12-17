@@ -13,9 +13,13 @@ from aiogram.types import (
 )
 
 from timetabler.application.models import RevisionAnomalyReport
-from timetabler.domain.revisions import RevisionKind
+from timetabler.domain.revisions import Revision, RevisionKind
 from timetabler.domain.schedule import ResolvedLesson
-from timetabler.domain.schedule_anomalies import ScheduleAnomaly, ScheduleAnomalyKind
+from timetabler.domain.schedule_anomalies import (
+    ScheduleAnomaly,
+    ScheduleAnomalyKind,
+    ScheduleAnomalySeverity,
+)
 from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.presentation.messages.formatting import format_range, humanize_seconds
 
@@ -155,6 +159,47 @@ def _kind_details(
     )
 
 
+def _severity_counts(anomalies: Iterable[ScheduleAnomaly]) -> tuple[int, int, int]:
+    items = tuple(anomalies)
+    critical = sum(
+        anomaly.severity == ScheduleAnomalySeverity.CRITICAL for anomaly in items
+    )
+    warning = sum(
+        anomaly.severity == ScheduleAnomalySeverity.WARNING for anomaly in items
+    )
+    info = sum(
+        anomaly.severity == ScheduleAnomalySeverity.INFO for anomaly in items
+    )
+    return critical, warning, info
+
+
+def _counts_text(critical: int, warning: int, info: int) -> str:
+    return " · ".join(
+        part
+        for part in (
+            f"🔴 {critical}" if critical else "",
+            f"🟡 {warning}" if warning else "",
+            f"⚪ {info}" if info else "",
+        )
+        if part
+    )
+
+
+def _anomaly_details_blocks(
+    anomalies: Iterable[ScheduleAnomaly],
+) -> list[InputRichBlockUnion]:
+    grouped: dict[ScheduleAnomalyKind, list[ScheduleAnomaly]] = {}
+    for anomaly in anomalies:
+        grouped.setdefault(anomaly.kind, []).append(anomaly)
+    ordered_groups = sorted(
+        grouped.items(), key=lambda item: (_kind_order(item[0]), item[0].value)
+    )
+    return [
+        _kind_details(anomaly_kind, items, is_open=index == 0)
+        for index, (anomaly_kind, items) in enumerate(ordered_groups)
+    ]
+
+
 def anomaly_report_blocks(
     report: RevisionAnomalyReport, config: MessagesConfig
 ) -> list[InputRichBlockUnion]:
@@ -173,15 +218,7 @@ def anomaly_report_blocks(
         if revision.kind == RevisionKind.NEW
         else _groups_text(revision.changed_groups) or "—"
     )
-    counts = " · ".join(
-        part
-        for part in (
-            f"🔴 {report.critical_count}" if report.critical_count else "",
-            f"🟡 {report.warning_count}" if report.warning_count else "",
-            f"⚪ {report.info_count}" if report.info_count else "",
-        )
-        if part
-    )
+    counts = _counts_text(report.critical_count, report.warning_count, report.info_count)
     blocks: list[InputRichBlockUnion] = [
         InputRichBlockSectionHeading(
             text=f"🚨 Аномалии расписания · {revision.for_date.strftime('%d.%m')}",
@@ -200,12 +237,38 @@ def anomaly_report_blocks(
         ),
         InputRichBlockDivider(),
     ]
-    grouped: dict[ScheduleAnomalyKind, list[ScheduleAnomaly]] = {}
-    for anomaly in report.anomalies:
-        grouped.setdefault(anomaly.kind, []).append(anomaly)
-    ordered_groups = sorted(
-        grouped.items(), key=lambda item: (_kind_order(item[0]), item[0].value)
+    blocks += _anomaly_details_blocks(report.anomalies)
+    return blocks
+
+
+def anomaly_scan_blocks(
+    revision: Revision,
+    anomalies: Iterable[ScheduleAnomaly],
+    lesson_count: int,
+    config: MessagesConfig,
+) -> list[InputRichBlockUnion]:
+    items = tuple(anomalies)
+    critical, warning, info = _severity_counts(items)
+    blocking = critical + warning
+    counts = _counts_text(critical, warning, info)
+    weekday = config.weekdays_short[revision.weekday]
+    status = (
+        f"🚨 нужна проверка: {blocking}" if blocking
+        else "✅ проверка не требуется"
     )
-    for index, (anomaly_kind, anomalies) in enumerate(ordered_groups):
-        blocks.append(_kind_details(anomaly_kind, anomalies, is_open=index == 0))
+    blocks: list[InputRichBlockUnion] = [
+        InputRichBlockSectionHeading(
+            text=f"🔎 Проверка расписания · {revision.for_date.strftime('%d.%m')}",
+            size=2,
+        ),
+        InputRichBlockParagraph(text=[
+            RichTextBold(text=f"#{revision.id} · {revision.for_date.strftime('%d.%m.%Y')} ({weekday})"),
+            f" · финальная ревизия · занятий: {lesson_count}",
+        ]),
+        InputRichBlockParagraph(
+            text=status + (f" · {counts}" if counts else "")
+        ),
+        InputRichBlockDivider(),
+    ]
+    blocks += _anomaly_details_blocks(items)
     return blocks
