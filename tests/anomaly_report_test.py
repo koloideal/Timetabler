@@ -125,3 +125,21 @@ def test_scan_report_has_retrospective_status_without_review_deadline() -> None:
     assert "нужна проверка: 1" in text
     assert "на исправления до" not in text
     assert "Пересечения у групп" in text
+
+
+def test_room_card_marks_inherited_base_audience_and_subgroup_position() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=2124, subject="Иностранный язык", subgroup=1),
+        lesson(group_id=3125, subject="Информатика", audience="31", teacher="Шинкевич Е.В."),
+    ], {2124: "31"})
+    report = RevisionAnomalyReport(
+        revision=_revision(),
+        anomalies=tuple(anomalies),
+        review_seconds=600,
+        detected_at=datetime.now(UTC),
+    )
+
+    text = _texts(_blocks(report))
+
+    assert "ауд. 31 (базовая)" in text
+    assert "2124 · №1 · 1 пг · «Иностранный язык»" in text

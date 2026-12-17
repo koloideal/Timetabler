@@ -56,29 +56,47 @@ def _time_text(anomaly: ScheduleAnomaly) -> str:
     return format_range(anomaly.start, anomaly.end)
 
 
-def _lesson_line(lesson: ResolvedLesson, *, show_group: bool) -> str:
+def _lesson_line(
+    lesson: ResolvedLesson,
+    *,
+    show_group: bool,
+    inferred_audience: str | None = None,
+) -> str:
     prefix: list[str] = []
     if show_group:
         prefix.append(str(lesson.group_id))
     if lesson.position is not None:
         prefix.append(f"№{lesson.position}")
-    head = " ".join(prefix)
+    if lesson.subgroup is not None:
+        prefix.append(f"{lesson.subgroup} пг")
+    head = " · ".join(prefix)
     if head:
         head += " · "
-    subgroup = f" · {lesson.subgroup} пг" if lesson.subgroup is not None else ""
     details = []
     if lesson.teacher:
         details.append(_clean(lesson.teacher))
     if lesson.audience:
         details.append(f"ауд. {_clean(lesson.audience)}")
+    elif inferred_audience:
+        details.append(f"ауд. {_clean(inferred_audience)} (базовая)")
     suffix = f" — {', '.join(details)}" if details else ""
-    return f"• {head}«{_clean(lesson.subject)}»{subgroup}{suffix}"
+    return f"• {head}«{_clean(lesson.subject)}»{suffix}"
 
 
 def _lesson_lines(
-    lessons: Iterable[ResolvedLesson], *, show_group: bool
+    lessons: Iterable[ResolvedLesson],
+    *,
+    show_group: bool,
+    inferred_audience: str | None = None,
 ) -> str:
-    return "\n".join(_lesson_line(lesson, show_group=show_group) for lesson in lessons)
+    return "\n".join(
+        _lesson_line(
+            lesson,
+            show_group=show_group,
+            inferred_audience=inferred_audience,
+        )
+        for lesson in lessons
+    )
 
 
 def _headline(anomaly: ScheduleAnomaly) -> str:
@@ -114,7 +132,16 @@ def _anomaly_card(anomaly: ScheduleAnomaly) -> InputRichBlockParagraph:
             ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED,
             ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED,
         }
-        body = "\n" + _lesson_lines(anomaly.lessons[:2], show_group=multi_group)
+        inferred_audience = (
+            anomaly.audiences[0]
+            if anomaly.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED and anomaly.audiences
+            else None
+        )
+        body = "\n" + _lesson_lines(
+            anomaly.lessons[:2],
+            show_group=multi_group,
+            inferred_audience=inferred_audience,
+        )
     text: list[RichTextUnion] = [
         RichTextBold(text=_headline(anomaly)),
         body,
