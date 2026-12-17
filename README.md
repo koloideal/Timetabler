@@ -14,6 +14,7 @@
 ## ✨ Features
 
 - **Revision-aware publishing** — spreadsheet changes do not go straight to subscribers. A revision first settles while the sheet is being edited, then becomes a publication. Large or suspicious changes can require manual approval with a structural diff.
+- **Schedule quality guard** — overlapping group lessons, double-booked teachers or rooms, missing slots, duplicate rows, and curator-hour-only snapshots are detected before publication. Responsible schedule admins receive a rich anomaly report and get a configurable correction window.
 - **A parser for real timetables** — subgroups, half-lessons, chained lessons, curator hours, explicit times, shared audiences, trailing notes, and malformed sheet artifacts are handled as domain concepts, not regex accidents.
 - **Personal delivery** — students subscribe to their main group and any observed groups; teachers can bind themselves by surname and receive their own teaching schedule.
 - **Groups, chats, and channels** — the same revision pipeline feeds private messages, configured group chats, and moderated channels without duplicating business logic.
@@ -30,9 +31,9 @@ Google Sheets → snapshot → timetable parser → revision pipeline → audien
 
 Timetabler polls the bound spreadsheet for the relevant study day. The raw grid is normalized, hashed, parsed, and resolved into lessons with concrete timing. If the content changed, the bot creates or refreshes a revision.
 
-A revision is not just a database row: it has an explicit lifecycle. New schedules can settle quickly, while edits wait for stable polls or a settling timeout. Rollbacks to the already published content are discarded. Structural diffs are computed against the parent revision and stored in a machine-readable form; presentation formatting happens only at the Telegram boundary.
+A revision is not just a database row: it has an explicit lifecycle. New schedules can settle quickly, while edits wait for stable polls or a settling timeout. If a stable revision contains blocking anomalies, it enters an anomaly review state: admins are notified and the publication pipeline pauses long enough for the sheet to be corrected. Rollbacks to the already published content are discarded. Structural diffs are computed against the parent revision and stored in a machine-readable form; presentation formatting happens only at the Telegram boundary.
 
-After approval, the publication pipeline plans the audience, creates delivery rows, sends messages through channel/chat/direct delivery services, finalizes the revision, reports operational statistics to the creator, and distributes the XLSX copy to recipients who enabled it.
+After approval, the publication pipeline plans the audience, creates delivery rows, sends messages through channel/chat/direct delivery services, finalizes the revision, reports operational statistics to the creator, and distributes the XLSX copy to schedule admins.
 
 ## 📱 Inside the bot
 
@@ -52,11 +53,11 @@ Teacher search is deliberately separate from teacher subscription. Looking up a 
 
 The creator gets a control panel inside Telegram rather than a separate web interface:
 
-- user list, activity, roles, bans, and delivery state;
+- user list, activity, roles, schedule admins, bans, and delivery state;
 - spreadsheet bindings by weekday;
 - study group numbers and aliases;
 - schedule calendar with previews and XLSX export;
-- manual approval or rejection of large revisions;
+- manual approval or rejection of large revisions, plus a configurable anomaly correction window;
 - re-parse and re-send operations for any date;
 - connected chats, channels, and delivery errors;
 - immediate or scheduled mass broadcasts filtered by courses, specialties, groups, or subscription count.
