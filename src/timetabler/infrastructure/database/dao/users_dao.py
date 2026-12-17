@@ -239,13 +239,11 @@ class UsersDAO(
 
         return self._map_to_domain(orm_user)
 
-    async def set_xlsx_recipient(
-        self, user_id: int, enabled: bool
-    ) -> User | None:
+    async def set_schedule_admin(self, user_id: int, enabled: bool) -> User | None:
         stmt = (
             update(OrmUser)
             .where(OrmUser.user_id == user_id)
-            .values(xlsx_recipient=enabled)
+            .values(is_schedule_admin=enabled)
             .returning(OrmUser)
         )
         result = await self.execute(stmt)
@@ -256,9 +254,9 @@ class UsersDAO(
 
         return self._map_to_domain(orm_user)
 
-    async def get_xlsx_recipients(self) -> list[User]:
+    async def get_schedule_admins(self, creator_id: int) -> list[User]:
         query = select(OrmUser).where(
-            OrmUser.xlsx_recipient.is_(True),
+            (OrmUser.is_schedule_admin.is_(True)) | (OrmUser.user_id == creator_id),
             OrmUser.is_banned.is_(False),
             OrmUser.bot_blocked.is_(False),
         )
@@ -403,7 +401,7 @@ class UsersDAO(
             self_teacher=orm_user.self_teacher,
             main_group=orm_user.main_group,
             teachers=list(orm_user.teachers),
-            xlsx_recipient=orm_user.xlsx_recipient,
+            is_schedule_admin=orm_user.is_schedule_admin,
         )
 
     def _map_to_account(self, orm_user: OrmUser) -> UserAccount:

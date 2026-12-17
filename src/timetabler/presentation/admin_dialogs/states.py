@@ -8,7 +8,7 @@ class AdminPanelSG(StatesGroup):
     user_del_confirm = State()
     delivery_errors = State()
     delivery_error_detail = State()
-    xlsx_recipients = State()
+    schedule_admins = State()
     user_message_input = State()
     chats_list = State()
     chat_detail = State()

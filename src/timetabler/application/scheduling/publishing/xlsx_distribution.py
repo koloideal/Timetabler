@@ -3,7 +3,7 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from timetabler.application.config import RevisionsConfig
+from timetabler.application.config import CreatorConfig, RevisionsConfig
 from timetabler.application.exceptions import SheetAccessError
 from timetabler.application.models import RevisionXlsxDocument
 from timetabler.application.ports import CreatorNotifier, RevisionDocumentSender
@@ -28,6 +28,7 @@ class XlsxDistributionService:
         revisions_dao: RevisionReadRepository,
         notifier: CreatorNotifier,
         config: RevisionsConfig,
+        creator_config: CreatorConfig,
         sheets_service: SheetsService,
     ) -> None:
         self.sender = sender
@@ -37,11 +38,12 @@ class XlsxDistributionService:
         self.revisions_dao = revisions_dao
         self.notifier = notifier
         self.config = config
+        self.creator_id = creator_config.creator_id
         self.sheets_service = sheets_service
         self._events = logging.getLogger("events")
 
     async def send_for_revision(self, revision: Revision) -> None:
-        recipients = await self.users_dao.get_xlsx_recipients()
+        recipients = await self.users_dao.get_schedule_admins(self.creator_id)
         if not recipients:
             return
         try:

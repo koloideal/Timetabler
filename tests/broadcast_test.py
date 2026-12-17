@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
-from timetabler.application.config import RevisionsConfig
+from timetabler.application.config import CreatorConfig, RevisionsConfig
 from timetabler.application.models import Delivery, DeliveryKind, DeliveryStatus, SentMessage, UserDeliveryState
 from timetabler.application.ports import ChatDelivery
 from timetabler.application.ports.repositories import RevisionReadRepository, StudyGroupRepository
@@ -191,8 +191,13 @@ class FakeUsersDAO:
         if user_id in self.users:
             self.blocked[user_id] = blocked
 
-    async def get_xlsx_recipients(self):
-        return []
+    async def get_schedule_admins(self, creator_id: int):
+        return [
+            user for user in self.users.values()
+            if user.is_effective_schedule_admin(creator_id)
+            and not user.is_banned
+            and not self.blocked.get(user.user_id, False)
+        ]
 
 
 class FakeGroupChatsDAO:
@@ -458,6 +463,7 @@ class PublishingHarness:
             self.revisions_dao,
             self.notifier,
             self.config,
+            CreatorConfig(CREATOR_ID),
             None,
         )
         transitions = RevisionTransitions(self.revisions_dao)
@@ -1030,6 +1036,30 @@ def test_mode_for_defaults_to_all() -> None:
     user2 = _user(subgroup_modes={2124: SubgroupMode.SECOND})
     assert user2.mode_for(2124) == "2"
     assert user2.mode_for(9999) == "a"
+
+
+def test_xlsx_distribution_targets_schedule_admins_and_creator() -> None:
+    asyncio.run(_test_xlsx_distribution_targets_schedule_admins_and_creator())
+
+
+async def _test_xlsx_distribution_targets_schedule_admins_and_creator() -> None:
+    class FakeSheetExporter:
+        async def export_xlsx(self, for_date):
+            return b"xlsx"
+
+    creator = _user(user_id=CREATOR_ID, groups=())
+    admin = _user(user_id=99, username="admin", groups=(), is_schedule_admin=True)
+    regular = _user(user_id=100, username="regular", groups=())
+    sender = FakeSender()
+    rev = _revision(status="published", kind="new")
+    service = make_service(
+        users=(creator, admin, regular), sender=sender, revisions=[rev]
+    )
+    service.xlsx_distribution.sheets_service = FakeSheetExporter()
+
+    await service.xlsx_distribution.send_for_revision(rev)
+
+    assert {doc["chat_id"] for doc in sender.documents} == {CREATOR_ID, 99}
 
 
 def test_deliver_xlsx_sends_document_with_change_number() -> None:

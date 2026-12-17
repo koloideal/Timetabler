@@ -22,7 +22,6 @@ from timetabler.application.config import RevisionsConfig, CreatorConfig
 from timetabler.application.models import UserAccount
 from timetabler.application.recipients.user_directory import UserDirectory
 from timetabler.application.recipients.user_moderation import UserModerationService
-from timetabler.application.recipients.user_preferences import UserPreferenceService
 from timetabler.application.scheduling.browse import fuzzy_match
 from timetabler.domain.users import User, UserRole
 from timetabler.presentation.admin_dialogs.shared import (
@@ -37,6 +36,8 @@ def _user_icons(user: User, creator_id: int, bot_blocked: bool = False) -> str:
     if user.user_id == creator_id:
         return "👑 "
     icons = ""
+    if user.is_effective_schedule_admin(creator_id):
+        icons += "🛡"
     if user.is_banned:
         icons += "🔴"
     if bot_blocked:
@@ -79,18 +80,21 @@ def _user_filters() -> tuple[tuple[str, str], ...]:
         ("all", "👥 все"),
         ("student", "🎓 студенты"),
         ("teacher", "👨‍🏫 преподаватели"),
+        ("schedule_admin", "🛡 админы расписания"),
         ("muted", "🔕 без звука"),
         ("banned", "🔴 забанены"),
         ("blocked", "🚫 заблокировали бота"),
     )
 
 
-def _user_filter_match(account: UserAccount, flt: str) -> bool:
+def _user_filter_match(account: UserAccount, flt: str, creator_id: int) -> bool:
     user = account.user
     if flt == "student":
         return user.role == UserRole.STUDENT
     if flt == "teacher":
         return user.role == UserRole.TEACHER
+    if flt == "schedule_admin":
+        return user.is_effective_schedule_admin(creator_id)
     if flt == "muted":
         return not user.notifications_enabled
     if flt == "banned":
@@ -130,7 +134,7 @@ async def get_users_list_data(
     accounts = await user_directory.list_accounts()
     total = len(accounts)
     if flt != "all":
-        accounts = [a for a in accounts if _user_filter_match(a, flt)]
+        accounts = [a for a in accounts if _user_filter_match(a, flt, config.creator_id)]
     filtered = len(accounts)
     if query:
         matched_names = set(
@@ -198,7 +202,7 @@ async def on_user_selected(
 ) -> None:
     back_keys = {
         AdminPanelSG.group_users.state: "group_users",
-        AdminPanelSG.xlsx_recipients.state: "xlsx_recipients",
+        AdminPanelSG.schedule_admins.state: "schedule_admins",
     }
     current = (
         manager.current_context().state.state if manager.has_context() else ""
@@ -263,9 +267,14 @@ async def get_user_detail_data(
         "ban_button_text": "🟢 Разблокировать" if user.is_banned else "🔴 Заблокировать",
         "can_ban": can_ban,
         "can_delete": not target_is_creator,
-        "xlsx_button_text": (
-            "📊 XLSX-рассылка: ✅" if user.xlsx_recipient
-            else "📊 XLSX-рассылка: ❌"
+        "can_toggle_admin": not target_is_creator,
+        "schedule_admin_status": (
+            "✅ да" if user.is_effective_schedule_admin(config.creator_id) else "—"
+        ),
+        "admin_button_text": (
+            "🛡 Админ расписания: ✅"
+            if user.is_effective_schedule_admin(config.creator_id)
+            else "🛡 Админ расписания: ❌"
         ),
     }
 
@@ -294,38 +303,48 @@ async def on_ban_toggle(
 
 
 @inject
-async def on_xlsx_toggle(
+async def on_schedule_admin_toggle(
     call: CallbackQuery,
     button: Button,
     manager: DialogManager,
-    preferences: FromDishka[UserPreferenceService],
+    moderation: FromDishka[UserModerationService],
+    config: FromDishka[CreatorConfig],
 ) -> None:
     user_id = manager.dialog_data.get("selected_user_id")
     if not user_id:
         await call.answer("❌ Пользователь не найден", show_alert=True)
         return
-    updated = await preferences.toggle_xlsx_recipient(user_id)
+    if user_id == config.creator_id:
+        await call.answer("👑 Creator всегда админ расписания", show_alert=True)
+        return
+    updated = await moderation.toggle_schedule_admin(user_id)
     if updated:
         await call.answer(
-            "📊 XLSX-рассылка включена" if updated.xlsx_recipient
-            else "📊 XLSX-рассылка выключена"
+            "🛡 Админ расписания назначен"
+            if updated.is_effective_schedule_admin(config.creator_id)
+            else "🛡 Админ расписания снят"
         )
     else:
         await call.answer("❌ Не удалось обновить", show_alert=True)
 
 
 @inject
-async def get_xlsx_recipients_data(
+async def get_schedule_admins_data(
     dialog_manager: DialogManager,
-    preferences: FromDishka[UserPreferenceService],
+    user_directory: FromDishka[UserDirectory],
     config: FromDishka[CreatorConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    recipients = await preferences.xlsx_recipients()
+    accounts = await user_directory.list_accounts()
+    admins = [
+        account.user for account in accounts
+        if account.user.is_effective_schedule_admin(config.creator_id)
+    ]
+    admins.sort(key=lambda u: (u.user_id != config.creator_id, (u.username or "").lower(), u.user_id))
     return {
-        "users": _user_rows(recipients, config.creator_id),
-        "total": len(recipients),
-        "has_recipients": bool(recipients),
+        "users": _user_rows(admins, config.creator_id),
+        "total": len(admins),
+        "has_recipients": bool(admins),
     }
 
 
@@ -354,7 +373,7 @@ async def on_detail_back(call: CallbackQuery, button: Button, manager: DialogMan
         "delivery_error_detail": AdminPanelSG.delivery_error_detail,
         "group_users": AdminPanelSG.group_users,
         "users_list": AdminPanelSG.users_list,
-        "xlsx_recipients": AdminPanelSG.xlsx_recipients,
+        "schedule_admins": AdminPanelSG.schedule_admins,
     }
     await manager.switch_to(
         targets.get(manager.dialog_data.get("user_detail_back") or "", AdminPanelSG.users_list)
@@ -419,9 +438,9 @@ def build_user_windows() -> list[Window]:
                 when="has_query",
             ),
             SwitchTo(
-                Const("📊 XLSX-получатели"),
-                id="xlsx_recipients_open",
-                state=AdminPanelSG.xlsx_recipients,
+                Const("🛡 Админы расписания"),
+                id="schedule_admins_open",
+                state=AdminPanelSG.schedule_admins,
             ),
             SwitchTo(Const("◀️ Назад"), id="back_main_users", state=AdminPanelSG.main),
             MessageInput(on_user_search_input, content_types=["text"]),
@@ -429,38 +448,39 @@ def build_user_windows() -> list[Window]:
             getter=get_users_list_data,
         ),
         Window(
-            Format("<b>📊 XLSX-получатели</b>\n\nВсего: {total}"),
+            Format("<b>🛡 Админы расписания</b>\n\nВсего: {total}"),
             Const(
-                "\n\nЭтим людям при выходе расписания уходит xlsx-файл.",
+                "\n\nОни получают XLSX каждой ревизии и предпубликационные отчёты об аномалиях.",
                 when="has_recipients",
             ),
             Const(
-                "\n\nСписок пуст — включайте «📊 XLSX-рассылка» в карточке "
+                "\n\nСписок пуст — назначайте «🛡 Админ расписания» в карточке "
                 "пользователя.",
                 when="not has_recipients",
             ),
             ScrollingGroup(
                 Select[str](
                     Format("{item[0]}"),
-                    id="xlsx_recipient_select",
+                    id="schedule_admin_select",
                     item_id_getter=lambda x: x[1],
                     items="users",
                     on_click=on_user_selected,
                 ),
-                id="xlsx_recipients_scroll",
+                id="schedule_admins_scroll",
                 width=1,
                 height=7,
                 hide_on_single_page=True,
                 when="has_recipients",
             ),
-            SwitchTo(Const("◀️ Назад"), id="back_users_xlsx", state=AdminPanelSG.users_list),
-            state=AdminPanelSG.xlsx_recipients,
-            getter=get_xlsx_recipients_data,
+            SwitchTo(Const("◀️ Назад"), id="back_users_schedule_admins", state=AdminPanelSG.users_list),
+            state=AdminPanelSG.schedule_admins,
+            getter=get_schedule_admins_data,
         ),
         Window(
             Format(
                 "<b>👤 {username}</b>  <code>{user_id}</code>\n\n"
                 "<b>Роль:</b> {role}\n"
+                "<b>Админ расписания:</b> {schedule_admin_status}\n"
                 "<b>Статус:</b> {ban_status}\n"
                 "<b>Уведомления:</b> {notify_status}\n\n"
                 "<b>Регистрация:</b> {registered_at}\n"
@@ -476,9 +496,10 @@ def build_user_windows() -> list[Window]:
                 when="can_ban",
             ),
             Button(
-                Format("{xlsx_button_text}"),
-                id="xlsx_toggle",
-                on_click=on_xlsx_toggle,
+                Format("{admin_button_text}"),
+                id="schedule_admin_toggle",
+                on_click=on_schedule_admin_toggle,
+                when="can_toggle_admin",
             ),
             Row(
                 SwitchTo(Const("✉️ Написать"), id="user_write", state=AdminPanelSG.user_message_input),

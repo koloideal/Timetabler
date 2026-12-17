@@ -27,7 +27,10 @@ class User:
     self_teacher: str | None = None
     main_group: int | None = None
     teachers: list[str] = field(default_factory=list)
-    xlsx_recipient: bool = False
+    is_schedule_admin: bool = False
 
     def mode_for(self, group_id: int) -> SubgroupMode:
         return self.subgroup_modes.get(group_id, SubgroupMode.ALL)
+
+    def is_effective_schedule_admin(self, creator_id: int) -> bool:
+        return self.is_schedule_admin or self.user_id == creator_id
