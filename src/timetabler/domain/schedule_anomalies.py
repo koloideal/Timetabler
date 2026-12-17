@@ -85,6 +85,8 @@ def _same_attendance(a: ResolvedLesson, b: ResolvedLesson) -> bool:
 
 
 def _audience(lesson: ResolvedLesson, base_audiences: Mapping[int, str]) -> str | None:
+    if lesson.kind == LessonKind.PE:
+        return lesson.audience
     return lesson.audience or base_audiences.get(lesson.group_id)
 
 
@@ -123,6 +125,28 @@ def _sorted_pair(a: ResolvedLesson, b: ResolvedLesson) -> tuple[ResolvedLesson, 
 
 def _groups(lessons: Sequence[ResolvedLesson]) -> tuple[int, ...]:
     return tuple(sorted({lesson.group_id for lesson in lessons}))
+
+
+def _lesson_identity(lesson: ResolvedLesson) -> tuple[object, ...]:
+    return (
+        lesson.group_id,
+        lesson.position if lesson.position is not None else -1,
+        _norm(lesson.subject),
+        _norm(lesson.teacher),
+        _norm(lesson.audience),
+        lesson.start if lesson.start is not None else -1,
+        lesson.end if lesson.end is not None else -1,
+    )
+
+
+def _dedupe_anomalies(anomalies: list[ScheduleAnomaly]) -> list[ScheduleAnomaly]:
+    deduped: dict[tuple[object, ...], ScheduleAnomaly] = {}
+    for anomaly in anomalies:
+        identity = tuple(sorted(_lesson_identity(lesson) for lesson in anomaly.lessons))
+        key = (anomaly.kind.value, identity)
+        if key not in deduped:
+            deduped[key] = anomaly
+    return list(deduped.values())
 
 
 def detect_schedule_anomalies(
@@ -223,7 +247,7 @@ def detect_schedule_anomalies(
             ))
         else:
             seen_lessons[key] = lesson
-        if LessonFlag.NO_SLOT in lesson.flags:
+        if LessonFlag.NO_SLOT in lesson.flags and lesson.position is not None:
             anomalies.append(ScheduleAnomaly(
                 kind=ScheduleAnomalyKind.NO_SLOT,
                 lessons=(lesson,),
@@ -260,7 +284,7 @@ def detect_schedule_anomalies(
             groups=_groups(ordered),
         ))
     return sorted(
-        anomalies,
+        _dedupe_anomalies(anomalies),
         key=lambda anomaly: (
             anomaly.kind.value,
             anomaly.groups,

@@ -289,7 +289,7 @@ class LessonTimingResolver:
         for i, slot in enumerate(slots):
             slot_start, slot_end = _slot_seconds(slot)
             half_b = parse_time(slot.half_b_start) if slot.half_b_start else None
-            if t == slot_start or (half_b is not None and t == half_b):
+            if t == slot_start or (is_half and half_b is not None and t == half_b):
                 if is_half:
                     half = LessonHalf.A if t == slot_start else LessonHalf.B
                     taken_halves.setdefault(i, set()).add(half)

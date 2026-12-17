@@ -237,3 +237,19 @@ def test_explicit_time_wins_over_untimed_nominal() -> None:
     by_pos = {l.position: l for l in lessons}
     assert by_pos[2].slot == 1
     assert by_pos[1].slot == 2 and "shifted" in by_pos[1].flags
+
+
+def test_regular_lesson_at_half_boundary_keeps_explicit_start() -> None:
+    lessons = resolve([
+        e(3, "Физическая культура и здоровье, 1 уч.ч.", t=(13, 20)),
+        e(4, "Русский язык", "Микула А.А.", None, (14, 10)),
+    ])
+    by_pos = {l.position: l for l in lessons}
+
+    assert format_range(by_pos[3].start, by_pos[3].end) == "13:20-14:05"
+    assert by_pos[4].start == sec(14, 10)
+    assert by_pos[4].end == sec(15, 45)
+    assert "off_grid" in by_pos[4].flags
+    assert not (
+        by_pos[3].start < by_pos[4].end and by_pos[4].start < by_pos[3].end
+    )

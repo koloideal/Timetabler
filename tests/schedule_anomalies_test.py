@@ -161,3 +161,42 @@ def test_parallel_subgroup_lessons_without_joint_copy_still_conflict_teacher() -
     ])
 
     assert ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED in result
+
+
+def test_positionless_no_slot_rows_are_not_blocking_anomalies() -> None:
+    result = kinds([
+        lesson(
+            subject="Кураторский час",
+            kind=LessonKind.KUR,
+            position=None,
+            slot=None,
+            start=None,
+            end=None,
+            flags=frozenset({LessonFlag.NO_SLOT}),
+        )
+    ])
+
+    assert ScheduleAnomalyKind.NO_SLOT not in result
+
+
+def test_pe_does_not_inherit_base_audience_for_room_conflicts() -> None:
+    result = kinds([
+        lesson(group_id=3126, subject="Физическая культура", kind=LessonKind.PE),
+        lesson(group_id=4124, subject="Бухгалтерский учет", audience="23"),
+    ], {3126: "23"})
+
+    assert ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED not in result
+
+
+def test_split_copies_produce_one_room_conflict_not_duplicates() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=4124, subject="Бухгалтерский учет", audience="23", subgroup=1),
+        lesson(group_id=4124, subject="Бухгалтерский учет", audience="23", subgroup=2),
+        lesson(group_id=3126, subject="Математика", audience="23"),
+    ], {})
+
+    room_conflicts = [
+        anomaly for anomaly in anomalies
+        if anomaly.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED
+    ]
+    assert len(room_conflicts) == 1

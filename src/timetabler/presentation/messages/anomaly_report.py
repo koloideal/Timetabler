@@ -6,10 +6,10 @@ from aiogram.types import (
     InputRichBlockDivider,
     InputRichBlockParagraph,
     InputRichBlockSectionHeading,
-    InputRichBlockTable,
     InputRichBlockUnion,
-    RichBlockTableCell,
     RichTextBold,
+    RichTextItalic,
+    RichTextUnion,
 )
 
 from timetabler.application.models import RevisionAnomalyReport
@@ -20,104 +20,102 @@ from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.presentation.messages.formatting import format_range, humanize_seconds
 
 
-def _field(label: str, value: str) -> InputRichBlockParagraph:
-    return InputRichBlockParagraph(text=[RichTextBold(text=label), f" {value}"])
-
-
-def _kind_copy(kind: ScheduleAnomalyKind) -> tuple[str, str, str]:
+def _kind_copy(kind: ScheduleAnomalyKind) -> tuple[str, str]:
     if kind == ScheduleAnomalyKind.GROUP_TIME_OVERLAP:
-        return "🔴", "Пересечение пар у группы", "группа не может быть на двух парах"
+        return "🔴", "Пересечения у групп"
     if kind == ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED:
-        return "🔴", "Преподаватель в двух местах", "двойное бронирование преподавателя"
+        return "🔴", "Преподаватели в двух местах"
     if kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED:
-        return "🔴", "Аудитория занята дважды", "двойное бронирование аудитории"
+        return "🔴", "Аудитории заняты дважды"
     if kind == ScheduleAnomalyKind.INVALID_TIME_RANGE:
-        return "🔴", "Невалидное время", "конец раньше начала или совпадает с ним"
+        return "🔴", "Невалидное время"
     if kind == ScheduleAnomalyKind.DUPLICATE_LESSON:
-        return "🟡", "Дублирующиеся занятия", "одна и та же строка встречается повторно"
+        return "🟡", "Дубли занятий"
     if kind == ScheduleAnomalyKind.NO_SLOT:
-        return "🟡", "Занятие без слота", "не удалось подобрать время в сетке"
+        return "🟡", "Занятия без слота"
     if kind == ScheduleAnomalyKind.OFF_GRID_TIME:
-        return "⚪", "Время вне сетки", "явное время не совпадает со стандартной сеткой"
+        return "⚪", "Время вне сетки"
     if kind == ScheduleAnomalyKind.SHIFTED_SLOT:
-        return "⚪", "Пара смещена", "фактический слот не совпадает с номером в таблице"
-    return "🟡", "Только кураторские часы", "в документе нет обычных занятий"
+        return "⚪", "Смещённые пары"
+    return "🟡", "Только кураторские часы"
 
 
-def _lesson_text(lesson: ResolvedLesson) -> str:
+def _clean(value: str | None) -> str:
+    return " ".join((value or "").split())
+
+
+def _groups_text(groups: Iterable[int]) -> str:
+    return ", ".join(str(group) for group in groups)
+
+
+def _time_text(anomaly: ScheduleAnomaly) -> str:
+    return format_range(anomaly.start, anomaly.end)
+
+
+def _lesson_line(lesson: ResolvedLesson, *, show_group: bool) -> str:
+    prefix: list[str] = []
+    if show_group:
+        prefix.append(str(lesson.group_id))
+    if lesson.position is not None:
+        prefix.append(f"№{lesson.position}")
+    head = " ".join(prefix)
+    if head:
+        head += " · "
     subgroup = f" · {lesson.subgroup} пг" if lesson.subgroup is not None else ""
     details = []
     if lesson.teacher:
-        details.append(lesson.teacher)
+        details.append(_clean(lesson.teacher))
     if lesson.audience:
-        details.append(f"ауд. {lesson.audience}")
-    suffix = f" ({', '.join(details)})" if details else ""
-    return f"{lesson.subject}{subgroup}{suffix}"
+        details.append(f"ауд. {_clean(lesson.audience)}")
+    suffix = f" — {', '.join(details)}" if details else ""
+    return f"• {head}«{_clean(lesson.subject)}»{subgroup}{suffix}"
 
 
-def _lessons_text(lessons: Iterable[ResolvedLesson]) -> str:
-    return "\n".join(_lesson_text(lesson) for lesson in lessons)
+def _lesson_lines(
+    lessons: Iterable[ResolvedLesson], *, show_group: bool
+) -> str:
+    return "\n".join(_lesson_line(lesson, show_group=show_group) for lesson in lessons)
 
 
-def _object_text(anomaly: ScheduleAnomaly) -> str:
+def _headline(anomaly: ScheduleAnomaly) -> str:
+    time_text = _time_text(anomaly)
     if anomaly.kind == ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED:
-        return anomaly.teachers[0] if anomaly.teachers else "—"
+        teacher = anomaly.teachers[0] if anomaly.teachers else "—"
+        return f"👤 {teacher} · {time_text}"
     if anomaly.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED:
-        return f"ауд. {anomaly.audiences[0]}" if anomaly.audiences else "—"
-    if anomaly.kind == ScheduleAnomalyKind.ONLY_CURATOR_HOURS:
-        return "группы " + ", ".join(str(group) for group in anomaly.groups)
-    return "группа " + ", ".join(str(group) for group in anomaly.groups)
-
-
-def _problem_text(anomaly: ScheduleAnomaly) -> str:
+        audience = anomaly.audiences[0] if anomaly.audiences else "—"
+        return f"🚪 ауд. {audience} · {time_text}"
+    if anomaly.kind == ScheduleAnomalyKind.NO_SLOT:
+        lesson = anomaly.lessons[0]
+        position = f"№{lesson.position}" if lesson.position is not None else "без номера"
+        return f"🎓 {lesson.group_id} · {position}"
     if anomaly.kind == ScheduleAnomalyKind.SHIFTED_SLOT:
         lesson = anomaly.lessons[0]
-        position = lesson.position if lesson.position is not None else "—"
+        position_number = lesson.position if lesson.position is not None else "—"
         slot = lesson.slot if lesson.slot is not None else "—"
-        return f"№{position} → слот {slot}"
-    return _kind_copy(anomaly.kind)[2]
+        return f"🎓 {lesson.group_id} · №{position_number} → слот {slot}"
+    if anomaly.kind == ScheduleAnomalyKind.ONLY_CURATOR_HOURS:
+        return f"🎓 группы {_groups_text(anomaly.groups)}"
+    return f"🎓 {_groups_text(anomaly.groups)} · {time_text}"
 
 
-def _cell(text: str, *, header: bool = False, colspan: int | None = None) -> RichBlockTableCell:
-    return RichBlockTableCell(
-        align="left",
-        valign="middle",
-        text=text,
-        is_header=header,
-        colspan=colspan,
-    )
-
-
-def _anomaly_row(anomaly: ScheduleAnomaly) -> list[RichBlockTableCell]:
-    return [
-        _cell(_object_text(anomaly)),
-        _cell(format_range(anomaly.start, anomaly.end)),
-        _cell(_lessons_text(anomaly.lessons[:2])),
-        _cell(_problem_text(anomaly)),
+def _anomaly_card(anomaly: ScheduleAnomaly) -> InputRichBlockParagraph:
+    if anomaly.kind == ScheduleAnomalyKind.ONLY_CURATOR_HOURS:
+        body = (
+            f"\n• групп затронуто: {len(anomaly.groups)}"
+            "\n• обычных занятий в документе нет"
+        )
+    else:
+        multi_group = len(anomaly.groups) > 1 or anomaly.kind in {
+            ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED,
+            ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED,
+        }
+        body = "\n" + _lesson_lines(anomaly.lessons[:2], show_group=multi_group)
+    text: list[RichTextUnion] = [
+        RichTextBold(text=_headline(anomaly)),
+        body,
     ]
-
-
-def _anomaly_table(anomalies: list[ScheduleAnomaly]) -> InputRichBlockTable:
-    rows = [
-        [
-            _cell("Объект", header=True),
-            _cell("Время", header=True),
-            _cell("Занятие", header=True),
-            _cell("Проблема", header=True),
-        ]
-    ]
-    max_rows = 8
-    rows += [_anomaly_row(anomaly) for anomaly in anomalies[:max_rows]]
-    if len(anomalies) > max_rows:
-        rows.append([
-            _cell(f"… и ещё {len(anomalies) - max_rows} похожих", colspan=4)
-        ])
-    return InputRichBlockTable(
-        cells=rows,
-        is_bordered=True,
-        is_striped=True,
-        is_compact=True,
-    )
+    return InputRichBlockParagraph(text=text)
 
 
 def _kind_order(kind: ScheduleAnomalyKind) -> int:
@@ -135,6 +133,28 @@ def _kind_order(kind: ScheduleAnomalyKind) -> int:
     return order.index(kind)
 
 
+def _kind_details(
+    anomaly_kind: ScheduleAnomalyKind,
+    anomalies: list[ScheduleAnomaly],
+    *,
+    is_open: bool,
+) -> InputRichBlockDetails:
+    icon, title = _kind_copy(anomaly_kind)
+    max_cards = 5
+    blocks: list[InputRichBlockUnion] = [
+        _anomaly_card(anomaly) for anomaly in anomalies[:max_cards]
+    ]
+    if len(anomalies) > max_cards:
+        blocks.append(InputRichBlockParagraph(
+            text=RichTextItalic(text=f"… и ещё {len(anomalies) - max_cards} таких же")
+        ))
+    return InputRichBlockDetails(
+        summary=f"{icon} {title} · {len(anomalies)}",
+        blocks=blocks,
+        is_open=is_open,
+    )
+
+
 def anomaly_report_blocks(
     report: RevisionAnomalyReport, config: MessagesConfig
 ) -> list[InputRichBlockUnion]:
@@ -144,35 +164,38 @@ def anomaly_report_blocks(
     tz = ZoneInfo(config.update_timezone)
     deadline = report.publish_not_before
     deadline_text = (
-        f"{deadline.astimezone(tz).strftime('%H:%M')} "
-        f"({humanize_seconds(report.review_seconds)} на исправления)"
+        deadline.astimezone(tz).strftime("%H:%M")
         if deadline is not None
         else humanize_seconds(report.review_seconds)
     )
     groups = (
         f"все {len(revision.changed_groups)}"
         if revision.kind == RevisionKind.NEW
-        else ", ".join(str(group) for group in revision.changed_groups) or "—"
+        else _groups_text(revision.changed_groups) or "—"
+    )
+    counts = " · ".join(
+        part
+        for part in (
+            f"🔴 {report.critical_count}" if report.critical_count else "",
+            f"🟡 {report.warning_count}" if report.warning_count else "",
+            f"⚪ {report.info_count}" if report.info_count else "",
+        )
+        if part
     )
     blocks: list[InputRichBlockUnion] = [
         InputRichBlockSectionHeading(
-            text=f"🚨 Аномалии расписания · #{revision.id}", size=2
+            text=f"🚨 Аномалии расписания · {revision.for_date.strftime('%d.%m')}",
+            size=2,
         ),
-        _field("📅 День:", f"{revision.for_date.strftime('%d.%m.%Y')} ({weekday})"),
-        _field("🏷 Тип:", kind),
-        _field("🎓 Группы:", groups),
-        _field("⏳ Публикация после:", deadline_text),
+        InputRichBlockParagraph(text=[
+            RichTextBold(text=f"#{revision.id} · {revision.for_date.strftime('%d.%m.%Y')} ({weekday})"),
+            f" · {kind} · группы {groups}",
+        ]),
         InputRichBlockParagraph(
             text=(
-                f"🔴 Критические: {report.critical_count} · "
-                f"🟡 Предупреждения: {report.warning_count} · "
-                f"⚪ Заметки: {report.info_count}"
-            )
-        ),
-        InputRichBlockParagraph(
-            text=(
-                "Публикация приостановлена. Исправьте Google Sheet — бот сам пересчитает ревизию. "
-                "Если время выйдет, публикационный pipeline продолжится с этими аномалиями."
+                f"⏳ на исправления до {deadline_text} "
+                f"({humanize_seconds(report.review_seconds)})"
+                + (f" · {counts}" if counts else "")
             )
         ),
         InputRichBlockDivider(),
@@ -184,20 +207,5 @@ def anomaly_report_blocks(
         grouped.items(), key=lambda item: (_kind_order(item[0]), item[0].value)
     )
     for index, (anomaly_kind, anomalies) in enumerate(ordered_groups):
-        icon, title, _ = _kind_copy(anomaly_kind)
-        blocks.append(InputRichBlockDetails(
-            summary=f"{icon} {title} · {len(anomalies)}",
-            blocks=[_anomaly_table(anomalies)],
-            is_open=index == 0,
-        ))
-    blocks += [
-        InputRichBlockDivider(),
-        InputRichBlockParagraph(
-            text=[
-                RichTextBold(text="Что делать: "),
-                "поправьте таблицу до дедлайна. Любое изменение снапшота вернёт ревизию "
-                "на стабилизацию и проверка начнётся заново уже для нового содержимого.",
-            ]
-        ),
-    ]
+        blocks.append(_kind_details(anomaly_kind, anomalies, is_open=index == 0))
     return blocks
