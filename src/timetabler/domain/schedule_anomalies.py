@@ -93,12 +93,25 @@ def _joint_session(
 ) -> bool:
     first_audience = _audience(a, base_audiences)
     second_audience = _audience(b, base_audiences)
+    same_audience = _norm(first_audience) == _norm(second_audience)
+    split_copy = bool(
+        a.group_id == b.group_id
+        and a.subgroup is not None
+        and b.subgroup is not None
+        and a.subgroup != b.subgroup
+        and a.position == b.position
+        and a.start == b.start
+        and a.end == b.end
+        and same_audience
+    )
     return bool(
         _norm(a.subject) == _norm(b.subject)
         and _norm(a.teacher)
         and _norm(a.teacher) == _norm(b.teacher)
-        and first_audience
-        and _norm(first_audience) == _norm(second_audience)
+        and (
+            split_copy
+            or (first_audience and same_audience)
+        )
     )
 
 

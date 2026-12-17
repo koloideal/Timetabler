@@ -20,8 +20,20 @@ class RevisionTransitions:
             "settle",
         )
 
+    async def start_anomaly_review(self, revision: Revision) -> Revision:
+        self._require(revision, {RevisionStatus.SETTLING}, "start anomaly review")
+        return self._finish(
+            await self.revisions.mark_anomaly_review(revision.id),
+            revision,
+            "start anomaly review",
+        )
+
     async def wait_for_approval(self, revision: Revision) -> Revision:
-        self._require(revision, {RevisionStatus.SETTLING}, "wait for approval")
+        self._require(
+            revision,
+            {RevisionStatus.SETTLING, RevisionStatus.ANOMALY_REVIEW},
+            "wait for approval",
+        )
         return self._finish(
             await self.revisions.mark_pending_approval(revision.id),
             revision,
@@ -29,7 +41,11 @@ class RevisionTransitions:
         )
 
     async def auto_approve(self, revision: Revision) -> Revision:
-        self._require(revision, {RevisionStatus.SETTLING}, "auto approve")
+        self._require(
+            revision,
+            {RevisionStatus.SETTLING, RevisionStatus.ANOMALY_REVIEW},
+            "auto approve",
+        )
         return self._finish(
             await self.revisions.mark_approved(revision.id),
             revision,

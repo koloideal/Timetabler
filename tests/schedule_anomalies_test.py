@@ -143,3 +143,21 @@ def test_duplicate_lesson_is_warning() -> None:
     anomalies = detect_schedule_anomalies([first, second], {})
 
     assert any(a.kind == ScheduleAnomalyKind.DUPLICATE_LESSON for a in anomalies)
+
+
+def test_split_copies_of_same_whole_group_lesson_are_not_teacher_conflict() -> None:
+    result = kinds([
+        lesson(subject="Защита населения", teacher="Трус Е.А.", subgroup=1),
+        lesson(subject="Защита населения", teacher="Трус Е.А.", subgroup=2),
+    ])
+
+    assert ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED not in result
+
+
+def test_parallel_subgroup_lessons_without_joint_copy_still_conflict_teacher() -> None:
+    result = kinds([
+        lesson(subject="Математика", teacher="Иванов И.И.", subgroup=1, position=1),
+        lesson(subject="Физика", teacher="Иванов И.И.", subgroup=2, position=2),
+    ])
+
+    assert ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED in result

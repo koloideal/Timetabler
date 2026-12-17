@@ -51,6 +51,7 @@ from timetabler.application.recipients.user_moderation import UserModerationServ
 from timetabler.application.recipients.user_preferences import UserPreferenceService
 from timetabler.application.recipients.user_registry import UserRegistry
 from timetabler.application.recipients.user_subscriptions import UserSubscriptionService
+from timetabler.application.scheduling.anomaly_reports import RevisionAnomalyReportService
 from timetabler.application.scheduling.catalog import ScheduleCatalog
 from timetabler.application.scheduling.detection.service import DetectionState, DetectRevision
 from timetabler.application.scheduling.detection.snapshots import SheetSnapshotReader
@@ -194,6 +195,7 @@ class ServicesProvider(Provider):
         LessonTimingResolver,
         SheetSnapshotReader,
         TeacherDirectory,
+        RevisionAnomalyReportService,
         DetectRevision,
         SheetsPoller,
         ChannelDeliveryService,

@@ -28,6 +28,12 @@ class FakeRevisions:
             None,
         )
 
+    async def get_anomaly_review(self, for_date):
+        return next(
+            (r for r in self.rows if r.for_date == for_date and r.status == RevisionStatus.ANOMALY_REVIEW),
+            None,
+        )
+
     async def get_by_status(self, status):
         return [r for r in self.rows if r.status == status]
 
@@ -67,3 +73,12 @@ def test_pending_for_date() -> None:
     pending = asyncio.run(catalog.pending_for_date(TARGET))
 
     assert pending is not None and pending.id == 2
+
+
+def test_day_overview_treats_anomaly_review_as_active_candidate() -> None:
+    rows = [_Revision(4, TARGET, RevisionStatus.ANOMALY_REVIEW)]
+    catalog = RevisionCatalog(FakeRevisions(rows))
+
+    overview = asyncio.run(catalog.day_overview(TARGET))
+
+    assert overview.settling is not None and overview.settling.id == 4

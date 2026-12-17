@@ -29,6 +29,10 @@ class SettingsService:
             require_confirmation=bool(
                 await self.settings_dao.get(self.config.confirmation_key) == "1"
             ),
+            anomaly_review_seconds=int(
+                await self.settings_dao.get(self.config.anomaly_review_key)
+                or self.config.default_anomaly_review_seconds
+            ),
         )
 
     async def set(self, key: str, value: str | None) -> None:

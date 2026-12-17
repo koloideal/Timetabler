@@ -1,9 +1,9 @@
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Sequence, Any
 
 from timetabler.application.config import AppConfig, DetectionConfig
-from timetabler.application.models import SheetSource, SheetsSettings
+from timetabler.application.models import RevisionAnomalyReport, SheetSource, SheetsSettings
 from timetabler.application.scheduling.detection.service import DetectionState, DetectRevision
 from timetabler.application.scheduling.detection.snapshots import (
     SheetSnapshotReader,
@@ -20,6 +20,7 @@ def grid_hash(values) -> str:
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision
+from timetabler.domain.schedule_anomalies import detect_schedule_anomalies
 from timetabler.domain.schedule import LessonHalf, LessonKind, ParsedTimetable, ResolvedLesson, TimetableEntry
 from timetabler.presentation.messages.notifications import hidden_revision_text
 
@@ -97,8 +98,13 @@ class FakeParser:
 
 class FakeTiming:
     def resolve(self, parsed, for_date):
-        return [
-            ResolvedLesson(
+        lessons = []
+        for e in parsed.entries:
+            start = (
+                32400 + (e.position - 1) * 5400
+                if e.position is not None else None
+            )
+            lessons.append(ResolvedLesson(
                 group_id=e.group_id,
                 date=e.date,
                 position=e.position,
@@ -106,27 +112,30 @@ class FakeTiming:
                 ordinal=e.position or 0,
                 slot=e.position,
                 half=LessonHalf.FULL,
-                start=None,
-                end=None,
-                kind=LessonKind.LESSON,
+                start=start,
+                end=start + 5400 if start is not None else None,
+                kind=(
+                    LessonKind.KUR if "куратор" in e.subject.lower() else LessonKind.LESSON
+                ),
                 subject=e.subject,
                 teacher=e.teacher,
                 audience=e.audience,
                 flags=frozenset(),
                 source_time=e.starts_at,
-            )
-            for e in parsed.entries
-        ]
+            ))
+        return lessons
 
 
 class FakeSettingsService:
-    def __init__(self, require_confirmation: bool=False) -> None:
+    def __init__(self, require_confirmation: bool=False, anomaly_review_seconds: int=600) -> None:
+        self.anomaly_review_seconds = anomaly_review_seconds
         self.settings = SheetsSettings(
             schedule_range="A1:I200",
             date_cell="A1",
             poll_interval_seconds=180,
             lookahead_poll_seconds=3600,
             require_confirmation=require_confirmation,
+            anomaly_review_seconds=anomaly_review_seconds,
         )
 
     async def get_sheets_settings(self):
@@ -204,6 +213,12 @@ class FakeRevisionService:
                 return r
         return None
 
+    async def get_anomaly_review(self, for_date):
+        for r in self.revisions.values():
+            if r.for_date == for_date and r.status == "anomaly_review":
+                return r
+        return None
+
     async def get_published(self, for_date):
         for r in sorted(self.revisions.values(), key=lambda r: -r.id):
             if r.for_date == for_date and r.status == "published":
@@ -221,8 +236,11 @@ class FakeRevisionService:
 
     async def refresh_candidate(self, settling, *, snapshot, **kw):
         old = self.revisions[settling.id]
-        rev = _revision(old.id, old.status, stable_polls=0,
-                        detected_at=old.detected_at, **kw)
+        rev = _revision(
+            old.id, "settling", stable_polls=0,
+            detected_at=old.detected_at, settled_at=None,
+            anomaly_reported_at=None, **kw
+        )
         self.entries[rev.id] = list(snapshot.lessons)
         return self._save(rev)
 
@@ -234,6 +252,14 @@ class FakeRevisionService:
     async def mark_settled(self, revision_id, settled_at):
         old = self.revisions[revision_id]
         old.settled_at = settled_at
+        return old
+
+    async def mark_anomaly_review(self, revision_id):
+        return await self._set_status(revision_id, "anomaly_review")
+
+    async def mark_anomaly_reported(self, revision_id, reported_at):
+        old = self.revisions[revision_id]
+        old.anomaly_reported_at = reported_at
         return old
 
     async def mark_pending_approval(self, revision_id):
@@ -260,7 +286,7 @@ class FakeRevisionService:
 
     async def hide_day(self, for_date):
         for r in list(self.revisions.values()):
-            if r.for_date == for_date and r.status in ("settling", "pending_approval"):
+            if r.for_date == for_date and r.status in ("settling", "anomaly_review", "pending_approval"):
                 del self.revisions[r.id]
         hidden = [
             r for r in self.revisions.values()
@@ -271,8 +297,32 @@ class FakeRevisionService:
         return hidden
 
 
+class FakeAnomalyReports:
+    def __init__(self, revisions: FakeRevisionService) -> None:
+        self.revisions = revisions
+        self.reports = []
+
+    async def inspect(self, revision, review_seconds: int):
+        entries = await self.revisions.get_entries(revision.id)
+        return RevisionAnomalyReport(
+            revision=revision,
+            anomalies=tuple(detect_schedule_anomalies(entries, revision.base_audiences)),
+            review_seconds=review_seconds,
+            detected_at=datetime.now(UTC),
+        )
+
+    async def ensure_reported(self, report) -> bool:
+        revision = self.revisions.revisions[report.revision.id]
+        if revision.anomaly_reported_at is not None:
+            return True
+        self.reports.append(report)
+        revision.anomaly_reported_at = datetime.now(UTC)
+        return True
+
+
 def make_service(values, parsed, *, published=None, published_entries=None,
-                 last_hash=None, require_confirmation: bool=False) -> tuple[DetectRevision, FakeRevisionService, FakeNotifier]:
+                 last_hash=None, require_confirmation: bool=False,
+                 anomaly_review_seconds: int=600) -> tuple[DetectRevision, FakeRevisionService, FakeNotifier]:
     client = FakeSheetsClient(values)
     rev_service = FakeRevisionService()
     if published is not None:
@@ -282,12 +332,13 @@ def make_service(values, parsed, *, published=None, published_entries=None,
         SheetSnapshotReader(client, HASHER),
         HASHER,
         FakeParser(parsed),
-        FakeSettingsService(require_confirmation),
+        FakeSettingsService(require_confirmation, anomaly_review_seconds),
         FakeSheetsService(last_hash),
         rev_service,
         rev_service,
         RevisionTransitions(rev_service),
         TeacherDirectory(FakeKnownTeachers(), AppConfig().grid),
+        FakeAnomalyReports(rev_service),
         notifier,
         DetectionConfig(),
         FakeTiming(),
@@ -639,8 +690,18 @@ async def _test_kur_only_document_is_reported() -> None:
         published_entries=_lessons_multi([2124, 2125]),
     )
     await service.execute(FOR_DATE)
-    titles = [t for t, _ in notifier.errors]
-    assert any("ураторск" in t for t in titles)
+    await service.execute(FOR_DATE)
+    await service.execute(FOR_DATE)
+
+    revision = next(r for r in revs.revisions.values() if r.id != 1)
+    assert revision.status == "anomaly_review"
+    reports = service.lifecycle.anomaly_reports.reports
+    assert len(reports) == 1
+    assert any(
+        anomaly.kind == "only_curator_hours"
+        for anomaly in reports[0].anomalies
+    )
+    assert not any("ураторск" in title for title, _ in notifier.errors)
 
 
 def test_mixed_document_no_kur_alert() -> None:
@@ -663,3 +724,164 @@ async def _test_mixed_document_no_kur_alert() -> None:
     await service.execute(FOR_DATE)
     titles = [t for t, _ in notifier.errors]
     assert not any("ураторск" in t for t in titles)
+    assert service.lifecycle.anomaly_reports.reports == []
+
+
+def _overlap_entries(groups=(2124,)) -> list[TimetableEntry]:
+    return [
+        TimetableEntry(group_id=group, date=FOR_DATE, position=1, subject=subject)
+        for group in groups
+        for subject in ("Математика", "Физика")
+    ]
+
+
+def test_blocking_anomaly_holds_revision_before_publication() -> None:
+    asyncio.run(_test_blocking_anomaly_holds_revision_before_publication())
+
+
+async def _test_blocking_anomaly_holds_revision_before_publication() -> None:
+    values = grid(["overlap"])
+    published = _revision(
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
+    )
+    service, revs, _ = make_service(
+        values,
+        ParsedTimetable(entries=_overlap_entries()),
+        published=published,
+        published_entries=[_lesson("История")],
+    )
+
+    assert await service.execute(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
+    assert await service.execute(FOR_DATE) is None
+
+    revision = next(r for r in revs.revisions.values() if r.id != 1)
+    assert revision.status == "anomaly_review"
+    assert revision.anomaly_reported_at is not None
+    reports = service.lifecycle.anomaly_reports.reports
+    assert len(reports) == 1
+    assert reports[0].has_blocking_anomalies
+
+    assert await service.execute(FOR_DATE) is None
+    assert len(service.lifecycle.anomaly_reports.reports) == 1
+    assert revision.status == "anomaly_review"
+
+
+def test_anomaly_review_continues_after_window_elapsed() -> None:
+    asyncio.run(_test_anomaly_review_continues_after_window_elapsed())
+
+
+async def _test_anomaly_review_continues_after_window_elapsed() -> None:
+    values = grid(["overlap"])
+    published = _revision(
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
+    )
+    service, revs, _ = make_service(
+        values,
+        ParsedTimetable(entries=_overlap_entries()),
+        published=published,
+        published_entries=[_lesson("История")],
+    )
+    for _ in range(3):
+        await service.execute(FOR_DATE)
+    revision = next(r for r in revs.revisions.values() if r.id != 1)
+    revision.settled_at = datetime.now(UTC) - timedelta(seconds=601)
+
+    approved = await service.execute(FOR_DATE)
+
+    assert approved is not None
+    assert approved.status == "approved"
+
+
+def test_sheet_correction_resets_anomaly_review_to_settling() -> None:
+    asyncio.run(_test_sheet_correction_resets_anomaly_review_to_settling())
+
+
+async def _test_sheet_correction_resets_anomaly_review_to_settling() -> None:
+    first = grid(["overlap"])
+    fixed = grid(["fixed"])
+    published = _revision(
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
+    )
+    service, revs, _ = make_service(
+        first,
+        ParsedTimetable(entries=_overlap_entries()),
+        published=published,
+        published_entries=[_lesson("История")],
+    )
+    for _ in range(3):
+        await service.execute(FOR_DATE)
+    revision = next(r for r in revs.revisions.values() if r.id != 1)
+    assert revision.status == "anomaly_review"
+
+    service.sheet_snapshots.sheets_client.values = fixed
+    service.parser.parsed = ParsedTimetable(entries=[
+        TimetableEntry(group_id=2124, date=FOR_DATE, position=1, subject="Математика"),
+        TimetableEntry(group_id=2124, date=FOR_DATE, position=2, subject="Физика"),
+    ])
+    assert await service.execute(FOR_DATE) is None
+    revision = revs.revisions[revision.id]
+    assert revision.status == "settling"
+    assert revision.anomaly_reported_at is None
+    assert revision.settled_at is None
+
+    assert await service.execute(FOR_DATE) is None
+    approved = await service.execute(FOR_DATE)
+    assert approved is not None
+    assert approved.status == "approved"
+    assert len(service.lifecycle.anomaly_reports.reports) == 1
+
+
+def test_zero_review_seconds_disables_anomaly_hold() -> None:
+    asyncio.run(_test_zero_review_seconds_disables_anomaly_hold())
+
+
+async def _test_zero_review_seconds_disables_anomaly_hold() -> None:
+    values = grid(["overlap"])
+    published = _revision(
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
+    )
+    service, revs, _ = make_service(
+        values,
+        ParsedTimetable(entries=_overlap_entries()),
+        published=published,
+        published_entries=[_lesson("История")],
+        anomaly_review_seconds=0,
+    )
+
+    approved = None
+    for _ in range(3):
+        approved = await service.execute(FOR_DATE) or approved
+
+    assert approved is not None
+    assert approved.status == "approved"
+    assert service.lifecycle.anomaly_reports.reports == []
+
+
+def test_manual_confirmation_is_requested_only_after_anomaly_window() -> None:
+    asyncio.run(_test_manual_confirmation_is_requested_only_after_anomaly_window())
+
+
+async def _test_manual_confirmation_is_requested_only_after_anomaly_window() -> None:
+    values = grid(["overlap"])
+    published = _revision(
+        1, "published", header=normalize_cell(MARKER), content_hash="old"
+    )
+    service, revs, notifier = make_service(
+        values,
+        ParsedTimetable(entries=_overlap_entries()),
+        published=published,
+        published_entries=[_lesson("История")],
+        require_confirmation=True,
+    )
+    for _ in range(3):
+        await service.execute(FOR_DATE)
+    revision = next(r for r in revs.revisions.values() if r.id != 1)
+    assert revision.status == "anomaly_review"
+    assert notifier.approvals == []
+
+    revision.settled_at = datetime.now(UTC) - timedelta(seconds=601)
+    assert await service.execute(FOR_DATE) is None
+
+    assert revision.status == "pending_approval"
+    assert len(notifier.approvals) == 1

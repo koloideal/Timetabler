@@ -149,12 +149,18 @@ def anomaly_report_blocks(
         if deadline is not None
         else humanize_seconds(report.review_seconds)
     )
+    groups = (
+        f"все {len(revision.changed_groups)}"
+        if revision.kind == RevisionKind.NEW
+        else ", ".join(str(group) for group in revision.changed_groups) or "—"
+    )
     blocks: list[InputRichBlockUnion] = [
         InputRichBlockSectionHeading(
             text=f"🚨 Аномалии расписания · #{revision.id}", size=2
         ),
         _field("📅 День:", f"{revision.for_date.strftime('%d.%m.%Y')} ({weekday})"),
         _field("🏷 Тип:", kind),
+        _field("🎓 Группы:", groups),
         _field("⏳ Публикация после:", deadline_text),
         InputRichBlockParagraph(
             text=(
@@ -166,7 +172,7 @@ def anomaly_report_blocks(
         InputRichBlockParagraph(
             text=(
                 "Публикация приостановлена. Исправьте Google Sheet — бот сам пересчитает ревизию. "
-                "Если время выйдет, расписание будет опубликовано с этими аномалиями."
+                "Если время выйдет, публикационный pipeline продолжится с этими аномалиями."
             )
         ),
         InputRichBlockDivider(),

@@ -55,6 +55,21 @@ def setting_card_copy(key: str, cfg: SheetsSettingsConfig) -> SettingCardCopy:
             input_hint=interval_hint,
             presets=(1800, 3600, 7200, 21600),
         )
+    if key == cfg.anomaly_review_key:
+        return SettingCardCopy(
+            emoji="🚨",
+            title="Проверка аномалий",
+            description=(
+                "Сколько времени бот держит ревизию с пересечениями и другими "
+                "структурными ошибками перед публикацией. За это окно админы "
+                "расписания могут исправить таблицу. 0 отключает паузу."
+            ),
+            input_hint=(
+                "Введите паузу в секундах (0 — отключить, "
+                f"максимум {cfg.max_anomaly_review_seconds})"
+            ),
+            presets=(300, 600, 1200, 1800),
+        )
     if key == cfg.confirmation_key:
         return SettingCardCopy(
             emoji="✅",
@@ -100,12 +115,22 @@ def validate_setting_value(
             return None, "❌ Ячейка должна быть вида A1"
         return text.upper(), None
     if key in cfg.interval_keys:
-        if not text.isdigit() or int(text) < cfg.min_poll_interval_seconds:
+        if not text.isdigit():
+            return None, "❌ Интервал должен быть целым числом секунд"
+        value = int(text)
+        if key == cfg.anomaly_review_key:
+            if value > cfg.max_anomaly_review_seconds:
+                return None, (
+                    "❌ Пауза проверки должна быть не больше "
+                    f"{cfg.max_anomaly_review_seconds} секунд"
+                )
+            return str(value), None
+        if value < cfg.min_poll_interval_seconds:
             return None, (
                 "❌ Интервал должен быть целым числом секунд "
                 f"(минимум {cfg.min_poll_interval_seconds})"
             )
-        return str(int(text)), None
+        return str(value), None
     return None, "❌ Неизвестный параметр"
 
 
@@ -120,6 +145,8 @@ def display_setting_value(
         return humanize_seconds(settings.poll_interval_seconds)
     if key == cfg.lookahead_poll_key:
         return humanize_seconds(settings.lookahead_poll_seconds)
+    if key == cfg.anomaly_review_key:
+        return humanize_seconds(settings.anomaly_review_seconds)
     if key == cfg.confirmation_key:
         return "вкл" if settings.require_confirmation else "выкл"
     return "?"
@@ -129,6 +156,7 @@ def ordered_setting_keys(cfg: SheetsSettingsConfig) -> tuple[str, ...]:
     return (
         cfg.poll_interval_key,
         cfg.lookahead_poll_key,
+        cfg.anomaly_review_key,
         cfg.confirmation_key,
         cfg.schedule_range_key,
         cfg.date_cell_key,
@@ -302,6 +330,7 @@ def build_settings_windows() -> list[Window]:
             Const(
                 "<b>⚙️ Настройки</b>\n\n"
                 "📡 <b>Планировщик</b> — как часто бот проверяет таблицы\n"
+                "🚨 <b>Публикация</b> — пауза на исправление аномалий\n"
                 "📊 <b>Чтение таблиц</b> — технические параметры парсера\n\n"
                 "Выберите параметр:"
             ),

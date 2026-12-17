@@ -28,12 +28,12 @@ def _today() -> date:
     return datetime.now(ZoneInfo(AppConfig().revisions.update_timezone)).date()
 
 
-def _settling(for_date: date) -> Revision:
+def _settling(for_date: date, status: RevisionStatus=RevisionStatus.SETTLING) -> Revision:
     return Revision(
         id=1, for_date=for_date, weekday=for_date.weekday(), header=None,
         content_hash="h", group_hashes={}, base_audiences={}, kind=RevisionKind.EDIT,
         changed_groups=[1], diff={}, parent_revision_id=None,
-        status=RevisionStatus.SETTLING, stable_polls=0, detected_at=datetime.now(UTC),
+        status=status, stable_polls=0, detected_at=datetime.now(UTC),
         settled_at=None, published_at=None,
     )
 
@@ -92,7 +92,10 @@ class _Revisions:
         self.hidden = list(hidden)
 
     async def get_by_status(self, status):
-        return list(self.settling) if status == "settling" else []
+        active_statuses = {RevisionStatus.SETTLING, RevisionStatus.ANOMALY_REVIEW}
+        if status in active_statuses:
+            return [r for r in self.settling if r.status == status]
+        return []
 
     async def get_hidden_dates(self, since):
         if self.session.closed:
@@ -208,6 +211,14 @@ def test_poll_speeds_up_while_revision_is_settling() -> None:
 def test_settling_day_outside_window_is_still_polled() -> None:
     far = _today() + timedelta(days=5)
     container = _Container([_settling(far)])
+    delay = asyncio.run(_poller(container).poll_once())
+    assert far in container.detection.polled
+    assert delay == AppConfig().revisions.settle_poll_seconds
+
+
+def test_anomaly_review_day_is_polled_at_settle_interval() -> None:
+    far = _today() + timedelta(days=5)
+    container = _Container([_settling(far, RevisionStatus.ANOMALY_REVIEW)])
     delay = asyncio.run(_poller(container).poll_once())
     assert far in container.detection.polled
     assert delay == AppConfig().revisions.settle_poll_seconds

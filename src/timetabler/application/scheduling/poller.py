@@ -107,9 +107,10 @@ class SheetsPoller:
             far = lookahead_day(today)
             if far not in days:
                 days.append(far)
-        for rev in await revisions.get_by_status(RevisionStatus.SETTLING):
-            if rev.for_date >= today and rev.for_date not in days:
-                days.append(rev.for_date)
+        for status in (RevisionStatus.SETTLING, RevisionStatus.ANOMALY_REVIEW):
+            for rev in await revisions.get_by_status(status):
+                if rev.for_date >= today and rev.for_date not in days:
+                    days.append(rev.for_date)
         for hidden_date in await revisions.get_hidden_dates(today):
             if hidden_date not in days:
                 days.append(hidden_date)
@@ -134,7 +135,9 @@ class SheetsPoller:
                     approved.append(revision)
 
         settling_dates = {
-            r.for_date for r in await revisions.get_by_status(RevisionStatus.SETTLING)
+            r.for_date
+            for status in (RevisionStatus.SETTLING, RevisionStatus.ANOMALY_REVIEW)
+            for r in await revisions.get_by_status(status)
         }
         settling_active = bool(settling_dates & set(days))
         if settling_active:

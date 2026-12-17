@@ -34,6 +34,7 @@ from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.application.scheduling.transitions import RevisionTransitions
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import SubgroupMode
+from timetabler.domain.revisions import RevisionStatus
 from timetabler.presentation.admin_dialogs.states import AdminPanelSG
 from timetabler.presentation.messages import preview as schedule_preview
 from timetabler.presentation.messages import subgroup_markup
@@ -127,7 +128,10 @@ async def get_schedule_view_data(
     if pending is not None:
         revision_status = f"⏸ ожидает аппрува — рев. #{pending.id}"
     elif overview.settling is not None:
-        revision_status = f"⏳ собирается — рев. #{overview.settling.id}"
+        if overview.settling.status == RevisionStatus.ANOMALY_REVIEW:
+            revision_status = f"🚨 проверка аномалий — рев. #{overview.settling.id}"
+        else:
+            revision_status = f"⏳ собирается — рев. #{overview.settling.id}"
     elif overview.published is not None:
         revision_status = f"✅ опубликовано — рев. #{overview.published.id}"
     else:

@@ -32,7 +32,10 @@ class RevisionCatalog:
         )
         return DayRevisionOverview(
             published=await self.revisions_read.get_published(for_date),
-            settling=await self.revisions_read.get_settling(for_date),
+            settling=(
+                await self.revisions_read.get_settling(for_date)
+                or await self.revisions_read.get_anomaly_review(for_date)
+            ),
             pending=pending,
         )
 
@@ -59,7 +62,11 @@ class RevisionWriteService:
         self.study_groups_dao = study_groups_dao
 
     async def hide_day(self, for_date: date) -> list[Revision]:
-        for status in (RevisionStatus.SETTLING, RevisionStatus.PENDING_APPROVAL):
+        for status in (
+            RevisionStatus.SETTLING,
+            RevisionStatus.ANOMALY_REVIEW,
+            RevisionStatus.PENDING_APPROVAL,
+        ):
             for revision in await self.revisions_read.get_by_status(status):
                 if revision.for_date == for_date:
                     await self.revisions_write.remove(revision.id)

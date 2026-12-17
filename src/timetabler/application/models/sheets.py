@@ -16,6 +16,7 @@ class SheetsSettings:
     poll_interval_seconds: int
     lookahead_poll_seconds: int
     require_confirmation: bool
+    anomaly_review_seconds: int = 600
 
 
 @dataclass

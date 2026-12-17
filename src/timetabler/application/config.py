@@ -45,11 +45,14 @@ class SheetsSettingsConfig:
     poll_interval_key: str = "sheets.poll_interval_seconds"
     lookahead_poll_key: str = "sheets.lookahead_poll_seconds"
     confirmation_key: str = "sheets.require_confirmation"
+    anomaly_review_key: str = "sheets.anomaly_review_seconds"
     default_schedule_range: str = "A1:I200"
     default_date_cell: str = "A1"
     default_poll_interval_seconds: int = 180
     default_lookahead_poll_seconds: int = 3600
+    default_anomaly_review_seconds: int = 600
     min_poll_interval_seconds: int = 10
+    max_anomaly_review_seconds: int = 86400
     spreadsheet_id_pattern: str = r"[A-Za-z0-9_-]+"
     spreadsheet_url_pattern: str = r"/d/([A-Za-z0-9_-]+)"
     a1_range_pattern: str = r"[A-Za-z]+\d+:[A-Za-z]+\d+"
@@ -57,7 +60,11 @@ class SheetsSettingsConfig:
 
     @property
     def interval_keys(self) -> frozenset[str]:
-        return frozenset({self.poll_interval_key, self.lookahead_poll_key})
+        return frozenset({
+            self.poll_interval_key,
+            self.lookahead_poll_key,
+            self.anomaly_review_key,
+        })
 
 
 @dataclass(frozen=True)

@@ -132,3 +132,27 @@ def test_input_window_has_no_preset_widgets() -> None:
     assert "back_input" in ids
 
 
+
+
+def test_anomaly_review_setting_validation_allows_zero_and_rejects_too_large() -> None:
+    cfg = _cfg()
+    assert validate_setting_value(cfg.anomaly_review_key, "0", cfg) == ("0", None)
+    assert validate_setting_value(cfg.anomaly_review_key, "0600", cfg) == ("600", None)
+    _, err = validate_setting_value(
+        cfg.anomaly_review_key, str(cfg.max_anomaly_review_seconds + 1), cfg
+    )
+    assert err is not None
+
+
+def test_anomaly_review_setting_is_interval_card_with_presets() -> None:
+    cfg = _cfg()
+    copy = setting_card_copy(cfg.anomaly_review_key, cfg)
+    assert copy.presets
+    assert display_setting_value(cfg.anomaly_review_key, _settings(), cfg) == "10 мин"
+
+
+def test_ordered_settings_include_anomaly_review_before_confirmation() -> None:
+    from timetabler.presentation.admin_dialogs.settings import ordered_setting_keys
+    cfg = _cfg()
+    keys = ordered_setting_keys(cfg)
+    assert keys.index(cfg.anomaly_review_key) < keys.index(cfg.confirmation_key)

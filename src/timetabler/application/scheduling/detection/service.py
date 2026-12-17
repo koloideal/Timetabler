@@ -18,16 +18,13 @@ from timetabler.application.scheduling.detection.snapshots import (
     SheetSnapshotReader,
     parse_header_date,
 )
-from timetabler.application.scheduling.detection.validation import (
-    conflict_groups,
-    only_curator_hours,
-    snapshot_is_sane,
-)
+from timetabler.application.scheduling.detection.validation import snapshot_is_sane
+from timetabler.application.scheduling.anomaly_reports import RevisionAnomalyReportService
 from timetabler.application.scheduling.revisions import RevisionWriteService
 from timetabler.application.scheduling.sheets import SheetsService
 from timetabler.application.scheduling.teacher_directory import TeacherDirectory
 from timetabler.application.scheduling.transitions import RevisionTransitions
-from timetabler.domain.revisions import Revision, RevisionKind
+from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
 from timetabler.domain.schedule import ResolvedLesson, ResolvedTimetable
 from timetabler.domain.timing import LessonTimingResolver
 
@@ -63,6 +60,7 @@ class DetectRevision:
         revision_writes: RevisionWriteService,
         transitions: RevisionTransitions,
         teacher_directory: TeacherDirectory,
+        anomaly_reports: RevisionAnomalyReportService,
         notifier: CreatorNotifier,
         config: DetectionConfig,
         timing: LessonTimingResolver,
@@ -84,7 +82,8 @@ class DetectRevision:
         self.content_hasher = content_hasher
         self.error_reporter = ErrorReporter(notifier, state.reported_errors)
         self.lifecycle = RevisionLifecycleService(
-            revision_writes, transitions, settings_service, notifier, config.revisions
+            revision_writes, transitions, settings_service, notifier, config.revisions,
+            anomaly_reports,
         )
 
     async def execute(self, for_date: date) -> Revision | None:
@@ -94,7 +93,7 @@ class DetectRevision:
         weekday = for_date.weekday()
         content_hash = input_data.sheet.content_hash
 
-        settling = await self.revision_reads.get_settling(for_date)
+        settling = await self._active_candidate(for_date)
         published = await self.revision_reads.get_published(for_date)
 
         handled, outcome = await self._handle_unchanged(
@@ -154,6 +153,12 @@ class DetectRevision:
         )
         return DetectionInput(source=source, settings=settings, sheet=sheet)
 
+    async def _active_candidate(self, for_date: date) -> Revision | None:
+        settling = await self.revision_reads.get_settling(for_date)
+        if settling is not None:
+            return settling
+        return await self.revision_reads.get_anomaly_review(for_date)
+
     async def _handle_unchanged(
         self,
         input_data: DetectionInput,
@@ -163,6 +168,8 @@ class DetectRevision:
         if content_hash != input_data.source.last_hash:
             return False, None
         if settling is not None:
+            if settling.status == RevisionStatus.ANOMALY_REVIEW:
+                return True, await self.lifecycle.gate(settling)
             return True, await self.lifecycle.on_stable_poll(settling)
         return True, None
 
@@ -194,6 +201,8 @@ class DetectRevision:
         if content_hash not in self.state.insane_hashes:
             return False, None
         if settling is not None and self.lifecycle.settle_elapsed(settling):
+            if settling.status == RevisionStatus.ANOMALY_REVIEW:
+                return True, await self.lifecycle.gate(settling)
             return True, await self.lifecycle.settle(settling)
         return True, None
 
@@ -230,6 +239,8 @@ class DetectRevision:
             await self._withdraw(for_date, content_hash, marker)
             return True, None
         if settling is not None and self.lifecycle.settle_elapsed(settling):
+            if settling.status == RevisionStatus.ANOMALY_REVIEW:
+                return True, await self.lifecycle.gate(settling)
             return True, await self.lifecycle.settle(settling)
         return True, None
 
@@ -248,20 +259,6 @@ class DetectRevision:
             lessons=self.timing.resolve(deduped, for_date),
             base_audiences=parsed.base_audiences,
         )
-        conflicts = conflict_groups(snapshot)
-        if conflicts:
-            await self.error_reporter.report_once(
-                ("conflict", for_date, content_hash),
-                f"Конфликт пар по времени · {for_date:%d.%m.%Y}",
-                f"Пересекаются пары в группах: {', '.join(map(str, conflicts))}",
-            )
-        if only_curator_hours(parsed.entries, self.config.lesson_timing.kur_markers):
-            await self.error_reporter.report_once(
-                ("kuronly", for_date, content_hash),
-                f"Аномалия: только кураторские часы · {for_date:%d.%m.%Y}",
-                f"В документе {len(parsed.entries)} записей, и все — кураторский час. "
-                "Похоже, лист ещё заполняется — проверь таблицу.",
-            )
         parent_entries = (
             await self.revision_reads.get_entries(published.id) if published else []
         )
