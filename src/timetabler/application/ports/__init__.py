@@ -3,6 +3,7 @@ from .chat_membership import ChatMembershipProbe as ChatMembershipProbe
 from .mass_sender import MassSender as MassSender
 from .message_copier import MessageCopier as MessageCopier
 from .notifier import CreatorNotifier as CreatorNotifier
+from .notifier import ScheduleAdminNotifier as ScheduleAdminNotifier
 from .schedule_parser import ScheduleParser as ScheduleParser
 from .schedule_sender import ChannelScheduleSender as ChannelScheduleSender
 from .schedule_sender import ChatDelivery as ChatDelivery

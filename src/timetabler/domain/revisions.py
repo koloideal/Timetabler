@@ -10,6 +10,7 @@ class RevisionKind(StrEnum):
 
 class RevisionStatus(StrEnum):
     SETTLING = "settling"
+    ANOMALY_REVIEW = "anomaly_review"
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
     PUBLISHED = "published"
@@ -68,3 +69,4 @@ class Revision:
     detected_at: datetime
     settled_at: datetime | None
     published_at: datetime | None
+    anomaly_reported_at: datetime | None = None

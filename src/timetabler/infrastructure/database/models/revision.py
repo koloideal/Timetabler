@@ -26,7 +26,7 @@ class TimetableRevision(Base):
     __table_args__ = (
         Index("ix_timetable_revisions_date_status", "for_date", "status"),
         CheckConstraint("kind IN ('new', 'edit')", name="ck_timetable_revisions_kind"),
-        CheckConstraint("status IN ('settling', 'pending_approval', 'approved', 'published', 'hidden', 'rejected')", name="ck_timetable_revisions_status"),
+        CheckConstraint("status IN ('settling', 'anomaly_review', 'pending_approval', 'approved', 'published', 'hidden', 'rejected')", name="ck_timetable_revisions_status"),
         CheckConstraint("weekday BETWEEN 0 AND 6", name="ck_timetable_revisions_weekday"),
     )
 
@@ -48,6 +48,7 @@ class TimetableRevision(Base):
     detected_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
     settled_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    anomaly_reported_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 
     def __repr__(self) -> str:
         return f"<TimetableRevision(id={self.id}, for_date={self.for_date}, kind='{self.kind}', status='{self.status}')>"

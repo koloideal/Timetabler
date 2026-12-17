@@ -21,8 +21,8 @@ from timetabler.application.config import CreatorConfig
 from timetabler.presentation.messages import channel_approval_buttons
 from timetabler.presentation.messages.config import MessagesConfig
 from timetabler.application.exceptions import NotificationError
-from timetabler.application.models import BroadcastReport, ChannelPendingNotice, FeedbackNotice, NoticeButton, PublishReport
-from timetabler.application.ports import CreatorNotifier
+from timetabler.application.models import BroadcastReport, ChannelPendingNotice, FeedbackNotice, NoticeButton, PublishReport, RevisionAnomalyReport
+from timetabler.application.ports import ChatDelivery, CreatorNotifier, ScheduleAdminNotifier
 from timetabler.domain.revisions import Revision
 from timetabler.domain.users import User
 from timetabler.presentation.messages import (
@@ -34,6 +34,7 @@ from timetabler.presentation.messages import (
     revision_approval_markup,
     revision_report_blocks,
 )
+from timetabler.presentation.messages.anomaly_report import anomaly_report_blocks
 from timetabler.presentation.messages.notifications import (
     broadcast_report_text,
     channel_send_failed_text,
@@ -41,7 +42,7 @@ from timetabler.presentation.messages.notifications import (
 )
 
 
-class TelegramNotifier(CreatorNotifier):
+class TelegramNotifier(CreatorNotifier, ScheduleAdminNotifier):
     def __init__(self, bot: Bot, config: CreatorConfig, messages_config: MessagesConfig) -> None:
         self.bot = bot
         self.config = config
@@ -147,6 +148,20 @@ class TelegramNotifier(CreatorNotifier):
             self._logger.warning(
                 "Cannot send revision #%s report to creator", report.revision.id
             )
+
+
+    async def notify_anomaly_report(
+        self, chat_id: int, report: RevisionAnomalyReport
+    ) -> ChatDelivery:
+        try:
+            message = await self.send_rich_message(
+                chat_id, anomaly_report_blocks(report, self.messages_config)
+            )
+            return ChatDelivery(message_id=message.message_id)
+        except TelegramForbiddenError as e:
+            return ChatDelivery(failed=True, forbidden=True, error=f"forbidden: {e}")
+        except TelegramAPIError as e:
+            return ChatDelivery(failed=True, error=str(e))
 
     async def notify_error(self, title: str, details: str = "") -> None:
         text = error_text(title, details)

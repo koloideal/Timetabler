@@ -1,3 +1,4 @@
+from .anomalies import RevisionAnomalyReport as RevisionAnomalyReport
 from .notifications import ChannelPendingNotice as ChannelPendingNotice
 from .broadcasting import Delivery as Delivery
 from .broadcasting import DeliveryErrorDashboard as DeliveryErrorDashboard

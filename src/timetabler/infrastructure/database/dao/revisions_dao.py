@@ -264,6 +264,24 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionReadRepository, RevisionWriteRepositor
 
         return None
 
+    async def get_anomaly_review(self, for_date: date) -> Revision | None:
+        query = (
+            select(OrmRevision)
+            .where(
+                OrmRevision.for_date == for_date,
+                OrmRevision.status == RevisionStatus.ANOMALY_REVIEW.value,
+            )
+            .order_by(OrmRevision.id.desc())
+            .limit(1)
+        )
+        result = await self.execute(query)
+        orm_rev = result.scalar_one_or_none()
+
+        if orm_rev:
+            return self._map_to_domain(orm_rev)
+
+        return None
+
     async def get_by_status(self, status: RevisionStatus) -> list[Revision]:
         query = select(OrmRevision).where(OrmRevision.status == status.value).order_by(OrmRevision.id)
         result = await self.execute(query)
@@ -330,7 +348,10 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionReadRepository, RevisionWriteRepositor
                 changed_groups=changed_groups,
                 diff=_serialize_diff(diff),
                 parent_revision_id=parent_revision_id,
+                status=RevisionStatus.SETTLING.value,
                 stable_polls=0,
+                settled_at=None,
+                anomaly_reported_at=None,
             )
             .returning(OrmRevision)
         )
@@ -367,6 +388,14 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionReadRepository, RevisionWriteRepositor
     async def mark_settled(self, revision_id: int, settled_at: datetime) -> Revision | None:
         return await self._update_fields(revision_id, settled_at=settled_at)
 
+    async def mark_anomaly_review(self, revision_id: int) -> Revision | None:
+        return await self._update_fields(revision_id, status=RevisionStatus.ANOMALY_REVIEW)
+
+    async def mark_anomaly_reported(
+        self, revision_id: int, reported_at: datetime
+    ) -> Revision | None:
+        return await self._update_fields(revision_id, anomaly_reported_at=reported_at)
+
     async def mark_pending_approval(self, revision_id: int) -> Revision | None:
         return await self._update_fields(revision_id, status=RevisionStatus.PENDING_APPROVAL)
 
@@ -388,6 +417,7 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionReadRepository, RevisionWriteRepositor
         status: RevisionStatus | None = None,
         settled_at: datetime | None = None,
         published_at: datetime | None = None,
+        anomaly_reported_at: datetime | None = None,
     ) -> Revision | None:
         db_values: dict[str, object] = {}
         if status is not None:
@@ -396,6 +426,8 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionReadRepository, RevisionWriteRepositor
             db_values["settled_at"] = settled_at
         if published_at is not None:
             db_values["published_at"] = published_at
+        if anomaly_reported_at is not None:
+            db_values["anomaly_reported_at"] = anomaly_reported_at
         stmt = (
             update(OrmRevision)
             .where(OrmRevision.id == revision_id)
@@ -510,4 +542,5 @@ class RevisionsDAO(SqlAlchemyDAO, RevisionReadRepository, RevisionWriteRepositor
             detected_at=orm_rev.detected_at,
             settled_at=orm_rev.settled_at,
             published_at=orm_rev.published_at,
+            anomaly_reported_at=orm_rev.anomaly_reported_at,
         )
