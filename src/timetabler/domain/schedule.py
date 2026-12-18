@@ -82,6 +82,7 @@ class DaySchedule:
     split: set[int]
     updated_at: datetime | None = None
     hidden: bool = False
+    updated_groups: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@ from timetabler.application.ports.repositories import (
     RevisionReadRepository,
     StudyGroupRepository,
 )
-from timetabler.domain.revisions import Revision, RevisionStatus
+from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
 from timetabler.domain.schedule import DaySchedule, ParsedTimetable, ResolvedLesson, TimetableEntry
 from timetabler.domain.timing import LessonTimingResolver
 
@@ -86,8 +86,11 @@ class ScheduleCatalog:
                 ]
             )
             entries = self.timing.resolve(parsed, revision.for_date)
-        return await self.build_day(
+        day = await self.build_day(
             entries,
             revision.base_audiences,
             updated_at=revision.published_at or datetime.now(self.update_timezone),
         )
+        if revision.kind == RevisionKind.EDIT:
+            return replace(day, updated_groups=frozenset(revision.changed_groups))
+        return day

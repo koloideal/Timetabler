@@ -144,8 +144,10 @@ def channel_blocks(
         summary: RichTextUnion = (
             [f"{num}{sep}", RichTextItalic(text=alias)]
             if sep and alias
-            else label
+            else [label]
         )
+        if gid in day.updated_groups:
+            summary = [*summary, " 🔄"]
         parts.append((
             summary,
             format_group_schedule_body(
