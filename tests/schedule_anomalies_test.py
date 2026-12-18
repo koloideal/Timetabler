@@ -200,3 +200,133 @@ def test_split_copies_produce_one_room_conflict_not_duplicates() -> None:
         if anomaly.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED
     ]
     assert len(room_conflicts) == 1
+
+
+def test_three_lessons_in_one_room_form_single_cluster() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=1126, subject="Химия", audience="21"),
+        lesson(group_id=4125, subject="Практика устной и письменной речи", teacher="Коваленко Н.М.", subgroup=1),
+        lesson(group_id=4125, subject="Практика устной и письменной речи", teacher="Садохо Н.М.", subgroup=2),
+    ], {4125: "21"})
+
+    room_conflicts = [
+        anomaly for anomaly in anomalies
+        if anomaly.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED
+    ]
+    assert len(room_conflicts) == 1
+    assert len(room_conflicts[0].lessons) == 3
+    assert room_conflicts[0].severity == ScheduleAnomalySeverity.WARNING
+
+
+def test_fully_explicit_room_collision_is_critical() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=2124, audience="31", teacher="Иванов И.И."),
+        lesson(group_id=3125, subject="Физика", audience="31", teacher="Петров П.П."),
+    ], {})
+
+    conflict = next(a for a in anomalies if a.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED)
+    assert conflict.severity == ScheduleAnomalySeverity.CRITICAL
+
+
+def test_both_inherited_audiences_are_not_room_conflict() -> None:
+    result = kinds([
+        lesson(group_id=2124, teacher="Иванов И.И."),
+        lesson(group_id=3125, subject="Физика", teacher="Петров П.П."),
+    ], {2124: "31", 3125: "31"})
+
+    assert ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED not in result
+
+
+def test_one_inherited_side_demotes_room_conflict_to_warning() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=2124, teacher="Иванов И.И."),
+        lesson(group_id=3125, subject="Физика", audience="31", teacher="Петров П.П."),
+    ], {2124: "31"})
+
+    conflict = next(a for a in anomalies if a.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED)
+    assert conflict.severity == ScheduleAnomalySeverity.WARNING
+    assert conflict.blocks_review is True
+
+
+def test_same_group_parallel_subgroups_collide_in_explicit_room() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(subject="Иностранный язык", teacher="Соколовский Ю.И.", audience="31", subgroup=1),
+        lesson(subject="Иностранный язык", teacher="Шавейко А.В.", audience="31", subgroup=2),
+    ], {})
+
+    conflicts = [
+        anomaly for anomaly in anomalies
+        if anomaly.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED
+    ]
+    assert len(conflicts) == 1
+    assert conflicts[0].severity == ScheduleAnomalySeverity.CRITICAL
+
+
+def test_cluster_with_explicit_pair_stays_critical_despite_inherited_member() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=2124, subject="Иностранный язык", teacher="Соколовский Ю.И.", subgroup=1),
+        lesson(group_id=2124, subject="Конструирование программ", teacher="Гордиевич А.Г.", audience="31", subgroup=2, position=2),
+        lesson(group_id=3126, subject="Информатика", teacher="Шинкевич Е.В.", audience="31", subgroup=1),
+    ], {2124: "31"})
+
+    conflict = next(a for a in anomalies if a.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED)
+    assert conflict.severity == ScheduleAnomalySeverity.CRITICAL
+    assert len(conflict.lessons) == 3
+
+
+def test_practice_shifted_and_off_grid_are_suppressed() -> None:
+    result = kinds([
+        lesson(
+            subject="Учебная практика «Автоматизация учета в СО»",
+            flags=frozenset({LessonFlag.SHIFTED}),
+        ),
+        lesson(
+            subject="Производственная практика",
+            position=2,
+            flags=frozenset({LessonFlag.OFF_GRID}),
+        ),
+    ])
+
+    assert ScheduleAnomalyKind.SHIFTED_SLOT not in result
+    assert ScheduleAnomalyKind.OFF_GRID_TIME not in result
+
+
+def test_speech_practice_subject_is_not_suppressed() -> None:
+    result = kinds([
+        lesson(
+            subject="Практика устной и письменной речи",
+            flags=frozenset({LessonFlag.SHIFTED}),
+        ),
+    ])
+
+    assert ScheduleAnomalyKind.SHIFTED_SLOT in result
+
+
+def test_teacher_conflict_cluster_merges_parallel_pairs() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=2124, subject="Математика", teacher="Иванов И.И.", subgroup=1, position=1),
+        lesson(group_id=3125, subject="Физика", teacher="Иванов И.И.", position=1),
+        lesson(group_id=4125, subject="Химия", teacher="Иванов И.И.", position=2),
+    ], {})
+
+    conflicts = [
+        anomaly for anomaly in anomalies
+        if anomaly.kind == ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED
+    ]
+    assert len(conflicts) == 1
+    assert len(conflicts[0].lessons) == 3
+
+
+def test_cluster_collapses_split_copies_of_whole_group_lesson() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=2124, subject="Операционные системы", teacher="Винник Р.А.", audience="18", subgroup=1, position=3, slot=3, start=48000, end=53700),
+        lesson(group_id=2124, subject="Операционные системы", teacher="Винник Р.А.", audience="18", subgroup=2, position=3, slot=3, start=48000, end=53700),
+        lesson(group_id=5126, subject="Математика", teacher="Гордиевич А.Г.", position=3, slot=3, start=48000, end=53700),
+    ], {5126: "18"})
+
+    conflict = next(a for a in anomalies if a.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED)
+    assert len(conflict.lessons) == 2
+    operating_systems = next(
+        lesson for lesson in conflict.lessons if lesson.subject == "Операционные системы"
+    )
+    assert operating_systems.subgroup is None

@@ -234,3 +234,29 @@ def test_room_card_drops_explicit_shared_audience_but_marks_inherited() -> None:
     assert "ауд. 31 (базовая)" in body
     explicit_line = next(line for line in body.splitlines() if "Информатика" in line)
     assert "ауд." not in explicit_line
+
+
+def test_warning_room_cluster_shows_yellow_icon_and_all_participants() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=1126, subject="Химия", teacher="Бобрик А.Г.", audience="21", position=2, slot=2),
+        lesson(group_id=4125, subject="Практика устной и письменной речи", teacher="Коваленко Н.М.", subgroup=1, position=2, slot=2),
+        lesson(group_id=4125, subject="Практика устной и письменной речи", teacher="Садохо Н.М.", subgroup=2, position=2, slot=2),
+    ], {4125: "21"})
+    report = RevisionAnomalyReport(
+        revision=_revision(),
+        anomalies=tuple(anomalies),
+        review_seconds=600,
+        detected_at=datetime.now(UTC),
+    )
+
+    blocks = _blocks(report)
+    room_details = next(
+        block for block in blocks
+        if isinstance(block, InputRichBlockDetails) and "Аудитории" in block.summary
+    )
+    assert room_details.summary.startswith("🟡")
+    card = room_details.blocks[0]
+    assert isinstance(card, InputRichBlockParagraph)
+    body = str(card.text[-1])
+    assert "Химия" in body
+    assert body.count("Практика устной и письменной речи") == 2

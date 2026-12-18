@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from timetabler.domain.schedule import LessonFlag, LessonKind, ResolvedLesson
@@ -56,14 +56,134 @@ class ScheduleAnomaly:
     audiences: tuple[str, ...] = ()
     start: int | None = None
     end: int | None = None
+    severity_override: ScheduleAnomalySeverity | None = None
 
     @property
     def severity(self) -> ScheduleAnomalySeverity:
-        return self.kind.severity
+        return self.severity_override or self.kind.severity
 
     @property
     def blocks_review(self) -> bool:
         return self.kind.blocks_review
+
+
+def _practice(lesson: ResolvedLesson) -> bool:
+    subject = _norm(lesson.subject)
+    return subject.startswith("учебная практика") or subject.startswith(
+        "производственная практика"
+    )
+
+
+def _components(
+    size: int, edges: Sequence[tuple[int, ...]]
+) -> list[list[int]]:
+    parent = list(range(size))
+
+    def root(node: int) -> int:
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    for edge in edges:
+        first_root, second_root = root(edge[0]), root(edge[1])
+        if first_root != second_root:
+            parent[first_root] = second_root
+    clusters: dict[int, list[int]] = {}
+    for node in range(size):
+        clusters.setdefault(root(node), []).append(node)
+    return [members for members in clusters.values() if len(members) > 1]
+
+
+def _cluster_window(
+    lessons: Sequence[ResolvedLesson],
+) -> tuple[int | None, int | None]:
+    starts = [lesson.start or 0 for lesson in lessons]
+    ends = [lesson.end or 0 for lesson in lessons]
+    start, end = max(starts), min(ends)
+    if start < end:
+        return start, end
+    return min(starts), max(ends)
+
+
+def _collapse_split_copies(
+    lessons: Sequence[ResolvedLesson],
+) -> tuple[ResolvedLesson, ...]:
+    collapsed: list[ResolvedLesson] = []
+    by_identity: dict[tuple[object, ...], int] = {}
+    for lesson in lessons:
+        identity = _lesson_identity(lesson)
+        existing = by_identity.get(identity)
+        if existing is None:
+            by_identity[identity] = len(collapsed)
+            collapsed.append(lesson)
+        elif collapsed[existing].subgroup is not None:
+            collapsed[existing] = replace(collapsed[existing], subgroup=None)
+    return tuple(collapsed)
+
+
+def _cluster_lessons(
+    ordered: Sequence[ResolvedLesson], members: list[int]
+) -> tuple[ResolvedLesson, ...]:
+    lessons = [ordered[index] for index in sorted(members)]
+    return _collapse_split_copies(lessons)
+
+
+def _cluster_teacher_conflicts(
+    ordered: Sequence[ResolvedLesson],
+    edges: Mapping[str, list[tuple[int, int]]],
+) -> list[ScheduleAnomaly]:
+    anomalies: list[ScheduleAnomaly] = []
+    for teacher_keys in edges.values():
+        involved = sorted({index for edge in teacher_keys for index in edge})
+        index_of = {lesson_index: position for position, lesson_index in enumerate(involved)}
+        local_edges = [(index_of[a], index_of[b]) for a, b in teacher_keys]
+        for members in _components(len(involved), local_edges):
+            lessons = _cluster_lessons(ordered, [involved[member] for member in members])
+            start, end = _cluster_window(lessons)
+            anomalies.append(ScheduleAnomaly(
+                kind=ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED,
+                lessons=lessons,
+                groups=_groups(lessons),
+                teachers=(lessons[0].teacher or "",),
+                start=start,
+                end=end,
+            ))
+    return anomalies
+
+
+def _cluster_room_conflicts(
+    ordered: Sequence[ResolvedLesson],
+    edges: Mapping[str, list[tuple[int, int, bool]]],
+    base_audiences: Mapping[int, str],
+) -> list[ScheduleAnomaly]:
+    anomalies: list[ScheduleAnomaly] = []
+    for room_keys in edges.values():
+        involved = sorted({index for edge in room_keys for index in edge[:2]})
+        index_of = {lesson_index: position for position, lesson_index in enumerate(involved)}
+        local_edges = [(index_of[a], index_of[b]) for a, b, _ in room_keys]
+        for members in _components(len(involved), local_edges):
+            lesson_indices = [involved[member] for member in members]
+            lessons = _cluster_lessons(ordered, lesson_indices)
+            member_set = set(lesson_indices)
+            critical = any(
+                explicit and a in member_set and b in member_set
+                for a, b, explicit in room_keys
+            )
+            start, end = _cluster_window(lessons)
+            audience = _audience(lessons[0], base_audiences)
+            anomalies.append(ScheduleAnomaly(
+                kind=ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED,
+                lessons=lessons,
+                groups=_groups(lessons),
+                audiences=(audience or "",),
+                start=start,
+                end=end,
+                severity_override=(
+                    None if critical else ScheduleAnomalySeverity.WARNING
+                ),
+            ))
+    return anomalies
 
 
 def _norm(value: str | None) -> str:
@@ -164,8 +284,11 @@ def detect_schedule_anomalies(
             lesson.subject,
         ),
     )
+    teacher_edges: dict[str, list[tuple[int, int]]] = {}
+    room_edges: dict[str, list[tuple[int, int, bool]]] = {}
     for index, first in enumerate(ordered):
-        for second in ordered[index + 1:]:
+        for second_index in range(index + 1, len(ordered)):
+            second = ordered[second_index]
             if not _overlap(first, second):
                 continue
             pair = _sorted_pair(first, second)
@@ -179,37 +302,24 @@ def detect_schedule_anomalies(
                     start=start,
                     end=end,
                 ))
+            if _joint_session(first, second, base_audiences):
+                continue
             first_teacher = _norm(first.teacher)
-            second_teacher = _norm(second.teacher)
-            if (
-                first_teacher
-                and first_teacher == second_teacher
-                and not _joint_session(first, second, base_audiences)
-            ):
-                anomalies.append(ScheduleAnomaly(
-                    kind=ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED,
-                    lessons=pair,
-                    groups=_groups(pair),
-                    teachers=(first.teacher or "",),
-                    start=start,
-                    end=end,
-                ))
+            if first_teacher and first_teacher == _norm(second.teacher):
+                teacher_edges.setdefault(first_teacher, []).append((index, second_index))
             first_audience = _audience(first, base_audiences)
             second_audience = _audience(second, base_audiences)
             if (
-                first.group_id != second.group_id
-                and first_audience
+                first_audience
                 and _norm(first_audience) == _norm(second_audience)
-                and not _joint_session(first, second, base_audiences)
+                and (first.audience or second.audience)
             ):
-                anomalies.append(ScheduleAnomaly(
-                    kind=ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED,
-                    lessons=pair,
-                    groups=_groups(pair),
-                    audiences=(first_audience,),
-                    start=start,
-                    end=end,
-                ))
+                explicit_pair = bool(first.audience and second.audience)
+                room_edges.setdefault(_norm(first_audience), []).append(
+                    (index, second_index, explicit_pair)
+                )
+    anomalies += _cluster_teacher_conflicts(ordered, teacher_edges)
+    anomalies += _cluster_room_conflicts(ordered, room_edges, base_audiences)
     seen_lessons: dict[tuple[object, ...], ResolvedLesson] = {}
     for lesson in ordered:
         if lesson.start is not None and lesson.end is not None and lesson.end <= lesson.start:
@@ -257,7 +367,7 @@ def detect_schedule_anomalies(
                 start=lesson.start,
                 end=lesson.end,
             ))
-        if LessonFlag.OFF_GRID in lesson.flags:
+        if LessonFlag.OFF_GRID in lesson.flags and not _practice(lesson):
             anomalies.append(ScheduleAnomaly(
                 kind=ScheduleAnomalyKind.OFF_GRID_TIME,
                 lessons=(lesson,),
@@ -267,7 +377,7 @@ def detect_schedule_anomalies(
                 start=lesson.start,
                 end=lesson.end,
             ))
-        if LessonFlag.SHIFTED in lesson.flags:
+        if LessonFlag.SHIFTED in lesson.flags and not _practice(lesson):
             anomalies.append(ScheduleAnomaly(
                 kind=ScheduleAnomalyKind.SHIFTED_SLOT,
                 lessons=(lesson,),

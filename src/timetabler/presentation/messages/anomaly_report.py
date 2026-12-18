@@ -105,7 +105,7 @@ def _lesson_lines(anomaly: ScheduleAnomaly) -> str:
         ScheduleAnomalyKind.OFF_GRID_TIME,
         ScheduleAnomalyKind.INVALID_TIME_RANGE,
     }
-    return "\n".join(
+    lines = [
         _lesson_line(
             lesson,
             show_group=multi_group,
@@ -113,8 +113,12 @@ def _lesson_lines(anomaly: ScheduleAnomaly) -> str:
             show_teacher=kind != ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED,
             shared_audience=shared_audience,
         )
-        for lesson in anomaly.lessons[:2]
-    )
+        for lesson in anomaly.lessons[:4]
+    ]
+    hidden = len(anomaly.lessons) - 4
+    if hidden > 0:
+        lines.append(f"… и ещё {hidden}")
+    return "\n".join(lines)
 
 
 def _headline(anomaly: ScheduleAnomaly) -> str:
@@ -175,7 +179,13 @@ def _kind_details(
     *,
     is_open: bool,
 ) -> InputRichBlockDetails:
-    icon, title = _kind_copy(anomaly_kind)
+    default_icon, title = _kind_copy(anomaly_kind)
+    if any(anomaly.severity == ScheduleAnomalySeverity.CRITICAL for anomaly in anomalies):
+        icon = "🔴"
+    elif all(anomaly.severity == ScheduleAnomalySeverity.WARNING for anomaly in anomalies):
+        icon = "🟡"
+    else:
+        icon = default_icon
     max_cards = 5
     blocks: list[InputRichBlockUnion] = []
     for index, anomaly in enumerate(anomalies[:max_cards]):
