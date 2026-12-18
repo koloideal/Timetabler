@@ -60,12 +60,14 @@ def _lesson_line(
     lesson: ResolvedLesson,
     *,
     show_group: bool,
-    inferred_audience: str | None = None,
+    show_position: bool = True,
+    show_teacher: bool = True,
+    shared_audience: str | None = None,
 ) -> str:
     prefix: list[str] = []
     if show_group:
         prefix.append(str(lesson.group_id))
-    if lesson.position is not None:
+    if show_position and lesson.position is not None:
         prefix.append(f"№{lesson.position}")
     if lesson.subgroup is not None:
         prefix.append(f"{lesson.subgroup} пг")
@@ -73,29 +75,45 @@ def _lesson_line(
     if head:
         head += " · "
     details = []
-    if lesson.teacher:
+    if show_teacher and lesson.teacher:
         details.append(_clean(lesson.teacher))
-    if lesson.audience:
+    if shared_audience is not None:
+        if lesson.audience is None:
+            details.append(f"ауд. {_clean(shared_audience)} (базовая)")
+        elif _clean(lesson.audience) != _clean(shared_audience):
+            details.append(f"ауд. {_clean(lesson.audience)}")
+    elif lesson.audience:
         details.append(f"ауд. {_clean(lesson.audience)}")
-    elif inferred_audience:
-        details.append(f"ауд. {_clean(inferred_audience)} (базовая)")
     suffix = f" — {', '.join(details)}" if details else ""
     return f"• {head}«{_clean(lesson.subject)}»{suffix}"
 
 
-def _lesson_lines(
-    lessons: Iterable[ResolvedLesson],
-    *,
-    show_group: bool,
-    inferred_audience: str | None = None,
-) -> str:
+def _lesson_lines(anomaly: ScheduleAnomaly) -> str:
+    kind = anomaly.kind
+    shared_audience = (
+        anomaly.audiences[0]
+        if kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED and anomaly.audiences
+        else None
+    )
+    multi_group = len(anomaly.groups) > 1 or kind in {
+        ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED,
+        ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED,
+    }
+    single_lesson = kind in {
+        ScheduleAnomalyKind.SHIFTED_SLOT,
+        ScheduleAnomalyKind.NO_SLOT,
+        ScheduleAnomalyKind.OFF_GRID_TIME,
+        ScheduleAnomalyKind.INVALID_TIME_RANGE,
+    }
     return "\n".join(
         _lesson_line(
             lesson,
-            show_group=show_group,
-            inferred_audience=inferred_audience,
+            show_group=multi_group,
+            show_position=not single_lesson,
+            show_teacher=kind != ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED,
+            shared_audience=shared_audience,
         )
-        for lesson in lessons
+        for lesson in anomaly.lessons[:2]
     )
 
 
@@ -128,20 +146,7 @@ def _anomaly_card(anomaly: ScheduleAnomaly) -> InputRichBlockParagraph:
             "\n• обычных занятий в документе нет"
         )
     else:
-        multi_group = len(anomaly.groups) > 1 or anomaly.kind in {
-            ScheduleAnomalyKind.TEACHER_DOUBLE_BOOKED,
-            ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED,
-        }
-        inferred_audience = (
-            anomaly.audiences[0]
-            if anomaly.kind == ScheduleAnomalyKind.ROOM_DOUBLE_BOOKED and anomaly.audiences
-            else None
-        )
-        body = "\n" + _lesson_lines(
-            anomaly.lessons[:2],
-            show_group=multi_group,
-            inferred_audience=inferred_audience,
-        )
+        body = "\n" + _lesson_lines(anomaly)
     text: list[RichTextUnion] = [
         RichTextBold(text=_headline(anomaly)),
         body,
@@ -172,9 +177,11 @@ def _kind_details(
 ) -> InputRichBlockDetails:
     icon, title = _kind_copy(anomaly_kind)
     max_cards = 5
-    blocks: list[InputRichBlockUnion] = [
-        _anomaly_card(anomaly) for anomaly in anomalies[:max_cards]
-    ]
+    blocks: list[InputRichBlockUnion] = []
+    for index, anomaly in enumerate(anomalies[:max_cards]):
+        if index:
+            blocks.append(InputRichBlockDivider())
+        blocks.append(_anomaly_card(anomaly))
     if len(anomalies) > max_cards:
         blocks.append(InputRichBlockParagraph(
             text=RichTextItalic(text=f"… и ещё {len(anomalies) - max_cards} таких же")
@@ -279,10 +286,7 @@ def anomaly_scan_blocks(
     blocking = critical + warning
     counts = _counts_text(critical, warning, info)
     weekday = config.weekdays_short[revision.weekday]
-    status = (
-        f"🚨 нужна проверка: {blocking}" if blocking
-        else "✅ проверка не требуется"
-    )
+    status = "🚨 нужна проверка" if blocking else "✅ проверка не требуется"
     blocks: list[InputRichBlockUnion] = [
         InputRichBlockSectionHeading(
             text=f"🔎 Проверка расписания · {revision.for_date.strftime('%d.%m')}",

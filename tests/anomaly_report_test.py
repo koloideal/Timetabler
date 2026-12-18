@@ -1,7 +1,12 @@
 import json
 from datetime import UTC, date, datetime
 
-from aiogram.types import InputRichBlockDetails, InputRichBlockParagraph, InputRichMessage
+from aiogram.types import (
+    InputRichBlockDetails,
+    InputRichBlockDivider,
+    InputRichBlockParagraph,
+    InputRichMessage,
+)
 
 from timetabler.application.models import RevisionAnomalyReport
 from timetabler.domain.revisions import Revision, RevisionKind, RevisionStatus
@@ -122,7 +127,8 @@ def test_scan_report_has_retrospective_status_without_review_deadline() -> None:
     InputRichMessage(blocks=blocks)
     assert "Проверка расписания · 05.11" in text
     assert "финальная ревизия · занятий: 42" in text
-    assert "нужна проверка: 1" in text
+    assert "нужна проверка" in text
+    assert "нужна проверка: 1" not in text
     assert "на исправления до" not in text
     assert "Пересечения у групп" in text
 
@@ -143,3 +149,88 @@ def test_room_card_marks_inherited_base_audience_and_subgroup_position() -> None
 
     assert "ауд. 31 (базовая)" in text
     assert "2124 · №1 · 1 пг · «Иностранный язык»" in text
+
+
+def test_card_dedupes_headline_context_and_separates_cards() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=2125, subject="Основы инженерной графики", teacher="Гордиевич А.Г.", audience="34", subgroup=2, position=3, slot=3),
+        lesson(group_id=5126, subject="Математика", teacher="Гордиевич А.Г.", position=3, slot=3),
+        lesson(group_id=1126, subject="Химия", teacher="Бобрик А.Г.", audience="21", position=1, slot=1),
+        lesson(group_id=4125, subject="Биология", teacher="Сидоров С.С.", audience="21", position=1, slot=1),
+    ], {})
+    report = RevisionAnomalyReport(
+        revision=_revision(),
+        anomalies=tuple(anomalies),
+        review_seconds=600,
+        detected_at=datetime.now(UTC),
+    )
+
+    blocks = _blocks(report)
+    text = _texts(blocks)
+
+    teacher_details = next(
+        block for block in blocks
+        if isinstance(block, InputRichBlockDetails) and "Преподаватели" in block.summary
+    )
+    teacher_card = teacher_details.blocks[0]
+    assert isinstance(teacher_card, InputRichBlockParagraph)
+    body = str(teacher_card.text[-1])
+    assert body.count("Гордиевич") == 0
+    assert "ауд. 34" in body
+
+    assert "21" in text
+
+
+def test_cards_within_kind_are_separated_by_dividers() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=1126, subject="Химия", teacher="Бобрик А.Г.", audience="21", position=1, slot=1),
+        lesson(group_id=4125, subject="Биология", teacher="Сидоров С.С.", audience="21", position=1, slot=1),
+        lesson(group_id=1126, subject="Химия", teacher="Бобрик А.Г.", audience="22", position=3, slot=3),
+        lesson(group_id=4125, subject="Биология", teacher="Сидоров С.С.", audience="22", position=3, slot=3),
+    ], {})
+    report = RevisionAnomalyReport(
+        revision=_revision(),
+        anomalies=tuple(anomalies),
+        review_seconds=600,
+        detected_at=datetime.now(UTC),
+    )
+
+    blocks = _blocks(report)
+    room_details = next(
+        block for block in blocks
+        if isinstance(block, InputRichBlockDetails) and "Аудитории" in block.summary
+    )
+
+    dividers = [block for block in room_details.blocks if isinstance(block, InputRichBlockDivider)]
+    cards = [block for block in room_details.blocks if isinstance(block, InputRichBlockParagraph)]
+    assert len(cards) == 2
+    assert len(dividers) == 1
+    assert isinstance(room_details.blocks[0], InputRichBlockParagraph)
+    assert isinstance(room_details.blocks[1], InputRichBlockDivider)
+    assert isinstance(room_details.blocks[2], InputRichBlockParagraph)
+
+
+def test_room_card_drops_explicit_shared_audience_but_marks_inherited() -> None:
+    anomalies = detect_schedule_anomalies([
+        lesson(group_id=2124, subject="Иностранный язык", subgroup=1),
+        lesson(group_id=3125, subject="Информатика", audience="31", teacher="Шинкевич Е.В."),
+    ], {2124: "31"})
+    report = RevisionAnomalyReport(
+        revision=_revision(),
+        anomalies=tuple(anomalies),
+        review_seconds=600,
+        detected_at=datetime.now(UTC),
+    )
+
+    blocks = _blocks(report)
+    room_details = next(
+        block for block in blocks
+        if isinstance(block, InputRichBlockDetails) and "Аудитории" in block.summary
+    )
+    card = room_details.blocks[0]
+    assert isinstance(card, InputRichBlockParagraph)
+    body = str(card.text[-1])
+
+    assert "ауд. 31 (базовая)" in body
+    explicit_line = next(line for line in body.splitlines() if "Информатика" in line)
+    assert "ауд." not in explicit_line
